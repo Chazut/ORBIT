@@ -126,6 +126,87 @@ internal static class BotGroundPlacement
         return gap >= -0.08f && gap <= 0.18f;
     }
 
+    private const float LedgeProbeHeight = 0.9f;
+    private const float LedgeStepDown = 0.45f;
+    private const float LedgeSafeDrop = 1f;
+    private const float LedgeMaxDrop = 1.2f;
+    private const float LedgeKneeHeight = 0.35f;
+
+    /// <summary>
+    /// Support gate for one path-following step: is there walkable floor under the whole span walked
+    /// <paramref name="lookahead"/> metres ahead along <paramref name="heading"/>? The span is sampled at its
+    /// end and at two thirds and one third of it, so a hole narrower than the lookahead cannot be stepped over
+    /// between two probes. At each sample, a floor up to
+    /// <see cref="LedgeStepDown"/> below the feet (stairs, ramps, kerbs) is fine. A deeper floor is accepted
+    /// only when it lies on the NavMesh and either drops no more than <see cref="LedgeSafeDrop"/> onto a floor
+    /// of at most 45 degrees (a steep stair run sprinted down), or <see cref="TryResolve"/> certifies the
+    /// landing (up to <see cref="LedgeMaxDrop"/>, kept below the 0.75 m below-anchor margin plus the
+    /// 0.5 m NavMesh sample and the drop 0.65 s of free fall covers). No floor, or a deeper one, is a
+    /// ledge, unless a knee-high obstacle blocks the step anyway. One ray per sample (three per call when the
+    /// floor is there), two more when a ledge is suspected, no allocation.
+    /// </summary>
+    /// <param name="point">The probed point that failed (the edge to avoid when this returns true).</param>
+    /// <param name="reason"><c>no-floor</c> or <c>unsafe-drop</c> when this returns true.</param>
+    internal static bool IsLedgeAhead(Player player, Vector3 heading, float lookahead, out Vector3 point, out string reason)
+    {
+        point = default;
+        reason = null;
+        var context = player?.MovementContext;
+        var mask = context != null ? context.GroundMask : 0;
+        heading.y = 0f;
+        var length = heading.magnitude;
+        if (mask == 0 || !Finite(heading) || length < 0.01f || !Finite(player.Position)) return false;
+        var feet = player.Position;
+        var step = heading * (lookahead / length);
+        for (var sample = LedgeSpanSamples; sample >= 1; sample--)
+        {
+            point = feet + step * ((float)sample / LedgeSpanSamples);
+            if (IsLedgeAt(player, mask, feet, point, out reason)) return true;
+        }
+        point = feet + step;
+        return false;
+    }
+
+    private const int LedgeSpanSamples = 3;
+
+    private static bool IsLedgeAt(Player player, int mask, Vector3 feet, Vector3 point, out string reason)
+    {
+        reason = null;
+        // Start above the step height so a kerb in front of the body is not an origin inside its collider.
+        var origin = point + Vector3.up * LedgeProbeHeight;
+        if (Physics.Raycast(origin, Vector3.down, out var floor, LedgeProbeHeight + LedgeMaxDrop,
+                mask, QueryTriggerInteraction.Ignore))
+        {
+            var drop = feet.y - floor.point.y;
+            if (drop <= LedgeStepDown) return false;
+            if (OrbitMovementRecovery.TrySample(floor.point, out _)
+                && (drop <= LedgeSafeDrop && floor.normal.y >= 0.7f || TryResolve(player, floor.point, out _, out _)))
+                return false;
+            reason = "unsafe-drop";
+        }
+        else if (Physics.CheckSphere(origin, 0.1f, mask, QueryTriggerInteraction.Ignore)) return false;
+        else reason = "no-floor";
+        // A knee-high obstacle between the feet and the probe means the body collides before it steps
+        // (a probe inside a mesh wall or pillar has no floor under it, and CheckSphere cannot see it).
+        var knee = Vector3.up * LedgeKneeHeight;
+        if (Physics.Linecast(feet + knee, point + knee, mask, QueryTriggerInteraction.Ignore))
+        {
+            reason = null;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>One ray: is there any floor within <paramref name="range"/> metres below the feet?</summary>
+    internal static bool HasFloorBelow(Player player, float range)
+    {
+        var context = player?.MovementContext;
+        var mask = context != null ? context.GroundMask : 0;
+        // Without a mask nothing can be judged, and "no floor" would then rescue every airborne bot.
+        if (mask == 0 || !Finite(player.Position)) return true;
+        return Physics.Raycast(player.Position + Vector3.up * 0.2f, Vector3.down, range + 0.2f, mask, QueryTriggerInteraction.Ignore);
+    }
+
     internal static bool Finite(Vector3 p) => Finite(p.x) && Finite(p.y) && Finite(p.z);
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 

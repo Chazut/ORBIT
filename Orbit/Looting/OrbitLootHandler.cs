@@ -89,6 +89,9 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     // QFAP transfer.
     private readonly HashSet<string> _swappedWeaponIds = new();
 
+    // Ids of items this bot looted (any session of this spawn). The magazine reserve may only drop these to make room.
+    private readonly HashSet<string> _lootedItemIds = new();
+
     // Gates the full swap path inside TransferItemAsync. Only the corpse phase 4 entry sets this true, so
     // weapons encountered during multi-item drains (container, corpse phase 1) cannot trigger a swap
     // mid-drain.
@@ -933,7 +936,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
             WeaponSwapper.WouldSwapResult verdict;
             using (TransitionPerformance.Measure(TransitionPhase.LootEvaluate))
-                verdict = WeaponSwapper.WouldSwap(_bot, weaponRoot, _currentSourceRoot);
+                verdict = WeaponSwapper.WouldSwap(_bot, weaponRoot, _currentSourceRoot, _lootedItemIds, DormantMode);
             Log.Debug($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase2 pre-eval {sourcePath} → {weaponRoot.LocalizedName()} would-swap={verdict.WouldSwap} score={verdict.CandidateScore:F1}");
             if (!verdict.WouldSwap)
             {
@@ -1048,7 +1051,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
             WeaponSwapper.WouldSwapResult recheck;
             using (TransitionPerformance.Measure(TransitionPhase.LootEvaluate))
-                recheck = WeaponSwapper.WouldSwap(_bot, best.Value.weapon, _currentSourceRoot);
+                recheck = WeaponSwapper.WouldSwap(_bot, best.Value.weapon, _currentSourceRoot, _lootedItemIds, DormantMode);
             if (!recheck.WouldSwap)
             {
                 Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 SKIP {best.Value.sourcePath} → {best.Value.weapon.LocalizedName()} — no longer beats updated loadout");
@@ -1082,6 +1085,18 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                 _allowWeaponSwapPath = true;
                 try { await TransferItemAsync(new DrainEntry(best.Value.weapon, best.Value.sourcePath), ct); }
                 finally { if (OwnsSession(ct)) _allowWeaponSwapPath = false; }
+                // Only a swap that went through changes what the bot carries: tidy the magazines of a weapon that
+                // left it, then take the reserve for the weapon that arrived (the swapper's dormant and hands
+                // refusals have run by now, so nothing was moved for a swap that did not happen).
+                if (_swappedWeaponIds.Contains(best.Value.weapon.Id))
+                {
+                    CheckSession(ct);
+                    if (recheck.DisplacedWeapon != null)
+                        await MagazineReserve.CleanMagazinesAsync(_bot, _currentSourceRoot, DormantMode, ct);
+                    CheckSession(ct);
+                    await MagazineReserve.TakeAsync(_bot, best.Value.weapon, _currentSourceRoot, _lootedItemIds, DormantMode, ct);
+                    CheckSession(ct);
+                }
             }
         }
 
@@ -1326,7 +1341,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             WeaponSwapper.Outcome outcome;
             if (_allowWeaponSwapPath)
             {
-                outcome = await WeaponSwapper.TryHandleAsync(_bot, candidateWeapon, _currentSourceRoot, ct, DormantMode);
+                outcome = await WeaponSwapper.TryHandleAsync(_bot, candidateWeapon, _currentSourceRoot, ct, DormantMode, _lootedItemIds);
                 CheckSession(ct);
             }
             else if (DormantMode)
@@ -1349,7 +1364,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                 _swappedWeaponIds.Add(candidateWeapon.Id);
                 var weaponName = candidateWeapon.LocalizedName();
                 var weaponPrice = ItemPriceLookup.GetPrice(candidateWeapon);
-                RecordPickup(weaponName, weaponPrice, entry.Path);
+                RecordPickup(candidateWeapon, weaponName, weaponPrice, entry.Path);
                 // Refresh internal weapon-manager data, then wait for BSG's hands controller and deferred
                 // slot observers to settle. IsChangingWeapon catches the animation path; the blind hold
                 // covers the rest.
@@ -1373,7 +1388,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         Log.Debug($"OrbitLootHandler.Transfer({Nick}): TRY {name} at {entry.Path} (price={price:N0}₽, perSlot={pricePerSlot:N0}₽)");
         var success = await RunTransactionAsync(place, name, ct);
         CheckSession(ct);
-        if (success) RecordPickup(name, price, entry.Path);
+        if (success) RecordPickup(entry.Item, name, price, entry.Path);
         return success;
     }
 
@@ -1470,7 +1485,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             if (!place.Succeeded) return false;
             var taken = await RunTransactionAsync(place, name, ct);
             CheckSession(ct);
-            if (taken) RecordPickup(name, price, entry.Path);
+            if (taken) RecordPickup(item, name, price, entry.Path);
             return taken;
         }
 
@@ -1491,7 +1506,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             Log.Debug($"OrbitLootHandler.Loose({Nick}): TRY {name} (price={price:N0}₽, perSlot={pricePerSlot:N0}₽, kneel done)");
             var success = await RunTransactionAsync(place, name, ct);
             CheckSession(ct);
-            if (success) RecordPickup(name, price, entry.Path);
+            if (success) RecordPickup(item, name, price, entry.Path);
             return success;
         }
         catch (System.OperationCanceledException) { throw; }
@@ -1623,12 +1638,13 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }
     }
 
-    private void RecordPickup(string name, float price, string path)
+    private void RecordPickup(Item item, string name, float price, string path)
     {
         Stats.InventoryValue += price;
         Stats.TotalGained = Stats.InventoryValue - Stats.SpawnValue;
         Stats.LastItemsTaken = true;
         BumpLootActivity();
+        if (item != null) _lootedItemIds.Add(item.Id);
         var pathSuffix = string.IsNullOrEmpty(path) ? "" : $" at {path}";
         Log.Debug($"OrbitLootHandler.Pickup({Nick}): ✓ PICKED {name}{pathSuffix} ({price:N0}₽), invValue={Stats.InventoryValue:N0}₽, gained={Stats.TotalGained:N0}₽");
     }
@@ -1767,7 +1783,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                 CheckSession(ct);
                 WeaponSwapper.WouldSwapResult verdict;
                 using (TransitionPerformance.Measure(TransitionPhase.LootEvaluate))
-                    verdict = WeaponSwapper.WouldSwap(_bot, w, _currentSourceRoot);
+                    verdict = WeaponSwapper.WouldSwap(_bot, w, _currentSourceRoot, _lootedItemIds, DormantMode);
                 if (!verdict.WouldSwap) continue;
                 _postSwapWeapons.Add(w);
                 if (verdict.DisplacedWeapon != null) displaced.Add(verdict.DisplacedWeapon.Id);

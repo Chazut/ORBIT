@@ -5,6 +5,7 @@ using EFT;
 using EFT.CameraControl;
 using EFT.InventoryLogic;
 using Orbit.Api;
+using Orbit.Brain;
 using Orbit.Core;
 using Orbit.Entities;
 using Orbit.Helpers;
@@ -277,7 +278,7 @@ public partial class DormancySystem
     private float _summaryWindowStart;
     private int _windowSleeps, _windowWakes;
     private int _wakeByHuman, _wakeByAwakeBot, _wakeByExtract, _wakeByTargeted, _wakeByDamage, _wakeByScope;
-    private int _farBlockedCombat, _farBlockedLoot, _farBlockedDoor, _farBlockedExtract, _farBlockedState;
+    private int _farBlockedCombat, _farBlockedCombatLayer, _farBlockedLoot, _farBlockedDoor, _farBlockedExtract, _farBlockedState;
     private int _farBlockedBleeding, _farBlockedCooldown, _farBlockedHealing, _farBlockedHands;
     private int _windowPatchUps;
     private int _windowShotsDropped;
@@ -548,12 +549,12 @@ public partial class DormancySystem
         Log.Info(
             $"LIMITER: dormant={_dormantAgents.Count}/{liveAgentCount} agents +{_vanillaDormant.Count} vanilla (standardAwake={_lastAwakeStandard}) | 30s: sleeps={_windowSleeps} wakes={_windowWakes} " +
             $"[human={_wakeByHuman} awakeBot={_wakeByAwakeBot} extract={_wakeByExtract} targeted={_wakeByTargeted} damage={_wakeByDamage} scope={_wakeByScope}] " +
-            $"farBlocked=[combat={_farBlockedCombat} loot={_farBlockedLoot} door={_farBlockedDoor} extract={_farBlockedExtract} state={_farBlockedState} bleeding={_farBlockedBleeding} healing={_farBlockedHealing} hands={_farBlockedHands} cooldown={_farBlockedCooldown} proximity={_blockedProximity} floor={_blockedFloor}] " +
+            $"farBlocked=[combat={_farBlockedCombat} combatLayer={_farBlockedCombatLayer} loot={_farBlockedLoot} door={_farBlockedDoor} extract={_farBlockedExtract} state={_farBlockedState} bleeding={_farBlockedBleeding} healing={_farBlockedHealing} hands={_farBlockedHands} cooldown={_farBlockedCooldown} proximity={_blockedProximity} floor={_blockedFloor}] " +
             $"ghostFights={_windowFights} fightShotsPlayed={_windowShotsPlayed} fightShotsDropped={_windowShotsDropped} visionBlocks={VisionBlocks} brainTicksSkipped={BrainTicksSkipped} patchUps={_windowPatchUps}");
         _summaryWindowStart = Time.time;
         _windowSleeps = _windowWakes = 0;
         _wakeByHuman = _wakeByAwakeBot = _wakeByExtract = _wakeByTargeted = _wakeByDamage = _wakeByScope = 0;
-        _farBlockedCombat = _farBlockedLoot = _farBlockedDoor = _farBlockedExtract = _farBlockedState = 0;
+        _farBlockedCombat = _farBlockedCombatLayer = _farBlockedLoot = _farBlockedDoor = _farBlockedExtract = _farBlockedState = 0;
         _farBlockedBleeding = _farBlockedCooldown = _farBlockedHealing = _farBlockedHands = 0;
         _blockedProximity = _blockedFloor = 0;
         _windowFights = 0;
@@ -690,6 +691,11 @@ public partial class DormancySystem
             if (agent.GhostHandsResync || agent.LootHandsPending) { _farBlockedHands++; return false; }
             if (loot != null && loot.LootTaskRunning && !_cfg.GhostLooting)
             { _farBlockedLoot++; return false; }
+            if (OrbitBrainLayer.InCombatLayer(bot))
+            {
+                _farBlockedCombatLayer++;
+                return ReportInitialSleepCombatBlock(bot, "combat-layer");
+            }
             if (bot.Memory != null && (bot.Memory.GoalEnemy != null || bot.Memory.IsUnderFire))
             {
                 _farBlockedCombat++;
@@ -931,13 +937,7 @@ public partial class DormancySystem
         {
             var controller = agent.Player?.InventoryController;
             if (controller == null) return true;
-            ItemEventArgs first = null;
-            var count = 0;
-            foreach (var activeEvent in controller.SelectEvents<ItemEventArgs>())
-            {
-                first ??= activeEvent;
-                count++;
-            }
+            var count = InventoryEvents.Count(controller, out var first);
             if (count == 0)
             {
                 agent.InventoryBusySince = -1f;
@@ -2728,6 +2728,9 @@ public partial class DormancySystem
             var humanDistance = Mathf.Sqrt(MinSqrDistanceToHumans(player.Position));
             bool Refuse(string reason) => NativeGhostDiagnostics.Refuse(bot, reason, humanDistance, group.Count);
             if (bot.BotState != EBotState.Active || !bot.gameObject.activeSelf) return Refuse("bot-state");
+            // A bot SAIN's combat layer currently drives is in a fight or about to be: deactivating its body would freeze it (no animator, no animation event, the mover cannot move it) and the combat layer would take
+            // a ghost its owner cannot wake. The layer is the direct signal; GoalEnemy and IsUnderFire can lag behind it.
+            if (OrbitBrainLayer.InCombatLayer(bot)) { _farBlockedCombatLayer++; return Refuse("combat-layer"); }
             if (bot.Memory?.IsUnderFire == true) return Refuse("under-fire");
             if (bot.Memory?.GoalEnemy != null && !(_cfg.NativeGhostMovement && GhostMovementEnabled
                 && NativeGhostSystem.CanRetainEnemy(bot))) return Refuse("goal-enemy");

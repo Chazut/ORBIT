@@ -51,7 +51,7 @@ public static partial class WeaponSwapper
     /// strip mods off rejected weapons before the swap fires. Returns the candidate's score so callers can
     /// rank multiple would-swap weapons against each other.
     /// </summary>
-    public static WouldSwapResult WouldSwap(BotOwner bot, Weapon candidate, Item rootSource)
+    public static WouldSwapResult WouldSwap(BotOwner bot, Weapon candidate, Item rootSource, ISet<string> lootedIds = null, bool dormant = false)
     {
         // "Bots keep their spawn weapons": no looted weapon is ever a swap candidate. Rejected weapons still
         // go through the strip/bag path, and the post-swap loadout collapses to the current one so mags/ammo
@@ -76,15 +76,9 @@ public static partial class WeaponSwapper
 
         var mapId = Singleton<OrbitManager>.Instance?.MapId;
         var weights = MapWeaponWeights.Resolve(mapId);
-        var sourceItems = new List<Item>(WeaponScorer.Walk(rootSource));
-        // Candidate ammo pool = bot inventory + corpse loot — post-swap the bot keeps their own rounds AND
-        // inherits the corpse's via phase 1 drain. Without this union the candidate is scored against the
-        // corpse's tiny carry (typically 1 mag worth) while the bot's current weapons are scored against the
-        // full inventory (1000+ rounds when ammo boxes are involved), producing a structural ~+18
-        // count_score bias against ANY candidate regardless of actual weapon quality. See WeaponScorer for
-        // the formula.
+        // Candidate ammo pool = what the bot will really own after the swap, see BuildCandidatePool.
         var inventoryItems = CollectBotInventoryAmmoPool(bot);
-        var candidatePool = CombineAmmoPools(inventoryItems, sourceItems);
+        var candidatePool = BuildCandidatePool(bot, candidate, rootSource, inventoryItems, lootedIds, dormant);
         var candidateScore = WeaponScorer.Score(candidate, candidatePool, weights);
 
         var isBotScav = profile.Side == EPlayerSide.Savage && !profile.WillBeAPlayerScav();
@@ -139,9 +133,9 @@ public static partial class WeaponSwapper
         return new WouldSwapResult(false, candidateScore);
     }
 
-    public static async Task<Outcome> TryHandleAsync(BotOwner bot, Weapon candidate, Item rootSource, CancellationToken ct, bool dormant = false)
+    public static async Task<Outcome> TryHandleAsync(BotOwner bot, Weapon candidate, Item rootSource, CancellationToken ct, bool dormant = false, ISet<string> lootedIds = null)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         if (ServerConfig.Loot.KeepSpawnWeapons) return Outcome.NotApplicable;
         if (bot == null || candidate == null) return Outcome.NotApplicable;
         var player = bot.GetPlayer;
@@ -154,8 +148,8 @@ public static partial class WeaponSwapper
 
         var outcome = isBotScav
             ? await TryEquipIntoFirstEmptySlotAsync(bot, candidate, nick, ct)
-            : await EvaluateAndPerformAsync(bot, candidate, rootSource, nick, ct, dormant);
-        LootActorGuard.RequireCurrent(bot, ct);
+            : await EvaluateAndPerformAsync(bot, candidate, rootSource, nick, ct, dormant, lootedIds);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         if (outcome == Outcome.Swapped)
         {
             if (dormant) RegisterDormantEquip(bot, candidate, nick);
@@ -225,7 +219,7 @@ public static partial class WeaponSwapper
     /// secondary if the swap is refused.</summary>
     public static async Task PromotePendingAsync(BotOwner bot, CancellationToken ct)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
         var candidate = agent?.GhostPendingPromotion;
         if (candidate == null || agent.IsDormant) return;
@@ -267,12 +261,12 @@ public static partial class WeaponSwapper
     /// </summary>
     public static async Task<Outcome> TryEquipOnlyAsync(BotOwner bot, Weapon candidate, CancellationToken ct, bool dormant = false)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         if (ServerConfig.Loot.KeepSpawnWeapons) return Outcome.NotApplicable;
         if (bot == null || candidate == null) return Outcome.NotApplicable;
         var nick = bot.Profile?.Nickname ?? "(no-nick)";
         var outcome = await TryEquipIntoFirstEmptySlotAsync(bot, candidate, nick, ct);
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         if (outcome == Outcome.Swapped)
         {
             if (dormant) RegisterDormantEquip(bot, candidate, nick);
@@ -283,7 +277,7 @@ public static partial class WeaponSwapper
 
     private static async Task<Outcome> TryEquipIntoFirstEmptySlotAsync(BotOwner bot, Weapon candidate, string nick, CancellationToken ct)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         var equipment = bot.GetPlayer.Inventory.Equipment;
         foreach (var slotKind in WeaponSlotsPrimaryFirst)
         {
@@ -292,16 +286,16 @@ public static partial class WeaponSwapper
             if (!slot.CheckCompatibility(candidate)) continue;
             Log.Info($"WeaponSwap.Scav({nick}): equip {candidate.LocalizedName()} → {slotKind}");
             var moved = await MoveIntoSlotAsync(bot, candidate, slot, nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             return moved ? Outcome.Swapped : Outcome.Skipped;
         }
         return Outcome.Skipped;
     }
 
 
-    private static async Task<Outcome> EvaluateAndPerformAsync(BotOwner bot, Weapon candidate, Item rootSource, string nick, CancellationToken ct, bool dormant = false)
+    private static async Task<Outcome> EvaluateAndPerformAsync(BotOwner bot, Weapon candidate, Item rootSource, string nick, CancellationToken ct, bool dormant = false, ISet<string> lootedIds = null)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         var equipment = bot.GetPlayer.Inventory.Equipment;
         var primary1Slot = equipment.GetSlot(EquipmentSlot.FirstPrimaryWeapon);
         var primary2Slot = equipment.GetSlot(EquipmentSlot.SecondPrimaryWeapon);
@@ -320,8 +314,7 @@ public static partial class WeaponSwapper
             return Outcome.Skipped;
 
         var inventoryItems = CollectBotInventoryAmmoPool(bot);
-        var sourceItems = new List<Item>(WeaponScorer.Walk(rootSource));
-        var candidatePool = CombineAmmoPools(inventoryItems, sourceItems);
+        var candidatePool = BuildCandidatePool(bot, candidate, rootSource, inventoryItems, lootedIds, dormant);
         var candidateScore = WeaponScorer.Score(candidate, candidatePool, weights, $"{nick}:CAND");
 
         // No-downgrade guard: if the candidate's ammo is sub-threshold and the bot already has a high-pen
@@ -344,7 +337,7 @@ public static partial class WeaponSwapper
         List<Item> inventoryItems, WeaponWeights weights, float margin,
         float candidateScore, Item rootSource, string nick, CancellationToken ct, bool dormant = false)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         var current = holsterSlot.ContainedItem as Weapon;
         if (dormant && current != null && IsInHands(bot, current))
         {
@@ -355,7 +348,7 @@ public static partial class WeaponSwapper
         {
             Log.Info($"WeaponSwap({nick}): holster empty — equip {candidate.LocalizedName()} (score {candidateScore:F1})");
             var moved = await MoveIntoSlotAsync(bot, candidate, holsterSlot, nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             return moved ? Outcome.Swapped : Outcome.Skipped;
         }
         var currentScore = WeaponScorer.Score(current, inventoryItems, weights, $"{nick}:HOLSTER");
@@ -367,9 +360,9 @@ public static partial class WeaponSwapper
             // Phase 5 — strip valuable mods off the holster weapon before it leaves. Post-swap loadout will
             // be the bot's primaries (unchanged) + candidate in holster.
             await StripValuableModsBeforeDiscardAsync(bot, current, GatherPostSwapWeapons(bot, candidate, EquipmentSlot.Holster), nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             var ok = await SwapInPlaceAsync(bot, candidate, current, nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             return ok ? Outcome.Swapped : Outcome.Skipped;
         }
         Log.Debug($"WeaponSwap({nick}): holster keep {current.LocalizedName()}({currentScore:F1}) — candidate {candidate.LocalizedName()}({candidateScore:F1}) below margin {margin:F2}");
@@ -381,7 +374,7 @@ public static partial class WeaponSwapper
         List<Item> inventoryItems, WeaponWeights weights, float margin,
         float candidateScore, Item rootSource, string nick, CancellationToken ct, bool dormant = false)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         var current1 = primary1Slot?.ContainedItem as Weapon;
         var current2 = primary2Slot?.ContainedItem as Weapon;
         // Ghost: every branch below only ever displaces primary2 (primary1 is promoted through a slot swap), so
@@ -397,7 +390,7 @@ public static partial class WeaponSwapper
         {
             Log.Info($"WeaponSwap({nick}): primary1 empty — equip {candidate.LocalizedName()} (score {candidateScore:F1})");
             var moved = await MoveIntoSlotAsync(bot, candidate, primary1Slot, nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             return moved ? Outcome.Swapped : Outcome.Skipped;
         }
 
@@ -427,7 +420,7 @@ public static partial class WeaponSwapper
             }
             Log.Info($"WeaponSwap({nick}): primary2 empty — equip {candidate.LocalizedName()}({candidateScore:F1}) as secondary (slot1 {current1.LocalizedName()}={score1:F1})");
             var movedSecondary = await MoveIntoSlotAsync(bot, candidate, primary2Slot, nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             return movedSecondary ? Outcome.Swapped : Outcome.Skipped;
         }
 
@@ -445,7 +438,7 @@ public static partial class WeaponSwapper
             // atomic Swap moves it. After the full rotate, the bot will hold the candidate (PRI1) + the
             // demoted current1 (PRI2); current2 is gone, taking any un-stripped mods with it.
             await StripValuableModsBeforeDiscardAsync(bot, current2, new[] { candidate, current1 }, nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             if (!await SwapInPlaceAsync(bot, candidate, current2, nick, ct)) return Outcome.Skipped;
             if (dormant)
             {
@@ -454,7 +447,7 @@ public static partial class WeaponSwapper
             }
             SyncBotBetweenSwaps(bot, nick);
             if (!await WaitForIsChangingWeaponAsync(bot, nick, ct)) return Outcome.Swapped;
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             if (!await SwapInPlaceAsync(bot, candidate, current1, nick, ct))
             {
                 Log.Info($"WeaponSwap({nick}): second atomic swap fallback — candidate stays as secondary, primary1 unchanged");
@@ -470,9 +463,9 @@ public static partial class WeaponSwapper
             Log.Info($"WeaponSwap({nick}): primary2 swap — atomic {candidate.LocalizedName()}({candidateScore:F1}) ↔ {current2.LocalizedName()}({score2:F1})");
             // Phase 5 — strip current2 before it leaves. Bot keeps current1 in PRI1 + candidate in PRI2.
             await StripValuableModsBeforeDiscardAsync(bot, current2, new[] { candidate, current1 }, nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             var ok = await SwapInPlaceAsync(bot, candidate, current2, nick, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             return ok ? Outcome.Swapped : Outcome.Skipped;
         }
 
@@ -482,16 +475,16 @@ public static partial class WeaponSwapper
 
     // BSG's TryRunNetworkTransaction can hang indefinitely on weapon ops; the await is raced against this
     // timeout and the hands controller is fast-forwarded on expiry to release any pending op.
-    private const int NetworkTransactionTimeoutMs = 3000;
+    internal const int NetworkTransactionTimeoutMs = 3000;
 
     // Settle window after a successful inventory transaction; chaining ops without this produces "Can not
     // execute" build failures and main-thread stalls.
-    private const int PostTransactionSettleMs = 2500;
+    internal const int PostTransactionSettleMs = 2500;
 
     internal static async Task<bool> RunGuardedTransactionAsync<T>(BotOwner bot, OperationResult<T> op, string label, string nick, CancellationToken ct)
         where T : IOperationResult
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         var handler = Singleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler;
         // Non-loot callers also use this helper; only the owning session records its outcome.
         handler?.CheckInventoryForSession(ct);
@@ -505,7 +498,7 @@ public static partial class WeaponSwapper
         {
             var transaction = LootActorGuard.TrackTransaction(bot, ic.TryRunNetworkTransaction(op, null));
             var result = await LootActorGuard.AwaitTransaction(transaction, waitCts.Token);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             if (!result.Succeed)
             {
                 handler?.ReportInventoryFailure(ct, false);
@@ -518,12 +511,12 @@ public static partial class WeaponSwapper
             Log.Debug($"WeaponSwap.{label}({nick}): tx DONE (succeeded), settling {PostTransactionSettleMs}ms");
             Singleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
             await Task.Delay(PostTransactionSettleMs, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             return true;
         }
         catch (System.OperationCanceledException) when (!ct.IsCancellationRequested && timeoutCts.IsCancellationRequested)
         {
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             Log.Warning($"WeaponSwap.{label}({nick}): tx TIMEOUT after {NetworkTransactionTimeoutMs}ms, fast-forwarding hands controller");
             handler?.ReportInventoryFailure(ct, true);
             try { bot.GetPlayer.FastForwardCurrentOperations(); }
@@ -534,7 +527,7 @@ public static partial class WeaponSwapper
         catch (System.OperationCanceledException) { throw; }
         catch (System.Exception e)
         {
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             handler?.ReportInventoryFailure(ct, false);
             Log.Warning($"WeaponSwap.{label}({nick}): tx THREW {e}");
             return false;
@@ -580,7 +573,7 @@ public static partial class WeaponSwapper
 
     internal static async Task<bool> SwapInPlaceAsync(BotOwner bot, Item itemA, Item itemB, string nick, CancellationToken ct)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         var ic = bot.GetPlayer?.InventoryController;
         if (ic == null || itemA == null || itemB == null) return false;
         var addrA = itemA.CurrentAddress;
@@ -598,9 +591,84 @@ public static partial class WeaponSwapper
             Log.Warning($"WeaponSwap.Swap({nick}, {itemA.LocalizedName()}@{descA} ↔ {itemB.LocalizedName()}@{descB}): build FAILED — {op.Error}");
             return false;
         }
+        // Whatever the transaction reports (done, refused after the transaction began, or timed out and fast-forwarded), the weapon slots may now hold other weapons than the game's
+        // per-slot BotWeaponInfo was built for: bring those entries in line with what the slots hold now.
         if (itemA is Weapon || itemB is Weapon)
             Orbit.Systems.LootHandsRecovery.Queue(Singleton<BotRoster>.Instance?.GetAgent(bot));
-        return await RunGuardedTransactionAsync(bot, op, $"Swap({itemA.LocalizedName()}@{descA} ↔ {itemB.LocalizedName()}@{descB})", nick, ct);
+        var weaponSlots = itemA is Weapon || itemB is Weapon ? WeaponSlotsOf(bot, addrA, addrB) : null;
+        try
+        {
+            return await RunGuardedTransactionAsync(bot, op, $"Swap({itemA.LocalizedName()}@{descA} ↔ {itemB.LocalizedName()}@{descB})", nick, ct);
+        }
+        finally
+        {
+            if (weaponSlots != null) SyncWeaponInfo(bot, weaponSlots, nick);
+        }
+    }
+
+    /// <summary>The bot's own weapon slots (primary 1, primary 2, holster) the two addresses are slots of; null when neither is one.</summary>
+    private static List<EquipmentSlot> WeaponSlotsOf(BotOwner bot, ItemAddress addrA, ItemAddress addrB)
+    {
+        List<EquipmentSlot> slots = null;
+        AddWeaponSlot(bot, addrA, ref slots);
+        AddWeaponSlot(bot, addrB, ref slots);
+        return slots;
+    }
+
+    private static void AddWeaponSlot(BotOwner bot, ItemAddress address, ref List<EquipmentSlot> slots)
+    {
+        try
+        {
+            var slot = address?.Container as Slot;
+            if (slot == null) return;
+            var owner = address.GetOwnerOrNull();
+            if (owner == null || !ReferenceEquals(owner, bot.GetPlayer?.InventoryController)) return;
+            if (!System.Enum.TryParse(slot.ID, out EquipmentSlot kind)) return;
+            if (kind != EquipmentSlot.FirstPrimaryWeapon && kind != EquipmentSlot.SecondPrimaryWeapon && kind != EquipmentSlot.Holster) return;
+            slots ??= new List<EquipmentSlot>(2);
+            if (!slots.Contains(kind)) slots.Add(kind);
+        }
+        catch (System.Exception e)
+        {
+            Log.Debug($"WeaponSwap.WeaponSlotsOf: address not readable ({e.Message})");
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the weapon manager's cached BotWeaponInfo of the swapped slots from the weapon each slot holds now. BSG builds one per slot, once (BotWeaponManager.UpdateFirearmsController adds it
+    /// only while the slot has no entry), and the BotReload inside it keeps the weapon it was created for. After a swap, or a swap whose transaction timed out and was fast-forwarded, the slot holds
+    /// another weapon, so the reload logic stayed bound to the old one: a revolver was then reloaded through a magazine reload (Fika's ReloadWithAmmo NRE on the missing chamber).
+    /// A draw would only rebuild a missing entry later (and BotWeaponSelector.TryChangeToSlot can refuse for a while), so the entry is replaced here, and BotWeaponManager._currentWeaponInfo is pointed
+    /// at the new one when it was the replaced one. An entry that already matches its slot is kept (its reload state stays). An empty slot loses its entry.
+    /// </summary>
+    private static void SyncWeaponInfo(BotOwner bot, List<EquipmentSlot> slots, string nick)
+    {
+        try
+        {
+            var manager = bot.WeaponManager;
+            var info = manager?.info;
+            var equipment = bot.GetPlayer?.InventoryController?.Inventory?.Equipment;
+            if (info == null || equipment == null) return;
+            foreach (var slot in slots)
+            {
+                info.TryGetValue(slot, out var old);
+                var held = equipment.GetSlot(slot)?.ContainedItem as Weapon;
+                if (held == null)
+                {
+                    if (old != null && info.Remove(slot)) Log.Debug($"WeaponSwap.Swap({nick}): {slot} is empty, dropped its weapon info");
+                    continue;
+                }
+                if (old != null && ReferenceEquals(old.weapon, held)) continue;
+                var fresh = new BotWeaponInfo(bot, held, slot, manager.ChangeToMode);
+                info[slot] = fresh;
+                if (old != null && ReferenceEquals(manager._currentWeaponInfo, old)) manager._currentWeaponInfo = fresh;
+                Log.Debug($"WeaponSwap.Swap({nick}): rebuilt the weapon info of {slot} for {held.LocalizedName()}");
+            }
+        }
+        catch (System.Exception e)
+        {
+            Log.Warning($"WeaponSwap.Swap({nick}): syncing the weapon info THREW {e.Message}");
+        }
     }
 
     /// <summary>Dry run of <see cref="MoveIntoSlotAsync"/>: same simulated operation, thrown away.</summary>
@@ -695,7 +763,7 @@ public static partial class WeaponSwapper
 
     internal static async Task<bool> MoveIntoSlotAsync(BotOwner bot, Item item, Slot slot, string nick, CancellationToken ct)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         var ic = bot.GetPlayer?.InventoryController;
         if (ic == null || item == null || slot == null) return false;
         var destSlotId = slot.ID ?? "?";
@@ -785,7 +853,7 @@ public static partial class WeaponSwapper
     private static async Task StripValuableModsBeforeDiscardAsync(
         BotOwner bot, Weapon weaponToDiscard, IList<Weapon> postSwapWeapons, string nick, CancellationToken ct)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         if (weaponToDiscard?.Slots == null || weaponToDiscard.Slots.Length == 0) return;
         var ic = bot.GetPlayer?.InventoryController;
         if (ic == null) return;
@@ -852,7 +920,7 @@ public static partial class WeaponSwapper
                 }
                 Log.Info($"WeaponStrip({nick}): strip {slot.ID}={mod.LocalizedName()} → bot grids ({reason})");
                 var ok = await RunGuardedTransactionAsync(bot, place, $"WeaponStrip({mod.LocalizedName()})", nick, ct);
-                LootActorGuard.RequireCurrent(bot, ct);
+                LootActorGuard.RequireOrbitOwned(bot, ct);
                 if (!ok) Log.Debug($"WeaponStrip({nick}): network tx failed for {mod.LocalizedName()} — leaving on weapon");
             }
             catch (System.OperationCanceledException) { throw; }
@@ -884,21 +952,28 @@ public static partial class WeaponSwapper
     }
 
     /// <summary>
-    /// Concatenate the bot's inventory ammo pool with the corpse / container source tree to get the
-    /// post-swap ammo pool a CANDIDATE weapon will be able to feed from. No de-duplication needed —
-    /// `WeaponScorer.CollectUsableAmmo` filters by mag-slot compatibility and caliber, so an item showing
-    /// up twice would still only contribute its stack once on the bot side. The two sources are physically
-    /// distinct (bot vs. corpse) so they shouldn't share item references anyway.
+    /// The ammo pool a CANDIDATE weapon is scored against: everything the bot carries now, the candidate's own
+    /// subtree (its loaded magazine and chambered round), and the reserve step's reachable items (a magazine of the
+    /// corpse, or loose rounds, that the bot takes with the room it has or makes). The rest of the corpse is not
+    /// counted: the bot will not own it. With <c>loot.reserve_magazine_on_swap</c> off the corpse's whole subtree
+    /// counts, as before. `WeaponScorer.CollectUsableAmmo` filters by mag-slot compatibility and caliber, so an item
+    /// showing up twice still contributes its stack once.
     /// </summary>
-    private static List<Item> CombineAmmoPools(List<Item> inventoryItems, List<Item> sourceItems)
+    private static List<Item> BuildCandidatePool(BotOwner bot, Weapon candidate, Item rootSource, List<Item> inventoryItems, ISet<string> lootedIds, bool dormant)
     {
-        var combined = new List<Item>((inventoryItems?.Count ?? 0) + (sourceItems?.Count ?? 0));
-        if (inventoryItems != null) combined.AddRange(inventoryItems);
-        if (sourceItems != null) combined.AddRange(sourceItems);
-        return combined;
+        var pool = new List<Item>(inventoryItems);
+        if (!ServerConfig.Loot.ReserveMagazineOnSwap)
+        {
+            pool.AddRange(WeaponScorer.Walk(rootSource));
+            return pool;
+        }
+        pool.AddRange(WeaponScorer.Walk(candidate));
+        foreach (var item in MagazineReserve.ReachableItems(bot, candidate, rootSource, inventoryItems, lootedIds, dormant))
+            pool.AddRange(WeaponScorer.Walk(item));
+        return pool;
     }
 
-    private static List<Item> CollectBotInventoryAmmoPool(BotOwner bot)
+    internal static List<Item> CollectBotInventoryAmmoPool(BotOwner bot)
     {
         var list = new List<Item>();
         var equipment = bot.GetPlayer?.Inventory?.Equipment;

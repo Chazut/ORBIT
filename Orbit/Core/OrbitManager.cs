@@ -135,6 +135,7 @@ public class OrbitManager
         BotExclusions.Dispose();
         foreach (var agent in _liveAgents) agent.LootHandler?.Retire();
         Orbit.Navigation.OperationSwitchReach.Reset();
+        OperationInteraction.Clear();
         Orbit.Navigation.DangerZones.Clear();
         Orbit.Helpers.DoorNavMesh.Clear();
         SniperCombat.Clear();

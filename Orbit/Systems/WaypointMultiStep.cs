@@ -205,7 +205,7 @@ public partial class WaypointSystem
         foreach (var door in _rushDoors.Values)
         {
             if (door == null || attempted?.Contains(door) == true || door.GetType() != typeof(Door) || !door.Operatable
-                || door.DoorState != EDoorState.Shut || door.InteractingPlayer != null
+                || door.DoorState != EDoorState.Shut
                 || !MultiStepAccess.CanForceUnlock(door)
                 || (door.transform.position - step.Position).sqrMagnitude > 144f) continue;
             var distance = (actor.Position - door.transform.position).sqrMagnitude;

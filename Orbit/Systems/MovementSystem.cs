@@ -205,6 +205,12 @@ public partial class MovementSystem
                     _moveJobs.Enqueue((agent, job, revision));
                     continue;
                 }
+                // After the grenade detour: the avoided-edge check judges the corners the bot will actually walk.
+                if (!AvoidRescuedEdges(agent, job, out var defer))
+                {
+                    if (defer) _moveJobs.Enqueue((agent, job, revision));
+                    continue;
+                }
                 StartMovement(agent, job);
                 TrackGhostPathInvalid(agent, job);
             }
@@ -607,7 +613,7 @@ public partial class MovementSystem
             var bounds = collider.bounds;
             bounds.Expand(GhostDoorBoundsPadding);
             if (!bounds.Contains(pos) && !(bounds.IntersectRay(ray, out var hitDist) && hitDist <= GhostDoorLookahead)) continue;
-            if (!door.enabled || !door.Operatable || door.InteractingPlayer != null) continue;
+            if (!door.enabled || !door.Operatable || OperationInteraction.IsOwned(door)) continue;
             if (IsGhostDoorPending(door)) continue;
 
             if (state == EDoorState.Locked) GhostUnlockDoor(agent, door);
@@ -877,6 +883,14 @@ public partial class MovementSystem
             || (agent.Position - beforeRecovery).sqrMagnitude > .04f)
         { StopAwakeInput(agent, "recovery-route-changed"); return; }
 
+        // Support gate: never take a step the floor under the next 0.45 m (0.75 m sprinting) does not carry.
+        if (BotGroundPlacement.IsLedgeAhead(player, moveVector,
+                player.Physical.Sprinting ? LedgeLookaheadSprint : LedgeLookahead, out var ledge, out var ledgeReason))
+        {
+            RefuseLedge(agent, ledge, ledgeReason);
+            return;
+        }
+
         // Decide after advancing corners and computing steering, so the old corner does not
         // request sprint while the body needs to turn toward the next segment.
         var wantsSprint = WantsTravelSprint(agent, movement.Sprint);
@@ -1076,16 +1090,7 @@ public partial class MovementSystem
             {
                 try
                 {
-                    var targetAngle = Orbit.Api.OrbitDoorPose.TargetAngle(watch.Door);
-                    watch.Door.DoorState = EDoorState.Open;
-                    // Physically snap the leaf to its open pose: on headless the BSG open animation never
-                    // runs for bot interactions, leaving state Open with a visually shut leaf (and the
-                    // occlusion portal open). Mirrors BSG's breach completion — DoorState + CurrentAngle +
-                    // interaction-result event.
-                    watch.Door.CurrentAngle = targetAngle;
-                    EFT.GlobalEvents.GlobalEventsController.CreateEvent<EFT.GlobalEvents.InteractiveObjectInteractionResultEvent>()
-                        .Invoke(watch.Door, EDoorState.Open);
-                    Orbit.Api.OrbitDoorEvents.Raise(watch.Door, Orbit.Api.OrbitDoorEvents.Operation.Finalize);
+                    SnapDoorState(watch.Door, EDoorState.Open);
                     Log.Debug($"DoorWatch: finalized door Id={watch.Door.Id} Interacting → Open after {watch.Kind} window (bot interactions never finalize door state) — leaf snapped open");
                 }
                 catch (System.Exception e)
@@ -1123,19 +1128,31 @@ public partial class MovementSystem
             // Also reject doors mid-animation (state=Interacting) — the door is already opening / closing
             // and BSG silently no-ops a second ExecuteInteraction call against an in-flight transition. The
             // DoorWatch diagnostic on Woods saw 3/3 interactions hit doors already in the Interacting
-            // state, all 3 watch-timeouts at 3s with state still=Interacting. The original guard checked
-            // InteractingPlayer != null which handles a player actively pressing F on the door, but the
-            // state can remain Interacting for ~1s AFTER the player releases / the AI lets go, with
-            // InteractingPlayer back to null — that's the window we were hitting.
-            if (!(door.InteractingPlayer == null && door.enabled && door.Operatable
+            // state, all 3 watch-timeouts at 3s with state still=Interacting. InteractingPlayer is NOT a guard: the game
+            // never clears it, so a Shut door a player once used keeps a user for the rest of the raid. A door is
+            // busy only while Interacting (IsHeldByPlayer tells a live user from a leaf nobody operates) or while a
+            // multistep OperationInteraction owns it (its unlock runs on a Locked door, so the state alone does not show it).
+            if (door.DoorState == EDoorState.Interacting)
+                TrackInteractingLeaf(agent, door);
+
+            if (!(door.enabled && door.Operatable && !OperationInteraction.IsOwned(door)
                   && door.DoorState != EDoorState.Open && door.DoorState != EDoorState.Interacting))
+            {
+                LogDoorSkip(agent, door, DoorStateSkipReason(agent, door));
                 continue;
+            }
 
             // Only open doors the bot is actively heading toward — distance + forward-cone check.
             // Without this gate, every bot in a hallway would pop every door they brush past just because
             // the door is within voxel range. See IsBotApproachingDoor for the rationale (the old
             // segment-intersection test missed ~80 % of doors in practice).
-            if (!IsBotApproachingDoor(agent, doorLink)) continue;
+            // A soft-stuck bot pressed against a shut leaf on its path opens it without needing speed: the forward
+            // test can't see a door the bot is wedged on (observed: 221 s against a double-door leaf).
+            if (!IsBotApproachingDoor(agent, doorLink) && !WantsPassDoor(agent, doorLink) && !IsStuckAgainstDoor(agent, doorLink))
+            {
+                if (IsNearOrStuckAtDoor(agent, door)) LogDoorSkip(agent, door, "not-approaching");
+                continue;
+            }
 
             // Locked doors: only PMCs may attempt to unlock. Scavs/bosses/ raiders don't carry door keys in
             // their loadouts, and even if ExecuteInteraction silently fails without a key, letting every bot poll the
@@ -1144,10 +1161,17 @@ public partial class MovementSystem
             if (door.DoorState == EDoorState.Locked)
             {
                 var role = agent.Bot?.Profile?.Info?.Settings?.Role;
-                if (!role.HasValue || !role.Value.IsPMC()) continue;
+                if (!role.HasValue || !role.Value.IsPMC())
+                {
+                    LogDoorSkip(agent, door, "locked-non-pmc");
+                    continue;
+                }
 
                 if ((door.transform.position - agent.Position).sqrMagnitude > DoorKeyUnlockMaxDistanceSqr)
+                {
+                    LogDoorSkip(agent, door, "locked-key-distance");
                     continue;
+                }
 
                 // Unlock for ANY PMC at a carver-opened door, not only the granting squad: the carver is shared
                 // per door, so another bot would otherwise phase through the still-locked leaf (bots ignore door
@@ -1204,11 +1228,14 @@ public partial class MovementSystem
                     StartDoorWatch(agent, door, "Unlock");
                     continue; // next tick: door is Shut → normal Open path runs
                 }
+                LogDoorSkip(agent, door, "locked-not-granted");
                 continue;
             }
 
             if (OpenDoor(agent, door))
                 StartDoorWatch(agent, door, "Open");
+            else if (!(_doorInteractCooldown.TryGetValue(door.GetInstanceID(), out var openedAt) && Time.time - openedAt < DoorInteractCooldownSeconds))
+                LogDoorSkip(agent, door, "open-refused");
         }
 
         return foundDoors;
@@ -1217,7 +1244,7 @@ public partial class MovementSystem
     internal bool OpenObjectiveDoor(Agent agent, Door door)
     {
         if (door == null || !door.Operatable || door.DoorState != EDoorState.Shut
-            || door.InteractingPlayer != null) return false;
+            || OperationInteraction.IsOwned(door)) return false;
         if (agent.IsDormant)
         {
             if (IsGhostDoorPending(door)) return false;
@@ -1463,7 +1490,7 @@ public partial class MovementSystem
     /// <summary>
     /// True if the bot's forward ray crosses the doorway threshold — distance ≤ 3 m to door center AND
     /// the bot's forward direction (path next-corner or velocity) sweeps through the doorway frame
-    /// segment (Close1 ↔ Close2_Normal projected onto XZ). Replaces the previous segment-intersection
+    /// segment (Open1 ↔ Open2, the doorway with the leaf shut, projected onto XZ). Replaces the previous segment-intersection
     /// test against pre-computed path segments: that test failed when the path was stale or short, and
     /// missed bots driven by BSG nav directly (Movement.Path null). In practice the old test let bots
     /// walk through most doors while only registering a couple of DoorWatch entries.
@@ -1493,14 +1520,8 @@ public partial class MovementSystem
 
         // Bot's forward direction — prefer the path's next-corner direction, fall back to live
         // velocity for bots whose nav is driven by BSG directly.
-        var movement = agent.Movement;
-        Vector3 forward;
-        if (movement.HasPath && movement.Path != null
-            && movement.CurrentCorner < movement.Path.Length)
-        {
-            forward = movement.Path[movement.CurrentCorner] - agentPos;
-        }
-        else
+        var forward = PathHeading(agent, agentPos);
+        if (forward.sqrMagnitude < 0.04f)
         {
             forward = agent.Player?.Velocity ?? Vector3.zero;
         }
@@ -1517,8 +1538,9 @@ public partial class MovementSystem
             agentPos.y,
             agentPos.z + forward.z * ForwardRayLength);
 
-        // Crosses the doorway threshold segment (Close1 ↔ Close2_Normal) projected onto XZ.
-        if (PathHelper.Segments2dIntersectXZ(agentPos, rayEnd, doorLink.Close1, doorLink.Close2_Normal))
+        // Crosses the doorway threshold segment (Open1 ↔ Open2: the doorway with the leaf shut; Close1 ↔ Close2_Normal is the
+        // swung-open leaf) projected onto XZ. HandleDoors only reaches this for doors that are not Open or Interacting.
+        if (PathHelper.Segments2dIntersectXZ(agentPos, rayEnd, doorLink.Open1, doorLink.Open2))
             return true;
 
         // Fallback: ray the door's own collider. The threshold segment is a thin line at the frame's
@@ -1535,6 +1557,27 @@ public partial class MovementSystem
         }
         return false;
     }
+
+    /// <summary>
+    /// XZ vector to the first path corner at least 0.2 m from the bot, or zero. Corners at/near the bot don't give
+    /// a heading: a fresh path starts with corner 0 = the bot's own position (AssignPath resets CurrentCorner to 0
+    /// and HandleDoors runs before corner advancement), so a bot re-pathed every tick never had a forward vector.
+    /// </summary>
+    private static Vector3 PathHeading(Agent agent, Vector3 agentPos)
+    {
+        var movement = agent.Movement;
+        if (!movement.HasPath || movement.Path == null) return Vector3.zero;
+        for (var c = movement.CurrentCorner; c < movement.Path.Length; c++)
+        {
+            var toCorner = movement.Path[c] - agentPos;
+            toCorner.y = 0f;
+            if (toCorner.sqrMagnitude >= 0.04f) return toCorner;
+        }
+        return Vector3.zero;
+    }
+
+    private const float StuckDoorReachSqr = 1.25f * 1.25f;
+    private const float StuckTimerStaleSeconds = 0.2f; // soft-stuck gap that drops the timer
 
     private const float DoorColliderRayLength = 1.5f;
 
@@ -1806,28 +1849,138 @@ public partial class MovementSystem
         Log.Debug($"{agent} movement recovery: new route from landing={agent.Position} target={destination} revision={movement.PathRevision}");
     }
 
-    private void TryReturnToValidatedAnchor(Agent agent)
+    /// <summary>
+    /// Teleports the body back to its last supported NavMesh anchor. <paramref name="trigger"/> is what
+    /// <see cref="OrbitMovementRecovery.ObserveSupport"/>, the below-anchor check or the 2 s rule for a body
+    /// that stands off the NavMesh without physical support reported. An airborne trigger skips the combat,
+    /// hands, probe-budget and human-visibility gates, but only while the anchor is the place the body walked
+    /// from a moment ago (within <see cref="FastReturnMetres"/> of where it left the ground and at most
+    /// <see cref="FastReturnSeconds"/> old); a farther or older anchor goes through the gated path like any
+    /// other return. A return is bounded: at most three per 30 s, then the bot rests for 60 s and the
+    /// abandoned place is avoided. A body that is not where it was put (the landing certified but the teleport
+    /// undone) fails the return: the probe backs off and the landing is rejected.
+    /// </summary>
+    private void TryReturnToValidatedAnchor(Agent agent, string trigger)
     {
         var recovery = agent.Stuck.Recovery;
-        if (agent.Bot.Memory.IsUnderFire || agent.Bot.Memory.GoalEnemy != null
-            || GhostBodyTransition.Busy(agent.Player) || !recovery.ProbeDue(agent.Position)
-            || !recovery.TryReturnPoint(out var point) || !TeleportSafe(agent, _humanPlayers)) return;
-        // Check the destination too: recovering a hidden body must not make it appear in view.
-        foreach (var human in _humanPlayers)
+        var context = agent.Player.MovementContext;
+        if (context == null) return;
+        var airborne = trigger == OrbitMovementRecovery.TriggerUnsupportedFall
+            || trigger == OrbitMovementRecovery.TriggerFreefall;
+        // A fall ignores the 60 s return rest (it begins 1-10 s before a body that keeps walking off an edge
+        // falls, and a fall with no return never ends) but has its own cap: three fall returns per rest window,
+        // then the body is left to BotLandingGuard's local recovery until the window ends.
+        if (airborne)
         {
-            if (human?.HealthController is not { IsAlive: true }) continue;
-            if ((human.Position - point).sqrMagnitude <= 100f) return;
-            var head = human.PlayerBones.Head.Original.position;
-            for (var height = 0.3f; height <= 1.8f; height += 0.6f)
-                if (!Physics.Linecast(head, point + Vector3.up * height, out _, TeleportVisLayerMask.value)) return;
+            if (!recovery.FallReturnsAllowed)
+            {
+                if (recovery.ShouldReportFallSuspended())
+                    Log.Warning($"{agent} movement recovery: fall returns suspended after {OrbitMovementRecovery.FallWindowMax} returns within {OrbitMovementRecovery.FallWindowSeconds:F0} s trigger={trigger} position={agent.Position} edge={recovery.AbandonedPoint(trigger)}");
+                return;
+            }
+            if (!recovery.FallAttemptDue()) return;
         }
-        recovery.BeginProbe(agent.Position);
+        else if (!recovery.ReturnsAllowed) return;
+        var reason = recovery.TryReturnPoint(out var point);
+        // No usable anchor (a successful return and every hand-off wipe it): fall back to where the body last
+        // stood grounded, else to its last physically supported NavMesh point, before giving up.
+        var viaFallback = reason != null;
+        var fallbackAt = 0f;
+        if (viaFallback)
+        {
+            var fallback = recovery.TryFallbackPoint(agent.Bot, trigger, agent.Position, out point, out fallbackAt);
+            if (fallback != null)
+            {
+                ReportAnchorReturnBlocked(agent, trigger, reason, fallback);
+                return;
+            }
+        }
+        var edge = recovery.AbandonedPoint(trigger);
+        var fast = airborne && (viaFallback
+            ? OrbitMovementRecovery.Within(point, fallbackAt, edge, FastReturnMetres, FastReturnSeconds)
+            : recovery.AnchorWithin(edge, FastReturnMetres, FastReturnSeconds));
+        if (!fast)
+        {
+            if (agent.Bot.Memory.IsUnderFire || agent.Bot.Memory.GoalEnemy != null)
+            {
+                ReportAnchorReturnBlocked(agent, trigger, "combat");
+                return;
+            }
+            if (GhostBodyTransition.Busy(agent.Player))
+            {
+                ReportAnchorReturnBlocked(agent, trigger, "hands-busy");
+                return;
+            }
+            if (!recovery.ProbeDue(agent.Position)) return;
+            if (!TeleportSafe(agent, _humanPlayers))
+            {
+                ReportAnchorReturnBlocked(agent, trigger, "human-near-or-watching");
+                return;
+            }
+            if (!IsRescueDestinationHidden(point))
+            {
+                ReportAnchorReturnBlocked(agent, trigger, "destination-visible");
+                return;
+            }
+            recovery.BeginProbe(agent.Position);
+        }
         var from = agent.Position;
-        if (!BotLandingGuard.TryRecover(agent.Bot, point, "anchor-return", () => ResumeGroundPlacement(agent)))
-        { recovery.ProbeFailed(); return; }
-        recovery.Recovered(agent.Position);
+        var grounded = context.IsGrounded;
+        var freefall = context.FreefallTime;
+        if (!BotLandingGuard.TryRecover(agent.Bot, point, viaFallback ? "fallback-return" : "anchor-return", () => ResumeGroundPlacement(agent), out var landing))
+        {
+            if (!fast) recovery.ProbeFailed();
+            ReportAnchorReturnBlocked(agent, trigger, "placement-rejected");
+            return;
+        }
+        var capped = recovery.CountReturn();
+        if (airborne) recovery.CountFallReturn();
+        var observed = agent.Position;
+        var offX = observed.x - landing.x;
+        var offZ = observed.z - landing.z;
+        if (offX * offX + offZ * offZ > ReturnTolerance * ReturnTolerance)
+        {
+            recovery.ReturnFailed(observed, landing);
+            BotLandingGuard.Reject(agent.Bot, landing);
+            if (capped) recovery.Avoid.Add(edge);
+            if (recovery.ShouldReportBail("no-effect"))
+                Log.Warning($"{agent} movement recovery: anchor return had no effect trigger={trigger} from={from} intended={landing} now={observed} source={(viaFallback ? "fallback" : "anchor")}");
+            if (capped) ReportReturnsSuspended(agent, trigger);
+            return;
+        }
+        recovery.Recovered(observed);
+        // Keep where the body actually landed (placement can pick a nearby point instead of the anchor) as
+        // the next return point, instead of waiting for a new supported interval.
+        if (OrbitMovementRecovery.TrySample(observed, out var landed) && !BotLandingGuard.IsRejected(agent.Bot, landed))
+            recovery.SeedAnchor(landed);
+        // Only a fall proves the NavMesh over-promises at that edge. A body standing off the mesh may simply
+        // have been pushed, so its first off-mesh sample says nothing about the route, until the same episode
+        // returns the body again and again.
+        if (airborne || capped) recovery.Avoid.Add(edge);
         ResetAfterRescue(agent);
-        Log.Warning($"{agent} movement recovery: returned to validated NavMesh anchor from={from} to={agent.Position} surface={point}");
+        Log.Warning($"{agent} movement recovery: returned to validated NavMesh anchor trigger={trigger} from={from} to={observed} surface={point} "
+            + $"edge={edge} fast={fast} source={(viaFallback ? "fallback" : "anchor")} grounded={grounded} freefall={freefall:F2}s");
+        if (capped) ReportReturnsSuspended(agent, trigger);
+    }
+
+    private const float ReturnTolerance = 1.5f;
+
+    /// <summary>The episode line: the bot did three anchor returns within 30 s and now rests from them for 60 s.</summary>
+    private static void ReportReturnsSuspended(Agent agent, string trigger)
+        => Log.Warning($"{agent} movement recovery: anchor returns suspended for 60 s after 3 returns within 30 s trigger={trigger} position={agent.Position} "
+            + $"edge={agent.Stuck.Recovery.AbandonedPoint(trigger)}");
+
+    private const float FastReturnMetres = 8f;
+    private const float FastReturnSeconds = 5f;
+
+    /// <summary>One line per episode (a few distinct reasons at most): why a wanted anchor return did not happen.</summary>
+    private static void ReportAnchorReturnBlocked(Agent agent, string trigger, string reason, string fallback = null)
+    {
+        var recovery = agent.Stuck.Recovery;
+        if (!recovery.ShouldReportBail(fallback ?? reason)) return;
+        var context = agent.Player.MovementContext;
+        Log.Warning($"{agent} movement recovery: anchor return blocked trigger={trigger} reason={reason}{(fallback != null ? " fallback=" + fallback : "")} position={agent.Position} "
+            + $"anchor={(recovery.HasAnchor ? recovery.Anchor.ToString("F2") : "none")} grounded={context?.IsGrounded} freefall={context?.FreefallTime:F2}s");
     }
 
     private bool RescueTeleportToConnectedPoint(Agent agent, Vector3 objectivePos, int startRing = 0)
@@ -2138,7 +2291,7 @@ public partial class MovementSystem
 
     private class StuckRemediation(MovementSystem movementSystem, List<Player> humanPlayers)
     {
-        private readonly SoftStuckRemediation _softRemediation = new(0.2f);
+        private readonly SoftStuckRemediation _softRemediation = new(movementSystem, StuckTimerStaleSeconds);
         private readonly HardStuckRemediation _hardRemediation = new(movementSystem, humanPlayers, 0.2f);
 
         public void Update(Agent agent)
@@ -2154,7 +2307,7 @@ public partial class MovementSystem
         }
     }
 
-    private class SoftStuckRemediation(float staleThreshold)
+    private class SoftStuckRemediation(MovementSystem movementSystem, float staleThreshold)
     {
         private const float SpeedThreshold = 3.5f / 2f; // half the moveSpeed-adjusted expected distance
         private const float VaultAttemptDelay = 1.5f;
@@ -2164,6 +2317,7 @@ public partial class MovementSystem
         public void Update(Agent agent)
         {
             var stuck = agent.Stuck.Soft;
+            if (stuck.EscapeCheckAt >= 0f && Time.time >= stuck.EscapeCheckAt) movementSystem.VerifyStuckEscape(agent);
 
             var deltaTime = Time.time - stuck.LastUpdate;
             stuck.LastUpdate = Time.time;
@@ -2183,12 +2337,14 @@ public partial class MovementSystem
 
             if (moveSpeed <= 0.01)
             {
+                stuck.DoorWindow = 0f;
                 stuck.Reset();
                 return;
             }
 
             if (deltaTime > staleThreshold)
             {
+                stuck.DoorWindow = 0f;
                 stuck.Reset();
                 return;
             }
@@ -2203,15 +2359,27 @@ public partial class MovementSystem
             var distanceMoved = moveVector.magnitude;
             if (distanceMoved > stuckThreshold)
             {
+                stuck.DoorWindow = Mathf.Max(0f, stuck.DoorWindow - StuckDoorWindowDecay * deltaTime);
                 stuck.Reset();
                 return;
             }
 
+            stuck.DoorWindow = Mathf.Min(StuckDoorWindowCap, stuck.DoorWindow + deltaTime);
             stuck.Timer += deltaTime;
+            var flat = currentPos - stuck.StillOrigin;
+            flat.y = 0f;
+            if (stuck.StillSince < 0f || flat.sqrMagnitude > StuckEscape.StillMetres * StuckEscape.StillMetres)
+            {
+                stuck.StillSince = Time.time;
+                stuck.StillOrigin = currentPos;
+            }
 
             switch (stuck.Status)
             {
-                case SoftStuckStatus.None when stuck.Timer >= VaultAttemptDelay:
+                // Vault and jump only from a grounded body: from one in the air they start a second,
+                // uncontrolled fall (Customs, jumps at the pit floor). IsGrounded rather than the strict
+                // HasSupport gap, which stairs and rubble can miss.
+                case SoftStuckStatus.None when stuck.Timer >= VaultAttemptDelay && agent.Player.MovementContext?.IsGrounded == true:
                     stuck.Status = SoftStuckStatus.Vaulting;
                     if (agent.Stuck.TravelProgress.TryAssist())
                     {
@@ -2220,11 +2388,13 @@ public partial class MovementSystem
                         agent.Player.MovementContext?.TryVaulting();
                     }
                     break;
-                case SoftStuckStatus.Vaulting when stuck.Timer >= JumpAttemptDelay:
+                case SoftStuckStatus.Vaulting when stuck.Timer >= JumpAttemptDelay && agent.Player.MovementContext?.IsGrounded == true:
                     stuck.Status = SoftStuckStatus.Jumping;
                     if (agent.Stuck.TravelProgress.TryAssist())
                     {
                         agent.Movement.AwakeMotion.TraceRecovery(agent, "jump-request", stuck.Timer, distanceMoved, stuckThreshold);
+                        stuck.StillSince = Time.time;
+                        stuck.StillOrigin = currentPos;
                         Log.Debug($"{agent} is stuck, attempting to jump.");
                         agent.Movement.AwakeMotion.Jump.Request(agent);
                         agent.Player.MovementContext?.TryJump();
@@ -2238,6 +2408,11 @@ public partial class MovementSystem
                 default:
                     break;
             }
+
+            // Jump attempts that end with the body exactly where it was: put it on certified ground a step away.
+            if (stuck.Status is SoftStuckStatus.Jumping or SoftStuckStatus.Failed
+                && Time.time - stuck.StillSince >= StuckEscape.StillSeconds)
+                movementSystem.TryStuckEscape(agent, Time.time - stuck.StillSince);
         }
     }
 

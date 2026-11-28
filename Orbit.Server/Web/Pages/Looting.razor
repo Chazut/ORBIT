@@ -28,6 +28,10 @@
                      Tooltip="Allow bots to take items from a dead player's equipped Pack 'n' Strap belt. The belt stays on the body. Bots can always search other bots' belts." />
         <OrbitSwitch @bind-Value="Cfg.Loot.KeepSpawnWeapons" Label="Bots keep their spawn weapons"
                      Tooltip="ON: bots never equip a weapon they find (no corpse weapon swap, no filling an empty slot). They still bag and strip weapons as loot and still grab mags and ammo for the weapons they spawned with. Use this if you see bots stuck with a looted gun they have no ammo for." />
+        <OrbitSwitch @bind-Value="Cfg.Loot.ReserveMagazineOnSwap" Label="Take a magazine with a looted weapon"
+                     Tooltip="ON (default): when a bot swaps in a weapon from a corpse it also takes a magazine of that weapon from the same corpse (loaded one preferred), or loose rounds of its caliber when no magazine fits, making room by moving or dropping a looted item if needed. The weapon's score counts only the ammo the bot will really own after the swap. OFF: the corpse's whole ammo counts toward the weapon's score and no magazine is reserved." />
+        <OrbitSwitch @bind-Value="Cfg.Loot.CleanMagazinesOnSwap" Label="Clean up magazines after a weapon swap"
+                     Tooltip="ON (default): when a swap sends one of the bot's weapons to the corpse, the bot unloads or drops its own magazines that no carried weapon accepts, and unloads rounds from magazines that no weapon accepting them can chamber (kept as loose ammo when another carried weapon chambers them). The secure container is not touched." />
     </SettingsCard>
 </MudContainer>
 
@@ -50,6 +54,8 @@
         Cfg.Loot.DetectDistance = d.DetectDistance;
         Cfg.Loot.ScavLootChancePct = d.ScavLootChancePct;
         Cfg.Loot.CorpseRequiresSightOrSquadKill = d.CorpseRequiresSightOrSquadKill;
+        Cfg.Loot.ReserveMagazineOnSwap = d.ReserveMagazineOnSwap;
+        Cfg.Loot.CleanMagazinesOnSwap = d.CleanMagazinesOnSwap;
         Cfg.Loot.LootPlayerBeltContents = d.LootPlayerBeltContents;
         Cfg.Loot.KeepSpawnWeapons = d.KeepSpawnWeapons;
     }

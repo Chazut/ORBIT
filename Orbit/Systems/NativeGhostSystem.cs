@@ -228,9 +228,16 @@ public sealed partial class NativeGhostSystem
         if (corpse != null) return corpse;
         var inventory = bot.GetPlayer?.InventoryController;
         if (inventory != null)
-            foreach (var operation in inventory.SelectEvents<ItemEventArgs>())
-                if (!NativeGhostLoot.OwnsEvent(bot, operation) && !NativeGhostCorpse.OwnsEvent(bot, operation))
+        {
+            // Per frame for every sleeping-capable bot: walk the list directly, SelectEvents allocates (InventoryEvents).
+            var events = inventory.ActiveEvents;
+            for (var i = 0; i < events.Count; i++)
+            {
+                var operation = events[i];
+                if (operation != null && !NativeGhostLoot.OwnsEvent(bot, operation) && !NativeGhostCorpse.OwnsEvent(bot, operation))
                     return "inventory-operation";
+            }
+        }
         return null;
     }
 

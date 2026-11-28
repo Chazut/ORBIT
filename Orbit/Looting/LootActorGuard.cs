@@ -26,6 +26,26 @@ internal static class LootActorGuard
         if (!IsCurrent(bot, bot?.GetPlayer)) throw new OperationCanceledException(ct);
     }
 
+    /// <summary>
+    /// True while ORBIT's layer owns the bot: <c>Agent.IsActive</c> is cleared by <c>OrbitBrainLayer.OnLayerChanged</c> the moment another layer (SAIN's combat layer, a heal layer) is chosen,
+    /// and a dormant ghost keeps it set (dormancy is ORBIT's own state). The hands and the weapon selector of a bot ORBIT does not own are another controller's: the weapon swap and its session-end sync never touch them.
+    /// </summary>
+    internal static bool OrbitOwnsBody(BotOwner bot)
+    {
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        return agent != null && ReferenceEquals(agent.Bot, bot) && agent.IsActive;
+    }
+
+    /// <summary>
+    /// <see cref="RequireCurrent"/> plus the layer yield: an in-flight async weapon swap is cancelled at its next checkpoint once ORBIT no longer owns the bot. The loot session's own cancel (<c>LootContainerAction.Deactivate</c>)
+    /// only runs on the next task-manager pass and only when a task is assigned; this closes the gap for every checkpoint of <c>WeaponSwapper</c>.
+    /// </summary>
+    internal static void RequireOrbitOwned(BotOwner bot, CancellationToken ct)
+    {
+        RequireCurrent(bot, ct);
+        if (!OrbitOwnsBody(bot)) throw new OperationCanceledException(ct);
+    }
+
     internal static Task<T> TrackTransaction<T>(BotOwner bot, Task<T> task)
     {
         var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);

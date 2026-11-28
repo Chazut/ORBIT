@@ -23,7 +23,9 @@ internal static class LootHandsRecovery
 
     internal static void Tick(Agent agent)
     {
-        if (!agent.LootHandsPending || agent.IsDormant || Time.time < agent.LootHandsRetryAt) return;
+        // The hands of a bot another layer took (SAIN's combat layer, a heal layer) are that layer's: the
+        // reconciliation waits until ORBIT owns the body again (LootActorGuard.OrbitOwnsBody).
+        if (!agent.LootHandsPending || agent.IsDormant || !agent.IsActive || Time.time < agent.LootHandsRetryAt) return;
         agent.LootHandsRetryAt = Time.time + .5f;
         var bot = agent.Bot;
         var player = agent.Player;

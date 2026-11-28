@@ -50,10 +50,7 @@ internal static class NativeReloadRecovery
             var age = now - reload._reloadStartTime;
             var inReload = hands?.IsInReloadOperation();
             var inventory = bot.GetPlayer.InventoryController;
-            var pendingInventory = inventory == null;
-            if (inventory != null)
-                foreach (var itemEvent in inventory.SelectEvents<ItemEventArgs>())
-                { pendingInventory = true; break; }
+            var pendingInventory = inventory == null || InventoryEvents.Any(inventory);
             var reason = hands == null || hands.Destroyed || operation == null || weapon == null ? "hands-unavailable"
                 : !ReferenceEquals(weapon, reload._weapon) || !ReferenceEquals(weapon, bot.WeaponManager.CurrentWeapon)
                     || !ReferenceEquals(hands, bot.WeaponManager.ShootController) ? "weapon-changed"

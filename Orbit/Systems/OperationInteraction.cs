@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using EFT;
 using EFT.Interactive;
 using Orbit.Api;
@@ -12,6 +13,25 @@ namespace Orbit.Systems;
 internal sealed class OperationInteraction
 {
     internal enum Result { Ready, Waiting, Failed }
+
+    // Doors an operation holds between Begin and Release. Its SetUser(actor) is the only mark that the door is held
+    // while it is Locked or Shut (the unlock coroutine runs on a Locked door), and the game never clears InteractingPlayer,
+    // so the door's own fields cannot tell a live operation from a stale user. Main thread only.
+    private static readonly Dictionary<int, float> OwnedDoorIds = new();
+    private const float OwnedDoorMaxSeconds = 14f; // Poll times an owned interaction out at 12 s; a leaked entry must not protect a door longer than this
+
+    /// <summary>True while a multistep operation holds <paramref name="target"/> (between <see cref="Begin"/> and release, at most <see cref="OwnedDoorMaxSeconds"/>: an older entry is dropped).</summary>
+    internal static bool IsOwned(WorldInteractiveObject target)
+    {
+        if (target == null || !OwnedDoorIds.TryGetValue(target.GetInstanceID(), out var began)) return false;
+        if (Time.time - began <= OwnedDoorMaxSeconds) return true;
+        OwnedDoorIds.Remove(target.GetInstanceID());
+        return false;
+    }
+
+    /// <summary>Forgets every owned door (raid end).</summary>
+    internal static void Clear() => OwnedDoorIds.Clear();
+
     private WorldInteractiveObject _target;
     private Player _actor;
     private EDoorState _before;
@@ -70,7 +90,7 @@ internal sealed class OperationInteraction
         if (Attempts >= 3)
         { Detail ??= "interaction attempts exhausted"; return Result.Failed; }
         if (now < _retryAt) return Result.Waiting;
-        if (target.DoorState == EDoorState.Interacting || target.InteractingPlayer != null || !target.Operatable)
+        if (target.DoorState == EDoorState.Interacting || IsOwned(target) || !target.Operatable)
         {
             if (_busySince < 0) _busySince = now;
             if (now - _busySince < 15f) return Result.Waiting;
@@ -93,6 +113,7 @@ internal sealed class OperationInteraction
         // Native trigger callbacks may dereference InteractingPlayer.ProfileId, including
         // during the unlock coroutine. Ghost movement does not supply this context itself.
         target.SetUser(actor);
+        OwnedDoorIds[target.GetInstanceID()] = Time.time;
     }
 
     internal void Unlock(Door door)
@@ -168,6 +189,7 @@ internal sealed class OperationInteraction
         }
         finally
         {
+            if (!ReferenceEquals(target, null)) OwnedDoorIds.Remove(target.GetInstanceID());
             try { if (Owns) target.SetUser(null); }
             catch (Exception error)
             {

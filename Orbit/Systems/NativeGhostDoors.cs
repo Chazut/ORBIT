@@ -41,7 +41,7 @@ internal sealed class NativeGhostDoors(BotOwner bot, DoorSystem doors)
         else
         {
             _deadline = Time.time + 13f;
-            if (door.DoorState == EDoorState.Shut && door.InteractingPlayer == null)
+            if (door.DoorState == EDoorState.Shut && !OperationInteraction.IsOwned(door))
             {
                 Started[door] = Time.time;
                 try
