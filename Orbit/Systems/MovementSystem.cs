@@ -883,14 +883,6 @@ public partial class MovementSystem
             || (agent.Position - beforeRecovery).sqrMagnitude > .04f)
         { StopAwakeInput(agent, "recovery-route-changed"); return; }
 
-        // Support gate: never take a step the floor under the next 0.45 m (0.75 m sprinting) does not carry.
-        if (BotGroundPlacement.IsLedgeAhead(player, moveVector,
-                player.Physical.Sprinting ? LedgeLookaheadSprint : LedgeLookahead, out var ledge, out var ledgeReason))
-        {
-            RefuseLedge(agent, ledge, ledgeReason);
-            return;
-        }
-
         // Decide after advancing corners and computing steering, so the old corner does not
         // request sprint while the body needs to turn toward the next segment.
         var wantsSprint = WantsTravelSprint(agent, movement.Sprint);
@@ -906,6 +898,14 @@ public partial class MovementSystem
                 && player.PoseLevel >= .99f && movement.Pose >= .99f && !movement.Prone
                 && !bot.Memory.IsUnderFire && bot.Memory.GoalEnemy == null
                 && player.CurrentManagedState?.Name is EPlayerState.Run or EPlayerState.Sprint);
+        // Check the direction and speed that this tick will actually apply, including squad steering.
+        if (BotGroundPlacement.IsLedgeAhead(player, moveVector,
+                shouldSprint ? LedgeLookaheadSprint : LedgeLookahead, out var ledge, out var ledgeReason))
+        {
+            RefuseLedge(agent, ledge, ledgeReason);
+            return;
+        }
+
         if (movement.SprintControl.Stutter.Triggered)
             Log.Always($"SPRINT RECOVERY: {agent} action=walk bursts={SprintStutterGuard.BurstLimit} "
                 + $"windowSeconds={SprintStutterGuard.WindowSeconds:F1} "

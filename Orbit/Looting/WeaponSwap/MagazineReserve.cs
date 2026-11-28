@@ -74,7 +74,6 @@ internal static class MagazineReserve
     {
         note = null;
         var wanted = new List<Item>(3);
-        var magSlot = candidate.GetMagazineSlot();
         var caliber = candidate.AmmoCaliber;
         var looseOwned = 0;
         foreach (var item in inventoryItems)
@@ -82,7 +81,7 @@ internal static class MagazineReserve
             if (item is Magazine owned)
             {
                 // A magazine seated in one of the bot's weapons is not a spare.
-                if (owned.Count > 0 && FitsSlot(magSlot, owned) && owned.Parent?.Container?.ParentItem is not Weapon)
+                if (owned.Count > 0 && MagazineCompatibility.Fits(candidate, owned) && owned.Parent?.Container?.ParentItem is not Weapon)
                 {
                     note = $"the bot already carries a loaded spare magazine ({Describe(owned)})";
                     return wanted;
@@ -102,7 +101,7 @@ internal static class MagazineReserve
             if (item is Magazine magazine)
             {
                 // Magazines the game does not let a raid detach stay on their weapon.
-                if (!FitsSlot(magSlot, magazine) || !magazine.RaidModdable) continue;
+                if (!MagazineCompatibility.Fits(candidate, magazine) || !magazine.RaidModdable) continue;
                 if (bestMagazine == null || magazine.Count > bestMagazine.Count) bestMagazine = magazine;
             }
             else if (item is Ammo ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
@@ -214,7 +213,7 @@ internal static class MagazineReserve
         for (var action = 0; action <= MaxRoomActions; action++)
         {
             LootActorGuard.RequireOrbitOwned(bot, ct);
-            var place = FindPlaceInBot(bot, ic, item);
+            var place = RaidLootPlacement.Find(item, ic);
             if (place.Succeeded)
             {
                 var taken = await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagReserve({name})", nick, ct);
@@ -379,11 +378,8 @@ internal static class MagazineReserve
     private static bool FitsNow(BotOwner bot, Item item)
     {
         var ic = bot.GetPlayer?.InventoryController;
-        return ic != null && FindPlaceInBot(bot, ic, item).Succeeded;
+        return ic != null && RaidLootPlacement.Find(item, ic).Succeeded;
     }
-
-    private static OperationResult<IItemOperationResult> FindPlaceInBot(BotOwner bot, InventoryController ic, Item item)
-        => ItemManipulator.QuickFindAppropriatePlace(item, ic, new[] { Equipment(bot) }, ItemManipulator.EMoveItemOrder.PickUp, true);
 
     /// <summary>
     /// What the bot must keep: a magazine or rounds of a carried weapon, meds, grenades, keys and keycards, quest

@@ -159,6 +159,7 @@ public partial class MovementSystem
         public float Angle;
         public float StillSince;
         public float LastSeen;
+        public ulong Revision;
     }
 
     private readonly Dictionary<int, LeafTrack> _leafTracks = new();
@@ -178,12 +179,13 @@ public partial class MovementSystem
         if (_doorInteractCooldown.TryGetValue(id, out var last) && now - last < DoorWatchTimeoutSeconds) return;
 
         var angle = door.CurrentAngle;
+        var revision = Orbit.Api.OrbitDoorEvents.Revision(door);
         if (!_leafTracks.TryGetValue(id, out var track)
             || now - track.LastSeen > LeftLeafSeenGapSeconds
-            || Mathf.Abs(angle - track.Angle) > LeftLeafMovedDegrees)
+            || track.Revision != revision || Mathf.Abs(Mathf.DeltaAngle(angle, track.Angle)) > LeftLeafMovedDegrees)
         {
             if (_leafTracks.Count >= LeftLeafMaxTracked && !_leafTracks.ContainsKey(id)) _leafTracks.Clear();
-            _leafTracks[id] = new LeafTrack { Angle = angle, StillSince = now, LastSeen = now };
+            _leafTracks[id] = new LeafTrack { Angle = angle, StillSince = now, LastSeen = now, Revision = revision };
             return;
         }
 
@@ -191,18 +193,20 @@ public partial class MovementSystem
         _leafTracks[id] = track;
         var held = IsHeldByPlayer(door);
         var shutAngle = door.GetAngle(EDoorState.Shut);
-        var openAngle = door.GetAngle(EDoorState.Open);
+        var openAngle = Orbit.Api.OrbitDoorPose.TargetAngle(door);
+        var toOpen = Mathf.Abs(Mathf.DeltaAngle(angle, openAngle));
+        var toShut = Mathf.Abs(Mathf.DeltaAngle(angle, shutAngle));
         // A leaf still at its start pose has not begun to move: the game waits 0.5 s plus the handle animation first, and a key unlock stands longer.
-        var atRest = Mathf.Abs(angle - shutAngle) <= LeftLeafRestDegrees || Mathf.Abs(angle - openAngle) <= LeftLeafRestDegrees;
+        var atRest = toShut <= LeftLeafRestDegrees || toOpen <= LeftLeafRestDegrees;
         if (now - track.StillSince < (held || atRest ? LeftLeafHeldStillSeconds : LeftLeafStillSeconds)) return;
 
-        var target = Mathf.Abs(angle - openAngle) <= Mathf.Abs(angle - shutAngle)
+        var target = toOpen <= toShut
             ? EDoorState.Open
             : EDoorState.Shut;
         _leafTracks.Remove(id);
         try
         {
-            SnapDoorState(door, target);
+            SnapDoorState(door, target, Orbit.Api.OrbitDoorEvents.Operation.Repair);
             Log.Warning($"DoorWatch: {agent} finalised door Id={door.Id} left Interacting (leaf still {now - track.StillSince:F1}s at {angle:F1}°, holder={(held ? "yes" : "none")}) → {target}");
         }
         catch (System.Exception e)
@@ -228,7 +232,8 @@ public partial class MovementSystem
     /// Completes an interaction the way BSG's breach completion does: the state, the physical leaf pose and the
     /// interaction-result event (the headless build never plays the open animation for bot interactions).
     /// </summary>
-    private static void SnapDoorState(Door door, EDoorState state)
+    private static void SnapDoorState(Door door, EDoorState state,
+        Orbit.Api.OrbitDoorEvents.Operation operation = Orbit.Api.OrbitDoorEvents.Operation.Finalize)
     {
         // The open pose is the swing's result angle when the interaction set one (OrbitDoorPose), else the door's open angle.
         var angle = state == EDoorState.Open ? Orbit.Api.OrbitDoorPose.TargetAngle(door) : door.GetAngle(state);
@@ -236,8 +241,7 @@ public partial class MovementSystem
         door.CurrentAngle = angle;
         EFT.GlobalEvents.GlobalEventsController.CreateEvent<EFT.GlobalEvents.InteractiveObjectInteractionResultEvent>()
             .Invoke(door, state);
-        if (state == EDoorState.Open)
-            Orbit.Api.OrbitDoorEvents.Raise(door, Orbit.Api.OrbitDoorEvents.Operation.Finalize);
+        Orbit.Api.OrbitDoorEvents.Raise(door, operation);
     }
 
     #endregion

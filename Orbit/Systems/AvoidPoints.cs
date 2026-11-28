@@ -65,7 +65,8 @@ internal sealed class AvoidPoints
             var to = path[i];
             var length = Vector3.Distance(from, to);
             if (length < 0.001f) continue;
-            for (var s = Mathf.Max(0f, SkipArc - arc); s <= length; s += Step)
+            var scanLength = Mathf.Min(length, ScanArc - arc);
+            for (var s = Mathf.Max(0f, SkipArc - arc); s <= scanLength; s += Step)
             {
                 var sample = Vector3.Lerp(from, to, s / length);
                 if (Hit(sample, out point)) return true;

@@ -67,7 +67,7 @@ public partial class MovementSystem
                 return false;
             }
             _detourFrame = Time.frameCount;
-            if (TryDetour(job, avoid, point))
+            if (TryDetour(agent, job, avoid, point))
             {
                 if (recovery.ShouldReportReplan())
                     Log.Warning($"{agent} movement recovery: route re-planned around abandoned edge={point} corners={job.Path.Length} target={job.Target}");
@@ -92,7 +92,7 @@ public partial class MovementSystem
     /// avoided place and do not grow beyond twice the original length. Runs once per refused route, never per
     /// tick; at most seven candidates, two path queries each.
     /// </summary>
-    private static bool TryDetour(NavJob job, AvoidPoints avoid, Vector3 point)
+    private static bool TryDetour(Agent agent, NavJob job, AvoidPoints avoid, Vector3 point)
     {
         var path = job.Path;
         var origin = job.Origin;
@@ -123,6 +123,11 @@ public partial class MovementSystem
             first.CopyTo(combined, 0);
             for (var c = 1; c < second.Length; c++) combined[first.Length + c - 1] = second[c];
             if (PathLength(combined) > limit || avoid.Touches(combined, out _)) continue;
+            if (agent.Squad?.Rush?.Sniper?.AllowPostShiftPath(agent, job.Target, combined, job.Status) == false) continue;
+            var danger = agent.GrenadeInterruptions;
+            if (!agent.IsDormant && danger != null && danger.Armed(Time.time)
+                && !GrenadeDetourPlan.Clears(agent.Position, combined, danger.Danger)) continue;
+            if (DirectionalMineSafety.Blocks(origin, combined, out _)) continue;
             job.Path = combined;
             // The styled-travel plan describes the old corners.
             job.Travel = null;

@@ -14,6 +14,13 @@ using UnityEngine;
 int checks = 0;
 void Check(bool value, string message) { if (!value) throw new Exception(message); checks++; }
 
+var avoidedEdges = new AvoidPoints();
+var longPath = new[] { Vector3.zero, new Vector3(150, 0, 0) };
+avoidedEdges.Add(new Vector3(95, 0, 0));
+Check(!avoidedEdges.Touches(longPath, out _), "a single long segment respects the 80 m scan limit");
+avoidedEdges.Add(new Vector3(40, 0, 0));
+Check(avoidedEdges.Touches(longPath, out var edge) && edge.x == 40, "an edge inside the scan limit is detected");
+
 HermeticLeverTests.Run(Check);
 NativeDepartureTests.Run(Check);
 CampWatchTests.Run(Check);
