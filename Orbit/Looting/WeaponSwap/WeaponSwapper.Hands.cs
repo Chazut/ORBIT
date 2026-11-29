@@ -10,7 +10,7 @@ public static partial class WeaponSwapper
     // blind-delayed so the typical sub-1s case doesn't hold up the bot.
     private static async Task<bool> WaitForIsChangingWeaponAsync(BotOwner bot, string nick, CancellationToken ct)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         const int maxWaitMs = 5000;
         const int pollIntervalMs = 100;
         var ic = bot?.GetPlayer?.InventoryController;
@@ -23,7 +23,7 @@ public static partial class WeaponSwapper
             catch { return false; }
             if (!changing) return true;
             await Task.Delay(pollIntervalMs, ct);
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             elapsed += pollIntervalMs;
         }
         Log.Warning($"WeaponSwap.WaitForIsChangingWeapon({nick}): hit {maxWaitMs}ms cap; next weapon operation deferred");
@@ -43,11 +43,11 @@ public static partial class WeaponSwapper
     // Refresh loadout metadata, then draw only if the actual main weapon is not already ready.
     private static async Task FinalizeWeaponSwapAsync(BotOwner bot, string nick, CancellationToken ct)
     {
-        LootActorGuard.RequireCurrent(bot, ct);
+        LootActorGuard.RequireOrbitOwned(bot, ct);
         try
         {
             if (!await WaitForIsChangingWeaponAsync(bot, nick, ct)) return;
-            LootActorGuard.RequireCurrent(bot, ct);
+            LootActorGuard.RequireOrbitOwned(bot, ct);
             var selector = bot?.WeaponManager?.Selector;
             if (selector == null) return;
             selector.UpdateWeaponsList();
@@ -59,7 +59,7 @@ public static partial class WeaponSwapper
             bool accepted = selector.TryChangeToSlot(selector._mainWeapon, true, result => { callback = true; succeeded = result.Succeed; });
             for (int elapsed = 0; accepted && elapsed < 5000; elapsed += 100)
             {
-                LootActorGuard.RequireCurrent(bot, ct);
+                LootActorGuard.RequireOrbitOwned(bot, ct);
                 if (callback && !succeeded) break;
                 if (callback && MainWeaponReady(bot))
                 { Log.Debug($"WeaponSwap.Finalize({nick}): main weapon ready confirmed"); return; }

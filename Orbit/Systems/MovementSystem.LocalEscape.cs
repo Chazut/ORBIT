@@ -245,4 +245,90 @@ public partial class MovementSystem
         Log.Info($"{agent} local escape rescue: teleported {Vector3.Distance(from, agent.Position):F1}m from={from} to={agent.Position} alternateFloor={alternateFloor}");
         return true;
     }
+
+    /// <summary>
+    /// The verified escape for a body that stands still after the soft-stuck jump (<see cref="StuckEscape"/>):
+    /// puts it on a certified spot at most <see cref="StuckEscape.MaxMetres"/> away. The write is checked at once
+    /// and again <see cref="StuckEscape.VerifySeconds"/> later (<see cref="VerifyStuckEscape"/>), because an undo
+    /// comes after the write frame; a failed write rejects its landing and the next candidate is tried, up to
+    /// <see cref="StuckEscape.MaxTries"/> writes. One episode per <see cref="StuckEscape.CooldownSeconds"/> per
+    /// bot. Needs a grounded body that no native jump, vault or climb owns. No human gate: the hop is a body
+    /// length or so, not a blink across the map.
+    /// </summary>
+    private bool TryStuckEscape(Agent agent, float stillSeconds)
+    {
+        var soft = agent.Stuck.Soft;
+        var player = agent.Player;
+        if (Time.time < soft.NextEscapeAt || !agent.IsActive || agent.Bot == null || agent.Bot.IsDead
+            || player.MovementContext?.IsGrounded != true || IsNativeTraversal(player)) return false;
+        soft.NextEscapeAt = Time.time + StuckEscape.CooldownSeconds;
+        soft.EscapeTries = 0;
+        return PlaceStuckEscape(agent, stillSeconds);
+    }
+
+    private bool PlaceStuckEscape(Agent agent, float stillSeconds)
+    {
+        var soft = agent.Stuck.Soft;
+        soft.EscapeCheckAt = -1f;
+        while (soft.EscapeTries < StuckEscape.MaxTries)
+        {
+            var from = agent.Position;
+            if (!StuckEscape.TryChoose(agent.Bot, agent.Movement.Target, out var surface, out _))
+            {
+                Log.Warning($"{agent} STUCK ESCAPE: no landing within {StuckEscape.MaxMetres:F1}m position={from} still={stillSeconds:F1}s try={soft.EscapeTries + 1}");
+                return false;
+            }
+            if (!BotLandingGuard.TryPlace(agent.Bot, surface, "stuck-escape", () => ResumeGroundPlacement(agent), true, out var landing))
+            {
+                Log.Warning($"{agent} STUCK ESCAPE: placement refused surface={surface} position={from}");
+                return false;
+            }
+            soft.EscapeTries++;
+            if (StuckEscapeUndone(agent, from, landing))
+            {
+                BotLandingGuard.Reject(agent.Bot, landing);
+                Log.Warning($"{agent} STUCK ESCAPE: write did not take landing={landing} now={agent.Position} from={from} try={soft.EscapeTries}");
+                continue;
+            }
+            agent.Stuck.Recovery.RecordLocalRescue(from, agent.Position);
+            ResetAfterRescue(agent);
+            soft.EscapeFrom = from;
+            soft.EscapeLanding = landing;
+            soft.EscapeCheckAt = Time.time + StuckEscape.VerifySeconds;
+            Log.Info($"{agent} STUCK ESCAPE: moved {Vector3.Distance(from, agent.Position):F2}m from={from} to={agent.Position} still={stillSeconds:F1}s try={soft.EscapeTries}");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>True when the body is not where the write put it and is back at the start (flat, <see cref="StuckEscape.UndoneMetres"/>).</summary>
+    private static bool StuckEscapeUndone(Agent agent, Vector3 from, Vector3 landing)
+    {
+        var position = agent.Position;
+        var offX = position.x - landing.x;
+        var offZ = position.z - landing.z;
+        var backX = position.x - from.x;
+        var backZ = position.z - from.z;
+        var tolerance = StuckEscape.UndoneMetres * StuckEscape.UndoneMetres;
+        return offX * offX + offZ * offZ > tolerance && backX * backX + backZ * backZ <= tolerance;
+    }
+
+    /// <summary>
+    /// The delayed check of a stuck-escape write: a body back at the start did not keep the move, so its landing
+    /// is rejected and the next candidate is tried. A body that left the landing on its own (the route resumed
+    /// after the write) is not undone. A check that comes later than <see cref="StuckEscape.VerifyStaleSeconds"/>
+    /// (the bot was not updated) is dropped.
+    /// </summary>
+    private void VerifyStuckEscape(Agent agent)
+    {
+        var soft = agent.Stuck.Soft;
+        var late = Time.time - soft.EscapeCheckAt;
+        soft.EscapeCheckAt = -1f;
+        if (late > StuckEscape.VerifyStaleSeconds || !agent.IsActive || agent.Bot == null || agent.Bot.IsDead
+            || agent.Player.MovementContext?.IsGrounded != true || IsNativeTraversal(agent.Player)) return;
+        if (!StuckEscapeUndone(agent, soft.EscapeFrom, soft.EscapeLanding)) return;
+        BotLandingGuard.Reject(agent.Bot, soft.EscapeLanding);
+        Log.Warning($"{agent} STUCK ESCAPE: write undone landing={soft.EscapeLanding} now={agent.Position} from={soft.EscapeFrom} try={soft.EscapeTries}");
+        PlaceStuckEscape(agent, 0f);
+    }
 }

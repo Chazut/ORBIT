@@ -34,6 +34,9 @@
     <Compile Include="../../Orbit/Tasks/QuestObjectiveRecovery.cs" Link="QuestObjectiveRecovery.cs" />
     <Compile Include="../../Orbit/Entities/MainObjective.cs" Link="MainObjective.cs" />
     <Compile Include="../../Orbit/Navigation/ArrivalFailureHistory.cs" Link="ArrivalFailureHistory.cs" />
+    <Using Include="Orbit.Entities.Player" Alias="Player" />
+    <Using Include="Orbit.Entities.Bot" Alias="BotOwner" />
+    <Compile Include="../../Orbit/Systems/AvoidPoints.cs" />
     <Compile Include="../../Orbit/Systems/OrbitMovementRecovery.cs" Link="OrbitMovementRecovery.cs" />
     <Compile Include="../NavigationHarness/Doubles.cs" Link="Doubles.cs" />
     <Compile Include="../../Orbit/Tasks/Actions/ExtractAction.cs" Link="ExtractAction.cs" />
@@ -47,6 +50,7 @@
     <Compile Include="../../Orbit/Navigation/ExfilNavigation.cs" Link="ExfilNavigation.cs" />
     <Compile Include="../../Orbit/Navigation/Waypoint.cs" Link="Waypoint.cs" />
     <Compile Include="../../Orbit/Navigation/CoverPoint.cs" Link="CoverPoint.cs" />
+    <Compile Include="../../Orbit/Systems/StuckEscape.cs" />
   </ItemGroup>
   <Target Name="PrepareRecoverySlice" BeforeTargets="CoreCompile"
           Inputs="$(MSBuildProjectDirectory)/../../Orbit/Systems/MovementSystem.cs;$(MSBuildProjectDirectory)/prepare_recovery.py"

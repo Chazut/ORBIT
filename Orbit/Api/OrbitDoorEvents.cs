@@ -7,7 +7,7 @@ namespace Orbit.Api;
 /// <summary>Optional notifications of ORBIT door operations. Subscribers never own the local operation.</summary>
 public static class OrbitDoorEvents
 {
-    public enum Operation { Unlock, Open, Close, Finalize }
+    public enum Operation { Unlock, Open, Close, Finalize, Repair }
 
     public static event Action<Door, Operation> Changed;
     private sealed class Generation { internal ulong Value; }

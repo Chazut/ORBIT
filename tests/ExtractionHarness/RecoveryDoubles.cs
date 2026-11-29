@@ -6,8 +6,19 @@ using UnityEngine;
 using UnityEngine.AI;
 namespace UnityEngine
 {
-    public partial struct Vector3 { public static Vector3 zero=>default; }
-    public static partial class Mathf { public const float PI=MathF.PI;public static float Cos(float x)=>MathF.Cos(x);public static float Sin(float x)=>MathF.Sin(x); }
+    public partial struct Vector3
+    {
+        public static Vector3 zero => default;
+        public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a + (b - a) * Math.Clamp(t, 0f, 1f);
+    }
+
+    public static partial class Mathf
+    {
+        public const float PI = MathF.PI;
+        public static float Atan2(float y, float x) => MathF.Atan2(y, x);
+        public static float Cos(float x) => MathF.Cos(x);
+        public static float Sin(float x) => MathF.Sin(x);
+    }
     public struct LayerMask { public int value; }
     public static partial class Physics { public static bool Linecast(Vector3 a,Vector3 b,out object hit,int mask){hit=null;return Blocked;} }
 }
@@ -36,7 +47,13 @@ namespace Orbit.Entities
     public enum HardStuckStatus { None }
     public class Counter {public void Reset(){}}
     public class HardStuck {public HardStuckStatus Status;public float Timer;public Counter AverageSpeed=new(),PositionHistory=new();}
-    public class SoftStuck {public void Reset(){}}
+    public class SoftStuck
+    {
+        public float NextEscapeAt, EscapeCheckAt = -1f;
+        public int EscapeTries;
+        public Vector3 EscapeFrom, EscapeLanding;
+        public void Reset() { }
+    }
     public class Stuck
     {
         internal readonly LocalEscapeSearch LocalEscape=new();public bool IdleRescueIntent;public float IdleRescueLastObservedAt=-1;
@@ -47,9 +64,17 @@ namespace Orbit.Entities
     public partial class Agent { public Stuck Stuck=new(); }
     public partial class Squad { public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; }
     public partial class Bot {public bool IsDead;}
+    public class MovementContext
+    {
+        public int GroundMask = 1;
+        public bool InNativeTraversal;
+        public bool IsGrounded = true;
+        public float FreefallTime;
+    }
     public class Health { public bool IsAlive=true; }
     public partial class Player
     {
+        public MovementContext MovementContext = new();
         public Health HealthController=new();public Vector3 Position=>Transform.position;public int Teleports;
         public void Teleport(Vector3 p){Transform.position=p;Teleports++;}
     }
@@ -58,6 +83,7 @@ namespace Orbit.Systems
 {
     public partial class MovementSystem
     {
+        private static bool IsNativeTraversal(Player player) => player.MovementContext.InNativeTraversal;
         private readonly WaypointSystem _waypointSystem=new();
         private bool IsPathComplete(Vector3 a,Vector3 b)=>NavMesh.CalculatePath(a,b,NavMesh.AllAreas,_rescuePath)&&_rescuePath.status==NavMeshPathStatus.PathComplete;
         private readonly NavMeshPath _rescuePath=new();

@@ -385,7 +385,7 @@ internal sealed partial class RushPlan : IObjectiveWork
         }
         try
         {
-            if (!door.Operatable || door.DoorState == EDoorState.Interacting || door.InteractingPlayer != null) return true;
+            if (!door.Operatable || door.DoorState == EDoorState.Interacting || OperationInteraction.IsOwned(door)) return true;
             var feet = _actor.Position;
             var gap = Vector3.Distance(feet, _anchor);
             // A displaced actor may have only a short window at the handle after waking.
