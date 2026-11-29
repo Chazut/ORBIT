@@ -64,7 +64,8 @@ internal sealed class MainObjectiveApproach : IObjectiveWork
         if (_target == null || _target.Type is MainObjectiveType.Rush or MainObjectiveType.ExtractCamp
             || _target.Type == MainObjectiveType.Kills && (_target.KillAmbush || _target.KillsRoamStartedAt > 0
                 && (string.IsNullOrEmpty(_target.ZoneFloorId) || _target.KillsFloorLastTick > 0f))
-            || _target.Type == MainObjectiveType.LootValue && _target.LootValueEnteredAt > 0 && !_target.LootValueInterrupted)
+            || _target.Type == MainObjectiveType.LootValue && _target.LootValueEnteredAt > 0 && !_target.LootValueInterrupted
+                && (!_target.FullLootSweep || _target.LootValueLocalValidation))
         { End(squad, waypoints); return false; }
         if (combat || !leader.IsActive || now < squad.GhostFightUntil || squad.Operation != null
             || squad.Camp.Active || squad.Camp.PendingAirdrop != null || squad.Camp.RetryMain != null

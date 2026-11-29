@@ -50,6 +50,10 @@ public class MainObjective
         && Type is MainObjectiveType.LootValue or MainObjectiveType.Kills;
     public bool Completed;
     public bool KillAmbush;
+    public bool FullLootSweep;
+
+    internal bool LootTimeoutReached(float timeout) => !FullLootSweep && LootValueElapsedEngaged >= timeout;
+
     public float KillZoneRadius;
     public Vector3 KillZoneCenter;
     public float CampElapsed;

@@ -101,6 +101,7 @@ public static class ServerConfig
         [JsonProperty("extract_on_all_completed")] public bool ExtractOnAllCompleted = true;
         [JsonProperty("attraction_magnitude")] public float AttractionMagnitude = 4.0f;
         [JsonProperty("kills_roam_force_magnitude")] public float KillsRoamForceMagnitude = 3.0f;
+        [JsonProperty("full_loot_sweep_chance")] public float FullLootSweepChance = 0.20f;
         [JsonProperty("loot_value_timeout_seconds")] public float LootValueTimeoutSeconds = 300f;
         [JsonProperty("combat_caller_grace_seconds")] public float CombatCallerGraceSeconds = 5f;
         [JsonProperty("roam_splinter_radius")] public float RoamSplinterRadius = 50f;

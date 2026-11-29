@@ -201,6 +201,7 @@ public class MainObjectivesConfig
     public bool ExtractOnAllCompleted { get; set; } = true;
     public float AttractionMagnitude { get; set; } = 4.0f;
     public float KillsRoamForceMagnitude { get; set; } = 3.0f;
+    public float FullLootSweepChance { get; set; } = 0.20f;
     public float LootValueTimeoutSeconds { get; set; } = 300f;
     public float CombatCallerGraceSeconds { get; set; } = 5f;
     public float RoamSplinterRadius { get; set; } = 50f;

@@ -41,7 +41,8 @@ Bots pursue objectives, loot, upgrade their gear and extract. Ghost Mode keeps d
 | **Ambushes & extract camps** | Squads hold hotspots or wait near extracts, using cover and sightlines. |
 | **Airdrops** | Squads approach falling crates and cover each other while looting. |
 | **Multi-step operations** | Power, switches and doors: KIBA, ULTRA Medical, Saferoom, D-2 and more. |
-| **Looting** | Bots search loose loot, containers and bodies, based on value, space and personality. |
+| **Looting** | Bots search loose loot and containers, and visit eligible bodies by distance. When making room for valuables, they keep medical supplies, grenades, keys, dogtags and ammunition or magazines for their equipped weapons. |
+| **Full area search** | A loot objective has a 20% chance to become a full search. The squad checks every accessible loose item and container in the cell, across floors, with its usual pickup filters. It can pause for combat and resume. Adjust **Full area search chance** under **Main objectives**. |
 | **Equipment upgrades** | Better weapons, armour, rigs, bags and headsets; useful attachments stripped from weapons. |
 | **Squads & personalities** | Shared goals, looting cover and regrouping. SAIN personalities shape travel, risk and priorities. |
 | **Extraction** | PMCs and AI PlayerScavs leave based on objectives, loot, time or injuries. Includes supported conditional exits and backpack drops. |

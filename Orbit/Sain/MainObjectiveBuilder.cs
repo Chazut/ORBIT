@@ -171,6 +171,11 @@ public static class MainObjectiveBuilder
 
             if (main != null)
             {
+                if (main.Type == MainObjectiveType.LootValue)
+                {
+                    var chance = ServerConfig.MainObjectives.FullLootSweepChance;
+                    main.FullLootSweep = chance >= 1f || chance > 0f && Random.value < chance;
+                }
                 squad.MainObjectives.Add(main);
                 // One final camp can last until departure; additional camps could never be pursued.
                 if (main.Type == MainObjectiveType.ExtractCamp) extractChance = 0f;
@@ -201,6 +206,8 @@ public static class MainObjectiveBuilder
             var m = squad.MainObjectives[i];
             if (m.Type == MainObjectiveType.Quest)
                 summary.Append($"Quest:{m.QuestTriggerId}@{m.CellCoords}");
+            else if (m.FullLootSweep)
+                summary.Append($"LootValue(full search)@{m.CellCoords}");
             else if (m.KillAmbush)
                 summary.Append($"Kills(ambush)@{m.CellCoords}");
             else

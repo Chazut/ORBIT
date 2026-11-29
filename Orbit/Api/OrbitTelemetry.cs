@@ -297,6 +297,7 @@ public static class OrbitTelemetry
                     OperationState = m.Operation?.Status ?? m.Rush?.Status,
                     RushPoints = m.Rush?.Snapshot(),
                     KillAmbush = m.KillAmbush,
+                    FullLootSweep = m.FullLootSweep,
                     CampStartedAt = m.CampStartedAt,
                     CampElapsed = m.CampElapsed,
                     CampTargetDuration = m.KillAmbush ? m.KillsRoamTargetDuration : m.CampTargetDuration,
@@ -405,6 +406,7 @@ public class OrbitMainObjective
     public float Z;
     public bool Completed;
     public bool KillAmbush;
+    public bool FullLootSweep;
     public float CampStartedAt;
     public float CampElapsed;
     public float CampTargetDuration;

@@ -32,9 +32,11 @@
     </SettingsCard>
 
     <SettingsCard Title="Timers and cooldowns" OnReset="ResetTimers">
+        <OrbitSlider T="float" @bind-Value="Cfg.MainObjectives.FullLootSweepChance" Label="Full area search chance" Fmt="P0" Min="0f" Max="1f" Step="0.01f"
+                     Tooltip="Chance per loot objective to search every accessible container and loose item in its cell. Item filters still apply. Full searches have no objective timer." />
         <OrbitSlider T="float" @bind-Value="Cfg.MainObjectives.LootValueTimeoutSeconds" Label="LootValue timeout" Unit="s"
                      Min="30f" Max="1800f" Step="30f" Fmt="0"
-                     Tooltip="Safety net: a LootValue objective auto-finishes after this many seconds of engaged time." />
+                     Tooltip="Safety net: a regular loot objective auto-finishes after this many seconds of engaged time." />
         <OrbitSlider T="float" @bind-Value="Cfg.MainObjectives.CombatCallerGraceSeconds" Label="Combat caller grace" Unit="s"
                      Min="0f" Max="60f" Step="1f" Fmt="0"
                      Tooltip="How long the rally-to-combat pull lingers after the last shots." />
@@ -83,6 +85,7 @@
     private void ResetTimers()
     {
         var d = new MainObjectivesConfig();
+        Cfg.MainObjectives.FullLootSweepChance = d.FullLootSweepChance;
         Cfg.MainObjectives.LootValueTimeoutSeconds = d.LootValueTimeoutSeconds;
         Cfg.MainObjectives.CombatCallerGraceSeconds = d.CombatCallerGraceSeconds;
         Cfg.MainObjectives.PmcLootCellCooldownSeconds = d.PmcLootCellCooldownSeconds;

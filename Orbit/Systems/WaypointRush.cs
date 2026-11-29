@@ -157,7 +157,7 @@ public partial class WaypointSystem
         {
             var marked = squad.Rush.Kind == "Marked";
             squad.Rush = null;
-            if (marked) Orbit.Tasks.Actions.LootContainerAction.ReevaluateAfterMarkedRoom(squad);
+            if (marked) Orbit.Tasks.Actions.LootContainerAction.ReevaluateLootDeparture(squad);
         }
         return squad.BossLoot.Tick(squad, this, combat) || result;
     }

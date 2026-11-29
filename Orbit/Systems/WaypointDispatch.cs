@@ -31,6 +31,7 @@ public partial class WaypointSystem
         internal readonly SquadObjectiveState ObjectiveState;
         internal IEnumerator<Waypoint> Steps;
         internal Vector2Int? Cell;
+        internal MainObjective Sweep;
         internal Waypoint Result;
         internal bool Done;
         internal float RequestedAt;
@@ -146,7 +147,8 @@ public partial class WaypointSystem
         _cachedDispatchPick = true;
         try
         {
-            result = cell.HasValue ? PickFromCell(_cells[cell.Value.x, cell.Value.y], entity, cell.Value)
+            result = search.Sweep != null ? FindSweepPoint(search.Squad, search.Sweep.CellCoords)
+                : cell.HasValue ? PickFromCell(_cells[cell.Value.x, cell.Value.y], entity, cell.Value)
                 : TryPickOwnKillCorpse(entity as Squad);
             if (result != null)
             {
@@ -188,7 +190,7 @@ public partial class WaypointSystem
 
     private IEnumerable<Waypoint> SearchCell(DispatchSearch search, Entity entity, Vector2Int intended)
     {
-        var coords = ChooseAssignmentCell(entity, intended);
+        var coords = search.Sweep != null ? intended : ChooseAssignmentCell(entity, intended);
         var squad = entity as Squad;
         // Capture references, never hold an enumerator into a cell that runtime loot can mutate.
         var points = _cells[coords.x, coords.y].Waypoints.ToArray();
@@ -196,6 +198,7 @@ public partial class WaypointSystem
         {
             var point = points[i];
             if ((i & 31) == 0) yield return null;
+            if (search.Sweep != null && !SweepPointOutstanding(squad, point)) continue;
             if (squad == null || !NeedsDispatchPath(point, squad) || _claims.ContainsKey(point.Id)
                 || point.Category == WaypointCategory.Quest && !SquadOwnsQuest(squad, point)
                 || !SquadCanUseWaypoint(squad, IsSquadPmc(squad), point)) continue;
@@ -205,7 +208,7 @@ public partial class WaypointSystem
         }
         _cachedDispatchPick = true;
         Waypoint pick;
-        try { pick = PickFromCell(_cells[coords.x, coords.y], entity, coords); }
+        try { pick = search.Sweep != null ? FindSweepPoint(squad, coords) : PickFromCell(_cells[coords.x, coords.y], entity, coords); }
         finally { _cachedDispatchPick = false; }
         if (pick != null) { search.Cell = coords; yield return pick; }
     }
@@ -252,6 +255,13 @@ public partial class WaypointSystem
             try { killPick = TryPickOwnKillCorpse(squadForKill); }
             finally { _cachedDispatchPick = false; }
             if (killPick != null) { yield return killPick; yield break; }
+        }
+
+        search.Sweep = EngagedLootSweep(search.Squad);
+        if (search.Sweep != null)
+        {
+            foreach (var point in SearchCell(search, entity, search.Sweep.CellCoords)) yield return point;
+            yield break;
         }
 
         var requestCoords = WorldToCell(worldPos);

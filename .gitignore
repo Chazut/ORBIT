@@ -23,6 +23,7 @@ tests/
 !/tests/
 /tests/*
 !/tests/BackpackLootHarness/
+!/tests/LootRoutingRegression/
 !/tests/FikaExfilRegression/
 !/tests/GrenadeDetourRegression/
 !/tests/AirdropClaimRegression/
