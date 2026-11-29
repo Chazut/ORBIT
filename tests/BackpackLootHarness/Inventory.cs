@@ -37,7 +37,7 @@ namespace EFT.Interactive { public class LootItem { public Item Item; } }
 namespace EFT.InventoryLogic
 {
     public record NoFreeSpaceError(Item Item);
-    public enum EquipmentSlot { Backpack, SecuredContainer }
+    public enum EquipmentSlot { Backpack, SecuredContainer, FirstPrimaryWeapon, SecondPrimaryWeapon, Holster }
     public enum ItemRotation { Horizontal, Vertical }
     public enum EItemPinLockState { Free, Locked }
     public record LocationInGrid(int x, int y, ItemRotation r);
@@ -54,6 +54,8 @@ namespace EFT.InventoryLogic
         public int W = 1, H = 1, StackObjectsCount = 1;
         public float Price = 10;
         public bool QuestItem, Protected;
+        public object Component;
+        public T GetItemComponent<T>() where T : class => Component as T;
         public EItemPinLockState PinLockState;
         public ItemAddress CurrentAddress;
         public object Owner => CurrentAddress?.Container is Grid g ? g.Owner : CurrentAddress?.Container;
@@ -68,13 +70,26 @@ namespace EFT.InventoryLogic
         }
     }
     public class CompoundItem : Item { public Grid[] Grids = []; }
-    public class Equipment : CompoundItem
+    public class Meds : Item { }
+    public class ThrowWeap : Item { }
+    public class KeyComponent { }
+    public class DogtagComponent { }
+    public class Magazine : Item { public string Family; }
+    public class Ammo : Item { public string Caliber; }
+    public class Weapon : CompoundItem
+    {
+        public string AmmoCaliber;
+        public Slot MagazineSlot;
+        public Slot GetMagazineSlot() => MagazineSlot;
+    }
+    public class Equipment : InventoryEquipment { }
+    public class InventoryEquipment : CompoundItem
     {
         public readonly Dictionary<EquipmentSlot,Slot> Slots = new();
         public Slot GetSlot(EquipmentSlot slot) => Slots.GetValueOrDefault(slot);
         public IEnumerable<IContainer> GetPrioritizedContainersForLoot(Item item) => Slots.Values.SelectMany(s => ((CompoundItem)s.ContainedItem).Grids);
     }
-    public class Slot : IContainer { public Item ParentItem {get; init;} public Item ContainedItem; }
+    public class Slot : IContainer { public Item ParentItem {get; init;} public Item ContainedItem; public string Family; public bool CheckCompatibility(Magazine mag) => Family == mag.Family; }
     public record ItemAddress(IContainer Container);
     public record GridItemAddress(Grid Grid, LocationInGrid Location) : ItemAddress(Grid) { public LocationInGrid LocationInGrid => Location; }
     public class Grid : IContainer

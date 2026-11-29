@@ -7,18 +7,19 @@ using Diz.LanguageExtensions;
 using EFT;
 using EFT.Interactive;
 using EFT.InventoryLogic;
+using Orbit.Looting.WeaponSwap;
 
 namespace Orbit.Looting;
 
 public partial class OrbitLootHandler
 {
-    private static double CargoValue(Item root, bool requireKnown)
+    private static double CargoValue(Item root, List<Weapon> protect = null)
     {
         double value = 0;
         foreach (var item in root.GetAllItems())
         {
             float unit = ItemPriceLookup.GetPrice(item);
-            if (requireKnown && (unit <= 0 || item.QuestItem || item.PinLockState != EItemPinLockState.Free))
+            if (protect != null && (unit <= 0 || item.PinLockState != EItemPinLockState.Free || MagazineReserve.IsEssentialPart(item, protect)))
                 return double.PositiveInfinity;
             value += unit * (double)Math.Max(1, item.StackObjectsCount);
         }
@@ -83,6 +84,7 @@ public partial class OrbitLootHandler
             && source.Equals(incoming.CurrentAddress) && ReferenceEquals(incoming.Owner, owner)
             && !PackNStrapCompat.IsProtected(incoming);
 
+        var carried = MagazineReserve.CarriedWeapons(ic.Inventory.Equipment);
         var grids = bag.Grids;
         var items = new List<Item>();
         var entries = new List<BackpackLayout.Cargo>();
@@ -100,13 +102,13 @@ public partial class OrbitLootHandler
                     Original = new BackpackLayout.Rect(g, pos.x, pos.y, size.X, size.Y, pos.r == ItemRotation.Vertical),
                     Movable = resident.PinLockState == EItemPinLockState.Free,
                     Allowed = Array.ConvertAll(grids, dest => dest.CheckCompatibility(resident)),
-                    DropCost = CanDropWhole(resident, ic) ? CargoValue(resident, true) : double.PositiveInfinity
+                    DropCost = CanDropWhole(resident, ic) ? CargoValue(resident, carried) : double.PositiveInfinity
                 });
             }
         }
         var layout = new BackpackLayout(Array.ConvertAll(grids, g => (g.GridWidth, g.GridHeight)), entries);
         var shape = incoming.CalculateRotatedSize(ItemRotation.Horizontal);
-        var value = CargoValue(incoming, false);
+        var value = CargoValue(incoming);
         BackpackLayout.Plan best = null;
         for (int g = 0; g < grids.Length; g++)
         {
@@ -183,6 +185,7 @@ public partial class OrbitLootHandler
         bool CanFinishAfterDrops(int first, double alreadyDropped)
         {
             var removed = new List<ContainerRemoveResult>();
+            var currentWeapons = MagazineReserve.CarriedWeapons(ic.Inventory.Equipment);
             double remainingCost = 0;
             try
             {
@@ -191,12 +194,14 @@ public partial class OrbitLootHandler
                     int i = best.Drops[n];
                     var item = items[i];
                     if (!AtOriginal(i) || !CanDropWhole(item, ic)) return false;
-                    remainingCost += CargoValue(item, true);
+                    var cost = CargoValue(item, currentWeapons);
+                    if (double.IsPositiveInfinity(cost)) return false;
+                    remainingCost += cost;
                     var result = grids[entries[i].Original.Grid].Remove(item, false);
                     if (!result.Succeeded) return false;
                     removed.Add(result.Value);
                 }
-                return remainingCost + alreadyDropped < CargoValue(incoming, false) && FinalPlace().Succeeded;
+                return remainingCost + alreadyDropped < CargoValue(incoming) && FinalPlace().Succeeded;
             }
             finally { for (int n = removed.Count - 1; n >= 0; n--) removed[n].RollBack(); }
         }
@@ -216,7 +221,7 @@ public partial class OrbitLootHandler
             }
             if (!CanFinishAfterDrops(n, spent)) return direct;
             var dropped = items[best.Drops[n]];
-            double cost = CargoValue(dropped, true);
+            double cost = CargoValue(dropped);
             float recordedWorth = dropped.GetAllItems().Sum(ItemPriceLookup.GetPrice);
             var transaction = LootActorGuard.TrackTransaction(_bot, DropBackpackItemAsync(ic, dropped, recordedWorth));
             if (!await LootActorGuard.AwaitTransaction(transaction, ct)) return direct;

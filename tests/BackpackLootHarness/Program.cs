@@ -80,6 +80,36 @@ nested.Bag.Put(caseItem,new(0,0,ItemRotation.Horizontal));
 var caseGrid = new Grid { ParentItem=caseItem }; caseItem.Grids=[caseGrid];
 Put(caseGrid,0,0,5_000_000);
 Check(!(await nested.Bot.Prepare(nested.Source,nested.IC)).Succeeded && nested.IC.Dropped.Count==0, "full contents of a cheap case count toward replacement cost");
+foreach (var essential in new Item[] { new Meds(), new ThrowWeap(), new Item { Component=new KeyComponent() },
+    new Item { Component=new DogtagComponent() }, new Magazine { Family="sidearm" }, new Ammo { Caliber="9mm" } })
+{
+    var loadout = SetUp(3,4);
+    loadout.IC.Equipment.Slots[EquipmentSlot.Holster] = new Slot { ContainedItem = new Weapon {
+        AmmoCaliber="9mm", MagazineSlot = new Slot { Family="sidearm" } } };
+    loadout.Bag.Put(essential,new(0,0,ItemRotation.Horizontal));
+    Check(!(await loadout.Bot.Prepare(loadout.Source,loadout.IC)).Succeeded && loadout.IC.Dropped.Count == 0,
+        $"kept {essential.GetType().Name} over the painting, including holster reserves");
+}
+var protectedCase = SetUp(3,4);
+var cheapCase = new CompoundItem();
+protectedCase.Bag.Put(cheapCase,new(0,0,ItemRotation.Horizontal));
+var pocket = new Grid { ParentItem=cheapCase };
+cheapCase.Grids=[pocket];
+pocket.Put(new Meds(),new(0,0,ItemRotation.Horizontal));
+Check(!(await protectedCase.Bot.Prepare(protectedCase.Source,protectedCase.IC)).Succeeded && protectedCase.IC.Dropped.Count==0,
+    "meds inside a cheap container protect the whole container");
+var changed = SetUp(3,4);
+Put(changed.Bag,0,0);
+var spare = new Magazine { Family="new gun" };
+changed.Bag.Put(spare,new(1,0,ItemRotation.Horizontal));
+changed.IC.AfterThrow = () => changed.IC.Equipment.Slots[EquipmentSlot.SecondPrimaryWeapon] = new Slot {
+    ContainedItem = new Weapon { MagazineSlot = new Slot { Family="new gun" } } };
+Check(!(await changed.Bot.Prepare(changed.Source,changed.IC)).Succeeded && changed.IC.Dropped.Count==1
+    && changed.Bag.Items.Contains(spare), "newly compatible magazine protected between two real drops");
+var foreignMag = SetUp(3,4);
+foreignMag.Bag.Put(new Magazine { Family="unused" },new(0,0,ItemRotation.Horizontal));
+Check((await foreignMag.Bot.Prepare(foreignMag.Source,foreignMag.IC)).Succeeded && foreignMag.IC.Dropped.Count==1,
+    "incompatible spare can still make room for better loot");
 var ghost = SetUp(3,4);
 var resident=Put(ghost.Bag,0,0);
 ghost.IC.ForbiddenDrop=resident;

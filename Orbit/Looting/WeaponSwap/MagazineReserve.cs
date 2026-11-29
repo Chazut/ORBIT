@@ -21,7 +21,7 @@ namespace Orbit.Looting.WeaponSwap;
 /// <c>MAG RESERVE</c> line. After a swap that sent a weapon to the corpse, <see cref="CleanMagazinesAsync"/> tidies
 /// the bot's magazines against the weapons it still carries (<c>MAG CLEAN</c> lines).
 /// </summary>
-internal static class MagazineReserve
+internal static partial class MagazineReserve
 {
     private const ItemManipulator.EMoveItemOrder RelocateOrder = ItemManipulator.EMoveItemOrder.TryMerge
         | ItemManipulator.EMoveItemOrder.IgnoreItemParent
@@ -36,11 +36,6 @@ internal static class MagazineReserve
     // Lifting a stack off a magazine to put it back: no merging, or the stack's identity would be lost.
     private const ItemManipulator.EMoveItemOrder UnmergedOrder = ItemManipulator.EMoveItemOrder.IgnoreItemParent
         | ItemManipulator.EMoveItemOrder.PrioritizeTargetsOrder;
-
-    private static readonly EquipmentSlot[] WeaponSlots =
-    {
-        EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster,
-    };
 
     private static readonly EquipmentSlot[] MoveSourceSlots = { EquipmentSlot.TacticalVest, EquipmentSlot.Pockets };
     private static readonly EquipmentSlot[] DropSourceSlots = { EquipmentSlot.TacticalVest, EquipmentSlot.Pockets, EquipmentSlot.Backpack };
@@ -388,32 +383,14 @@ internal static class MagazineReserve
     private static bool IsEssential(Item item, List<Weapon> carried)
     {
         foreach (var part in item.GetAllItems())
-        {
-            if (part is Meds || part is ThrowWeap || part.QuestItem) return true;
-            if (part.GetItemComponent<KeyComponent>() != null || part.GetItemComponent<DogtagComponent>() != null) return true;
-            if (part is Magazine magazine)
-            {
-                foreach (var weapon in carried)
-                    if (FitsSlot(weapon.GetMagazineSlot(), magazine)) return true;
-            }
-            else if (part is Ammo ammo)
-            {
-                foreach (var weapon in carried)
-                    if (SameCaliber(ammo, weapon.AmmoCaliber)) return true;
-            }
-        }
+            if (IsEssentialPart(part, carried)) return true;
         return false;
     }
 
     /// <summary>The bot's weapons after the swap's room is needed: every weapon in its slots plus the candidate.</summary>
     private static List<Weapon> CarriedWeapons(BotOwner bot, Weapon candidate)
     {
-        var carried = new List<Weapon> { candidate };
-        var equipment = Equipment(bot);
-        if (equipment == null) return carried;
-        foreach (var slotKind in WeaponSlots)
-            if (equipment.GetSlot(slotKind)?.ContainedItem is Weapon weapon && !carried.Contains(weapon)) carried.Add(weapon);
-        return carried;
+        return CarriedWeapons(Equipment(bot), candidate);
     }
 
     private static IEnumerable<Item> GridItems(InventoryEquipment equipment, EquipmentSlot[] slots)
@@ -693,16 +670,6 @@ internal static class MagazineReserve
     #endregion
 
     #region Item tests
-
-    private static bool FitsSlot(Slot magSlot, Magazine magazine)
-    {
-        if (magSlot == null) return false;
-        try { return magSlot.CheckCompatibility(magazine); }
-        catch { return false; } // BSG's filter probe can throw; no fit then
-    }
-
-    private static bool SameCaliber(Ammo ammo, string caliber)
-        => !string.IsNullOrEmpty(caliber) && string.Equals(ammo.Caliber, caliber, System.StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Rounds lying in a grid (a box, a pouch), as opposed to cartridges in a magazine or a chamber.</summary>
     private static bool IsLoose(Ammo ammo) => ammo.Parent?.Container is Grid;
