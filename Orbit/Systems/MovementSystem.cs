@@ -1258,8 +1258,8 @@ public partial class MovementSystem
 
     /// <summary>
     /// Reset the player's "can use prop" state machine, ask BSG to construct a validated InteractionResult
-    /// via <see cref="Door.Interact"/> (this is the call that checks key inventory, ownership, lock state,
-    /// and produces the proper internal transition struct), then fire ExecuteInteraction with THAT result. The
+    /// via <see cref="Door.Interact"/> (checks the bot's hands, posture and movement state),
+    /// then fire ExecuteInteraction with that result. The
     /// previous implementation built an InteractionResult by hand — BSG silently no-op'd when the missing
     /// internal fields were stale, which manifested as our PHANTOM-WALK signature on Customs dorm doors
     /// (148 interactions initiated, 0 logged successfully opened, 7 phantom-walks).
@@ -1281,6 +1281,7 @@ public partial class MovementSystem
         {
             return false;
         }
+        if (_doorSystem.OpenRecentlyRefused(doorId, agent.Id, agent.Position)) return false;
         try
         {
             // BSG won't play the door open animation unless the bot is in the right movement state at
@@ -1305,7 +1306,8 @@ public partial class MovementSystem
             var gstruct = Door.Interact(player, EInteractionType.Open);
             if (!gstruct.Succeeded)
             {
-                Log.Debug($"{agent} OpenDoor on {door.Id}: Door.Interact returned non-success — interaction rejected by BSG (likely lock / key / state)");
+                _doorSystem.RecordOpenRefusal(doorId, agent.Id, agent.Position);
+                Log.Debug($"{agent} OpenDoor on {door.Id}: Door.Interact returned non-success, movement interaction rejected: {gstruct.Error}");
                 return false;
             }
             player.ExecuteInteraction(door, gstruct.Value);
@@ -1327,6 +1329,7 @@ public partial class MovementSystem
         }
         catch (System.Exception e)
         {
+            _doorSystem.RecordOpenRefusal(doorId, agent.Id, agent.Position);
             Log.Warning($"{agent} OpenDoor on {door.Id} threw: {e}");
             return false;
         }
@@ -1661,6 +1664,8 @@ public partial class MovementSystem
     // part — a player watching a bot blink across the map is the worst-case visual regression.
     private static bool TeleportSafe(Agent agent, List<Player> humanPlayers)
     {
+        var recovery = agent.Stuck.Recovery;
+        if (recovery.TeleportCheckDeferred) return false;
         var agentPos = agent.Position;
         for (var i = 0; i < humanPlayers.Count; i++)
         {
@@ -1669,6 +1674,7 @@ public partial class MovementSystem
 
             if ((player.Position - agentPos).sqrMagnitude <= 100f)
             {
+                recovery.DeferUnsafeTeleport();
                 Log.Debug($"{agent} teleport proximity check failed: {player.Profile.Nickname} too close");
                 return false;
             }
@@ -1680,6 +1686,7 @@ public partial class MovementSystem
                 var bodyPart = agentBodyParts[TeleportVisBodyParts[j]];
                 // Linecast true == view blocked == body part not visible.
                 if (Physics.Linecast(humanHeadPos, bodyPart.transform.position, out _, TeleportVisLayerMask.value)) continue;
+                recovery.DeferUnsafeTeleport();
                 Log.Debug($"{agent} teleport vis check failed: {player.Profile.Nickname} can see {bodyPart.BodyPartColliderType}");
                 return false;
             }

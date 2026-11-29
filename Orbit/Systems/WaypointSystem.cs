@@ -2235,7 +2235,7 @@ public partial class WaypointSystem
         return NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path);
     }
 
-    private bool IsWaypointReachable(Waypoint loc, Squad squad, Vector3? memberOrigin = null)
+    private bool IsWaypointReachable(Waypoint loc, Squad squad, Vector3? memberOrigin = null, Agent member = null)
     {
         var squadId = squad?.Id ?? -1;
         HashSet<int> unreachableForSquad = null;
@@ -2269,6 +2269,7 @@ public partial class WaypointSystem
         // A partial approach from the power station facade stops too far from the lock
         // for the generic endpoint test. Only actual loot inside Voron's room gets this door.
         loc.VoronLootDoor = VoronLootApproach.RoomDoor(loc, _voronLootDoor);
+        if (member != null && reachable && DeferCrossingLoot(member, loc, origin, corners)) return false;
         if (reachable)
         {
             VoronLootApproach.IncludeLock(ref loc.LockedDoorsOnPath, loc.VoronLootDoor);

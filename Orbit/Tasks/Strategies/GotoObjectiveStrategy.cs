@@ -1009,6 +1009,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                               && squadObjective.Location.Category == WaypointCategory.Synthetic)
                          && !squad.CompletedPoiIds.Contains(squadObjective.Location.Id)
                          && !agent.ValueSkippedPoiIds.Contains(squadObjective.Location.Id)
+                         && !agent.AccessRejectedPoiIds.ContainsEdge(squadObjective.Location.Id, agent.Position, Time.time)
                          // A synthetic anchor still under its visit cooldown was just patrolled (by this
                          // leader, typically — the roam-continuation path lands here right after his
                          // Finished). Re-taking it would ping-pong anchor ↔ splinter every other pick;

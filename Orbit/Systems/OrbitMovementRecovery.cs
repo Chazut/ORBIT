@@ -17,6 +17,9 @@ internal sealed class OrbitMovementRecovery
     private Vector3 _probeOrigin;
     private int _failedProbes;
     private float _nextProbe;
+    private float _nextTeleportCheck;
+    internal bool TeleportCheckDeferred => Time.time < _nextTeleportCheck;
+    internal void DeferUnsafeTeleport() => _nextTeleportCheck = Time.time + 0.5f;
     private readonly Vector3[] _rescuePoints = new Vector3[16];
     private readonly float[] _rescueTimes = new float[16];
     private int _rescueCount, _rescueIndex;
@@ -58,8 +61,35 @@ internal sealed class OrbitMovementRecovery
     /// <summary>Places this bot must not route over again (rescued edges, refused ledge corners).</summary>
     internal readonly AvoidPoints Avoid = new();
 
-    /// <summary>Earliest time another detour search may run after one found no way around an avoided place.</summary>
-    internal float NextDetourAt;
+    private Vector3 _failedEdge, _detourOrigin, _refusedDestination;
+    private float _detourRetryAt, _destinationUntil;
+
+    internal bool DetourBlocked(Vector3 origin, Vector3 edge)
+        => Time.time < _detourRetryAt && (origin - _detourOrigin).sqrMagnitude < 4f
+            && (edge - _failedEdge).sqrMagnitude < 1f;
+
+    internal void DetourFailed(Vector3 origin, Vector3 edge, float retryAt)
+    {
+        _detourOrigin = origin;
+        _failedEdge = edge;
+        _detourRetryAt = retryAt;
+    }
+
+    internal bool CrossesFailedDetour(Vector3 origin, Vector3[] corners)
+        => Time.time < _detourRetryAt && (origin - _detourOrigin).sqrMagnitude < 4f
+            && Avoid.Touches(corners, out var edge) && DetourBlocked(origin, edge);
+
+    internal void RefusedDestination(Vector3 target)
+    {
+        _refusedDestination = target;
+        _destinationUntil = _detourRetryAt;
+    }
+
+    internal void ClearRefusedDestination() => _destinationUntil = 0f;
+
+    internal bool WasRefusedAtEdge(Vector3 origin, Vector3 target)
+        => Time.time < _destinationUntil && (origin - _detourOrigin).sqrMagnitude < 4f
+            && (target - _refusedDestination).sqrMagnitude < 0.01f;
 
     private float _nextLedgeReport;
 

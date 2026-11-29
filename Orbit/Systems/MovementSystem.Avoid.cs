@@ -57,8 +57,9 @@ public partial class MovementSystem
         defer = false;
         var recovery = agent.Stuck.Recovery;
         var avoid = recovery.Avoid;
+        recovery.ClearRefusedDestination();
         if (!avoid.Active || !avoid.Touches(job.Path, out var point)) return true;
-        if (Time.time >= recovery.NextDetourAt)
+        if (!recovery.DetourBlocked(job.Origin, point))
         {
             // One detour search (up to 14 path queries) per frame for all bots.
             if (_detourFrame == Time.frameCount)
@@ -73,12 +74,13 @@ public partial class MovementSystem
                     Log.Warning($"{agent} movement recovery: route re-planned around abandoned edge={point} corners={job.Path.Length} target={job.Target}");
                 return true;
             }
-            recovery.NextDetourAt = Time.time + DetourBackoffSeconds;
+            recovery.DetourFailed(job.Origin, point, Time.time + DetourBackoffSeconds);
             Log.Warning($"{agent} movement recovery: route crosses abandoned edge={point} and no detour exists, route refused target={job.Target}");
             // Only a refusal that searched counts as a failed route; repeats inside the backoff do not
             // push the failure history towards the idle-island rescue.
             agent.Movement.Failures.FailedRoute(agent.Position);
         }
+        recovery.RefusedDestination(job.Target);
         agent.Movement.Target = job.Target;
         ResetPath(agent, MovementStatus.Failed);
         return false;

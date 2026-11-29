@@ -20,6 +20,18 @@ public class DoorSystem
 {
     public readonly Door[] Doors;
     private readonly DoorSpatialIndex _spatial = new();
+    // Allocated only for leaves which have actually refused an interaction.
+    private readonly Dictionary<int, DoorOpenRefusals> _refusedOpens = new();
+
+    internal bool OpenRecentlyRefused(int door, int agent, Vector3 position)
+        => _refusedOpens.TryGetValue(door, out var refusals) && refusals.Contains(agent, position, Time.time);
+
+    internal void RecordOpenRefusal(int door, int agent, Vector3 position)
+    {
+        if (!_refusedOpens.TryGetValue(door, out var refusals))
+            _refusedOpens.Add(door, refusals = new DoorOpenRefusals());
+        refusals.Record(agent, position, Time.time);
+    }
 
     internal void Nearby(Vector3 position, float radius, List<Door> result)
         => _spatial.Query(position, radius, result);
@@ -88,6 +100,7 @@ public class DoorSystem
             if (door != null) door.OnDoorStateChanged -= HandleDoorStateChanged;
         _bots.Clear();
         _doorsByCollider.Clear();
+        _refusedOpens.Clear();
     }
 
     /// <summary>
@@ -111,6 +124,7 @@ public class DoorSystem
     private void HandleDoorStateChanged(WorldInteractiveObject obj, EDoorState prevState, EDoorState nextState)
     {
         if (obj is not Door door || door.Collider == null) return;
+        if (prevState != nextState) _refusedOpens.Remove(door.GetInstanceID());
         _spatial.Update(door);
         if (IsPassable(prevState) == IsPassable(nextState)) return; // collision verdict unchanged
         var passable = IsPassable(nextState);

@@ -26,6 +26,7 @@ NativeDepartureTests.Run(Check);
 CampWatchTests.Run(Check);
 VoronLootTests.Run(Check);
 FactoryDrawerTests.Run(Check);
+RaidRetryTests.Run(Check, args);
 
 var solo = new Scenario();
 var departing = solo.Add(true);

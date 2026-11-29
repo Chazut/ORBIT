@@ -41,7 +41,7 @@ public partial class WaypointSystem
 
         public bool Step()
         {
-            if (Valid) Reachable = _owner.IsWaypointReachable(Pick, Squad, Origin);
+            if (Valid) Reachable = _owner.IsWaypointReachable(Pick, Squad, Origin, Member);
             Done = true;
             return false;
         }
@@ -138,8 +138,9 @@ public partial class WaypointSystem
             if (!search.Valid || !search.Reachable)
             {
                 // Invalidated asynchronous work is not evidence that the loot is unreachable.
-                if (search.Valid) RejectMemberAccess(member, pick, "unreachable");
-                RejectMemberAnchor(squad, pick);
+                var personalRefusal = member.AccessRejectedPoiIds.ContainsEdge(pick.Id, member.Position, Time.time);
+                if (search.Valid && !personalRefusal) RejectMemberAccess(member, pick, "unreachable");
+                if (!personalRefusal || !CanSelectMemberDoorTarget(squad, pick)) RejectMemberAnchor(squad, pick);
                 return false;
             }
         }
@@ -161,6 +162,7 @@ public partial class WaypointSystem
             Log.Debug($"{squad} member access rejected squad anchor {pick}; requesting a new waypoint");
         }
     }
+
     private static void RejectMemberAccess(Agent member, Waypoint pick, string reason)
     {
         if (member.AccessRejectedPoiIds.Reject(pick.Id, member.Position, Time.time, reason!="unreachable"))

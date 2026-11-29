@@ -576,6 +576,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                         || objective.CorpseProbing && objective.CorpseProbeIndex >= CorpseApproach.Samples)
                     {
                         if (TryStartVoronLoot(agent)) break;
+                        if (waypointSystem.DeferRefusedLoot(agent, objective.Location)) break;
                         // MovementSystem's HardStuck escalation ran out (recalc → teleport → giving up) and
                         // reset path to Failed. The bot is jammed against geometry.
                         objective.Status = ObjectiveStatus.Failed;

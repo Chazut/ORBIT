@@ -37,6 +37,9 @@
     <Using Include="Orbit.Entities.Player" Alias="Player" />
     <Using Include="Orbit.Entities.Bot" Alias="BotOwner" />
     <Compile Include="../../Orbit/Systems/AvoidPoints.cs" />
+    <Compile Include="../../Orbit/Systems/WaypointSystem.LootEdge.cs" />
+    <Compile Include="../../Orbit/Systems/DoorOpenRefusals.cs" />
+    <Compile Include="../../Orbit/Navigation/MemberWaypointRejections.cs" />
     <Compile Include="../../Orbit/Systems/OrbitMovementRecovery.cs" Link="OrbitMovementRecovery.cs" />
     <Compile Include="../NavigationHarness/Doubles.cs" Link="Doubles.cs" />
     <Compile Include="../../Orbit/Tasks/Actions/ExtractAction.cs" Link="ExtractAction.cs" />
