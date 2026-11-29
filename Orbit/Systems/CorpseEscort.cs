@@ -154,9 +154,11 @@ internal sealed class CorpseEscort
                     || waypoints.IsClaimedByOther(candidate.Id, member.Id)
                     || (candidate.Id == _deferredCorpseId && Time.time < _deferredUntil))) continue;
                 if (pass == 1 && member.Objective.Status is ObjectiveStatus.Finished or ObjectiveStatus.Failed) continue;
+                if (pass == 2 && target != null && (candidate.Position - member.Position).sqrMagnitude
+                    >= (target.Position - owner.Position).sqrMagnitude) continue;
                 owner = member;
                 target = candidate;
-                break;
+                if (pass != 2) break;
             }
         }
         if (owner == null) return false;
