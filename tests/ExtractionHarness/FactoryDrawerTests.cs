@@ -32,6 +32,8 @@ internal static class FactoryDrawerTests
         Physics.SegmentHit = (a, b) => Intersect(partition, a, b);
         try
         {
+            foreach (bool ghost in new[] { false, true })
+                CheckConsecutiveDrawers(ghost, check);
             foreach (var (id, name, y, feet) in new[] {
                 (89, "card_file_box_03", 8.589676f, new Vector3(11.50f, 8.14f, 35.40f)),
                 (87, "card_file_box_02", 8.899676f, new Vector3(11.57f, 8.14f, 35.38f)),
@@ -72,5 +74,78 @@ internal static class FactoryDrawerTests
             check(Intersect(partition, door + Vector3.up, door + new Vector3(0, 1, .55f)) == null, "the baked route crosses the physical doorway");
         }
         finally { Physics.SegmentHit = null; NavMesh.Sampler = null; NavMesh.Route = null; }
+    }
+
+    private static void CheckConsecutiveDrawers(bool ghost, Action<bool, string> check)
+    {
+        var scene = new Scenario();
+        scene.Squad.ExtractRequested = false;
+        var back = new Vector3(12.20f, 8.09f, 36.00f);
+        var stand = new Vector3(12.80f, 8.09f, 37.60f);
+        var bot = scene.Add(false, back, ObjectiveStatus.None);
+        bot.IsDormant = ghost;
+        int pathQueries = 0;
+        NavMesh.Sampler = (seed, radius) => stand;
+        NavMesh.Route = (from, to, path) =>
+        {
+            pathQueries++;
+            path.status = NavMeshPathStatus.PathComplete;
+            return from.Equals(back) && to.Equals(stand);
+        };
+        // HZ0001's four independent targets, all assigned a point behind the same partition.
+        float time = 1;
+        foreach (var (id, height) in new[] { (88, 8.31f), (89, 8.59f), (87, 8.90f), (86, 9.19f) })
+        {
+            var centre = new Vector3(11.667f, height, 37.1814f);
+            var drawer = new LootableContainer { Collider = new Collider { bounds = new Bounds {
+                min = centre - Vector3.up * .1f, max = centre + Vector3.up * .1f } } };
+            bot.Objective.Location = new Waypoint(id, WaypointCategory.ContainerLoot, "drawer", back, 1f, new(), new(), drawer);
+            bot.Objective.Status = ObjectiveStatus.None;
+            scene.Tick(time++);
+            if (id == 88)
+            {
+                check(bot.Objective.Status == ObjectiveStatus.Moving && scene.Movement.Orders == 1
+                    && scene.Movement.Destination.Equals(stand), "HZ0001: first order goes to the accessible side");
+                bot.Position = stand;
+                scene.Tick(time++);
+            }
+            check(bot.Objective.Status == ObjectiveStatus.Looting && scene.Movement.Destination.Equals(stand),
+                "HZ0001: claim drawer " + id + " from the cabinet side");
+            check(pathQueries == 1, "the other drawers need no path around the wall");
+        }
+        // A clear position alone must not bypass the ordinary floor or ownership checks.
+        scene.Waypoints.Claim = false;
+        bot.Objective.Status = ObjectiveStatus.None;
+        scene.Tick(time++);
+        check(bot.Objective.Status == ObjectiveStatus.Finished, "a claimed drawer remains owned by the other bot");
+        scene.Waypoints.Claim = true;
+        scene.Waypoints.FloorReached = false;
+        bot.Objective.Status = ObjectiveStatus.None;
+        scene.Tick(time);
+        check(bot.Objective.Status == ObjectiveStatus.Moving, "a different floor cannot claim an adjacent drawer");
+
+        scene.Waypoints.FloorReached = true;
+        bot.Position = new Vector3(14f, 8.09f, 15f);
+        bot.Objective.Status = ObjectiveStatus.None;
+        int samples = 0;
+        NavMesh.Sampler = (seed, radius) => ++samples == 1 ? back : stand;
+        int before = scene.Movement.Orders;
+        scene.Tick(++time);
+        check(scene.Movement.Orders == before && samples == 1, "reject the blocked NavMesh sample before issuing a distant order");
+        scene.Tick(++time);
+        check(scene.Movement.Orders == before + 1 && scene.Movement.Destination.Equals(stand)
+            && pathQueries == 1, "normal staged travel to a visible-side stand from a distance");
+        bot.Movement.Status = MovementStatus.Failed;
+        var otherStand = stand + new Vector3(1, 0, 0);
+        NavMesh.Sampler = (seed, radius) => otherStand;
+        NavMesh.Route = (from, to, path) =>
+        {
+            pathQueries++;
+            path.status = NavMeshPathStatus.PathPartial;
+            return true;
+        };
+        for (int tick = 0; tick < 27; tick++) scene.Tick(++time);
+        check(scene.Movement.Orders == before + 1 && pathQueries > 1 && bot.Objective.Status == ObjectiveStatus.Failed,
+            "a failed distant approach cannot issue a second order to a disconnected stand or claim the drawer");
     }
 }

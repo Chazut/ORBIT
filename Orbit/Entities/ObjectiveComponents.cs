@@ -66,6 +66,7 @@ internal sealed class WallLootApproachState(Waypoint location)
     internal Vector3? Stand;
     internal Vector3? RejectedStand;
     internal int NextSample;
+    internal bool? DispatchSprint; // Original travel gait. Null during local recovery.
     internal bool RequireNewStand;
     internal System.Func<Vector3, bool> AllowedStand;
 }

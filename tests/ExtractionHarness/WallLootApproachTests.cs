@@ -47,8 +47,11 @@ internal static class WallLootApproachTests
             var partition = new Collider { name = "concrete 1", transform = new Transform {
                 parent = new Transform { name = shell } },
                 SurfaceProbe = ray => new RaycastHit { distance = .1f, normal = -ray.direction } };
+            // Also exercise a barrier that appears after navigation or interaction starts.
+            bool barrierPresent = arrival == "waypoint";
             Physics.SegmentHit = (a,b) =>
             {
+                if (!barrierPresent) return null;
                 // Local plane of the concrete partition, from the map collision mesh.
                 var normal = new Vector3(.99f,0,-.15f);
                 float da = Vector3.Dot(a - new Vector3(420.16f,1.8f,-87.6f), normal);
@@ -67,6 +70,7 @@ internal static class WallLootApproachTests
             try
             {
                 scene.Tick(1);
+                barrierPresent = true;
                 if (arrival == "nav-snap") bot.Movement.Status = MovementStatus.Stopped;
                 if (arrival == "blocked-session")
                 {
@@ -79,15 +83,16 @@ internal static class WallLootApproachTests
                 if (!connected)
                 {
                     for (int i=0; i<26; i++) scene.Tick(3.1f+i*.15f);
-                    check(bot.Objective.Status == ObjectiveStatus.Failed && scene.Movement.Orders == 1, "partial paths exhaust the search without a claim");
+                    check(bot.Objective.Status == ObjectiveStatus.Failed && scene.Movement.Orders == (arrival == "waypoint" ? 0 : 1), "partial paths exhaust the search without a claim");
                     continue;
                 }
-                check(scene.Movement.Orders == 2 && scene.Movement.Destination.Equals(stand), "orders normal travel to the accessible side");
+                int expectedOrders = arrival == "waypoint" ? 1 : 2;
+                check(scene.Movement.Orders == expectedOrders && scene.Movement.Destination.Equals(stand), "orders normal travel to the accessible side");
                 bot.Position = new Vector3(419.5f,.85f,-82.5f);
                 scene.Tick(10);
                 bot.Position = new Vector3(410f,1.35f,-98.5f);
                 scene.Tick(22);
-                check(bot.Objective.Status == ObjectiveStatus.Moving && scene.Movement.Orders == 2, "keeps the detour while it leads away from the suitcase");
+                check(bot.Objective.Status == ObjectiveStatus.Moving && scene.Movement.Orders == expectedOrders, "keeps the detour while it leads away from the suitcase");
                 bot.Position = stand;
                 scene.Tick(26);
                 check(bot.Objective.Status == ObjectiveStatus.Looting, "claims the suitcase on its side, outside original waypoint radius");

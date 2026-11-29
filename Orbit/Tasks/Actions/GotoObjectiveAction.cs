@@ -228,6 +228,20 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     objective.CorpseApproachPosition = body != null ? goalPosition : null;
                     var startDistSqr = (goalPosition - agent.Position).sqrMagnitude;
                     var shouldSprint = ShouldSprintToObjective(agent, startDistSqr);
+                    // A container's projected waypoint can be across a partition. Check the
+                    // destination before ordering travel, including when changing drawers.
+                    if (objective.Location.Category == WaypointCategory.ContainerLoot && !objective.Location.IsAirdrop
+                        && objective.Location.Target is LootableContainer container && container != null
+                        && (objective.Location.VoronLootDoor == null || VoronEntranceRoute.InLootRoom(agent.Position))
+                        && IsLootableForAgent(agent, objective.Location)
+                        && !LootVisibility.Check(goalPosition + Vector3.up, container, out var wall) && wall.collider != null)
+                    {
+                        LogBlockedLootApproach(agent, wall, "dispatch");
+                        BeginWallDetour(agent, wall);
+                        objective.WallApproach.DispatchSprint = shouldSprint;
+                        objective.Status = ObjectiveStatus.Moving;
+                        goto case ObjectiveStatus.Moving;
+                    }
                     var destination = objective.Location.Category == WaypointCategory.Exfil
                         ? objective.Location.ExfilInteriorPosition ?? objective.Location.Position
                         : goalPosition;
@@ -389,7 +403,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                                         LogAirdropArrival(agent, objective.Location, arrivalHit, false);
                                 }
                                 else if (agent.LoSBlockedPoiId != objective.Location.Id)
-                                    Log.Debug($"LOOT APPROACH BLOCKED: {agent} point={objective.Location.Id} collider={arrivalHit.collider?.name ?? "none"} distance={arrivalHit.distance:F2} nav={objective.Location.Position} target={objective.Location.Target?.transform.position}");
+                                    LogBlockedLootApproach(agent, arrivalHit, "arrival");
                                 arrivalRefusal = "line-of-sight";
                                 if (arrivalHit.collider != null && IsLootableForAgent(agent, objective.Location))
                                 {
@@ -838,6 +852,12 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
         objective.WallApproach = new WallLootApproachState(objective.Location);
         ClearLoSBlockedTracking(agent);
         Log.Debug($"LOOT WALL DETOUR: {agent} point={objective.Location.Id} reason=line-of-sight collider={hit.collider.name}");
+    }
+
+    private static void LogBlockedLootApproach(Agent agent, RaycastHit hit, string phase)
+    {
+        var point = agent.Objective.Location;
+        Log.Debug($"LOOT APPROACH BLOCKED: {agent} point={point.Id} collider={hit.collider?.name ?? "none"} distance={hit.distance:F2} nav={point.Position} target={point.Target?.transform.position} phase={phase}");
     }
 
     private static void LogAirdropArrival(Agent agent, Waypoint point, RaycastHit hit, bool clear)
