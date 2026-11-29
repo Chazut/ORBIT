@@ -9,8 +9,10 @@ internal sealed class RecordedRoute(string key, string map, Vector3[] points)
     internal readonly Vector3[] Points = points;
 }
 
-internal static partial class RecordedRouteLibrary
+internal static class RecordedRouteLibrary
 {
+    internal static RecordedRoute[] Routes => RecordedRouteData.Routes;
+
     internal static bool Matches(RecordedRoute route, string map, string key)
         => route.Key == key && string.Equals(route.Map, map, StringComparison.OrdinalIgnoreCase);
 
@@ -44,8 +46,8 @@ internal static partial class RecordedRouteLibrary
     {
         var posts = key switch
         {
-            "interchange-roof" => InterchangePosts, "dome" => DomePosts,
-            "west" => WestPosts, "east" => EastPosts, _ => CustomsPosts
+            "interchange-roof" => Posts.Interchange, "dome" => Posts.Dome,
+            "west" => Posts.West, "east" => Posts.East, _ => Posts.Customs
         };
         if (candidate < posts.Length) return posts[candidate];
         // Prefer the observed firing stops, then sample the safe roof perimeter walked in the raid.
@@ -55,14 +57,17 @@ internal static partial class RecordedRouteLibrary
                 return route.Points[(candidate - posts.Length) * route.Points.Length / (25 - posts.Length) % route.Points.Length];
         return posts[candidate % posts.Length];
     }
-    private static readonly Vector3[] InterchangePosts = { new(-205.591f,30.526f,-346.176f), new(-195.351f,30.351f,-348.449f) };
-    private static readonly Vector3[] DomePosts = { new(-6.645f,32.786f,166.940f), new(-9.627f,32.786f,167.219f),
-        new(-12.015f,32.786f,168.356f), new(-10.097f,32.723f,167.671f), new(-6.956f,32.723f,167.132f) };
-    private static readonly Vector3[] WestPosts = { new(-233.966f,6.884f,-85.530f), new(-202.747f,6.919f,-73.815f),
-        new(-142.664f,6.924f,-72.800f), new(-141.546f,6.924f,-91.176f) };
-    private static readonly Vector3[] EastPosts = { new(-269.400f,6.859f,-84.947f), new(-275.491f,6.859f,-104.056f),
-        new(-306.746f,6.859f,-92.224f), new(-361.564f,6.859f,-92.655f), new(-300.891f,6.892f,-72.772f) };
-    private static readonly Vector3[] CustomsPosts = { new(191.995f,5.894f,170.061f) };
+    private static class Posts
+    {
+        internal static readonly Vector3[] Interchange = { new(-205.591f,30.526f,-346.176f), new(-195.351f,30.351f,-348.449f) };
+        internal static readonly Vector3[] Dome = { new(-6.645f,32.786f,166.940f), new(-9.627f,32.786f,167.219f),
+            new(-12.015f,32.786f,168.356f), new(-10.097f,32.723f,167.671f), new(-6.956f,32.723f,167.132f) };
+        internal static readonly Vector3[] West = { new(-233.966f,6.884f,-85.530f), new(-202.747f,6.919f,-73.815f),
+            new(-142.664f,6.924f,-72.800f), new(-141.546f,6.924f,-91.176f) };
+        internal static readonly Vector3[] East = { new(-269.400f,6.859f,-84.947f), new(-275.491f,6.859f,-104.056f),
+            new(-306.746f,6.859f,-92.224f), new(-361.564f,6.859f,-92.655f), new(-300.891f,6.892f,-72.772f) };
+        internal static readonly Vector3[] Customs = { new(191.995f,5.894f,170.061f) };
+    }
 
     internal static Vector3 Departure(string map, string key, Vector3 origin)
     {

@@ -65,8 +65,8 @@ internal sealed partial class SniperPlan : IObjectiveWork
 
     internal bool Tick(Squad squad, WaypointSystem w, MainObjective main, bool combat)
     {
+        if (_waypoints != w) _recording = RecordedRouteLibrary.Sniper(w.RecordedMap, _site.Id);
         _squad = squad; _waypoints = w;
-        _recording ??= RecordedRouteLibrary.Sniper(w.RecordedMap, _site.Id);
         _main = main;
         if (main.Completed) return false;
         var now = Time.time;
