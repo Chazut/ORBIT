@@ -20,6 +20,8 @@ public class Objective
 {
     public ObjectiveStatus Status;
     public Waypoint Location;
+    internal Waypoint RoomLootTarget;
+    internal System.Func<Vector3, bool> RoomLootStand;
     public Vector3[] ArrivalPath;
 
     /// <summary>
@@ -69,6 +71,7 @@ internal sealed class WallLootApproachState(Waypoint location)
     internal bool? DispatchSprint; // Original travel gait. Null during local recovery.
     internal bool RequireNewStand;
     internal System.Func<Vector3, bool> AllowedStand;
+    internal bool AcrossFloors;
 }
 
 // ── Per-squad objective ──────────────────────────────────────────────

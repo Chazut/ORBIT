@@ -8,23 +8,23 @@ namespace UnityEngine
     {
         public static Vector2Int operator -(Vector2Int a, Vector2Int b) => new(a.x-b.x, a.y-b.y);
     }
-    public readonly record struct Vector3(float x, float y, float z)
+    public readonly partial record struct Vector3(float x, float y, float z)
     {
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
         public float sqrMagnitude => x*x+y*y+z*z;
     }
-    public static class Mathf { public static int Abs(int value) => Math.Abs(value); }
+    public static partial class Mathf { public static int Abs(int value) => Math.Abs(value); }
     public static class Time { public static float time; }
 }
 namespace EFT.Interactive
 {
-    public enum EDoorState { Open, Locked }
-    public class Door { public EDoorState DoorState; public bool Unlockable; }
+    public enum EDoorState { Open, Shut, Locked }
+    public partial class Door { public EDoorState DoorState; public bool Unlockable; }
 }
 namespace Orbit.Navigation
 {
     public enum WaypointCategory { LooseLoot, ContainerLoot, Corpse, Synthetic }
-    public record Waypoint(int Id, WaypointCategory Category, Vector3 Position)
+    public partial record Waypoint(int Id, WaypointCategory Category, Vector3 Position)
     {
         public object Target = new();
         public List<EFT.Interactive.Door> LockedDoorsOnPath;
@@ -43,7 +43,7 @@ namespace Orbit.Entities
         public List<MainObjective> MainObjectives = [];
         public HashSet<int> CompletedPoiIds = [];
     }
-    public class Agent
+    public partial class Agent
     {
         public Vector3 Position;
         public Bot Bot = new();
@@ -52,7 +52,7 @@ namespace Orbit.Entities
         public Rejections AccessRejectedPoiIds = new();
     }
     public class Rejections : HashSet<int> { public bool Contains(int id, Vector3 pos, float time) => Contains(id); }
-    public class Bot { public bool IsDead; }
+    public partial class Bot { public bool IsDead; }
 }
 namespace Orbit.Tasks.Actions
 {
@@ -109,9 +109,10 @@ namespace Orbit.Systems
         public void ApplyLootCoverageRollForCell(Squad squad,Vector2Int cell) => CoverageRolls++;
     }
 }
-public static class Log { public static void Info(string message) { } }
+public static class Log { public static void Debug(string message) { } public static void Info(string message) { } }
 public static class ServerConfig
 {
+    public static class Loot { public static bool LootingEnabled = true; }
     public static class MainObjectives { public const float LootValueTimeoutSeconds = 60f; }
 }
 public static class LootMainEntry

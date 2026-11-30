@@ -226,6 +226,13 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     objective.CorpseLootReachSqr = 0f;
                     objective.CorpseLastStand = null;
                     objective.CorpseApproachPosition = body != null ? goalPosition : null;
+                    if (objective.Location == objective.RoomLootTarget && objective.RoomLootStand != null)
+                    {
+                        objective.WallApproach = new WallLootApproachState(objective.Location)
+                        { AllowedStand = objective.RoomLootStand, AcrossFloors = true, DispatchSprint = false };
+                        objective.Status = ObjectiveStatus.Moving;
+                        goto case ObjectiveStatus.Moving;
+                    }
                     if (objective.Location.VoronLootDoor != null && VoronEntranceRoute.InLootRoom(agent.Position))
                     {
                         objective.WallApproach = new WallLootApproachState(objective.Location)
@@ -457,6 +464,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                         ClearLoSBlockedTracking(agent);
                     }
                     if (inRadius && objective.Location.VoronLootDoor == null
+                        && !(objective.RoomLootTarget == objective.Location && objective.RoomLootStand?.Invoke(agent.Position) == true)
                         && !waypointSystem.HasReachedObjectiveFloor(agent, objective.Location, agent.Position))
                     {
                         inRadius = false;

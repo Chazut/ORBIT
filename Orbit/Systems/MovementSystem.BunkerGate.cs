@@ -24,6 +24,7 @@ public partial class MovementSystem
         {
             door.Unlock();
             Orbit.Api.OrbitDoorEvents.Raise(door, Orbit.Api.OrbitDoorEvents.Operation.Unlock);
+            _waypointSystem?.RegisterUnlockedRoom(agent, door);
             Log.Info($"{source}: {agent} unlocking door={door.Id} ghost={agent.IsDormant} feet={agent.Position}");
         }
         catch (Exception error) { Log.Warning($"{source}: {agent} unlock failed door={door.Id}: {error.Message}"); }

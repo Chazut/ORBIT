@@ -463,6 +463,7 @@ internal sealed class OperationPlan : IObjectiveWork
                 }
                 _nativeInteraction.Unlock(locked);
                 Orbit.Api.OrbitDoorEvents.Raise(locked, Orbit.Api.OrbitDoorEvents.Operation.Unlock);
+                waypoints?.RegisterUnlockedRoom(_actor, locked);
             }
             else
             {

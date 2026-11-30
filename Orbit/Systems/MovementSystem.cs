@@ -642,6 +642,7 @@ public partial class MovementSystem
         {
             door.Unlock(); // latch coroutine on the door object: DoorState flips to Shut once the lock handle finishes
             Orbit.Api.OrbitDoorEvents.Raise(door, Orbit.Api.OrbitDoorEvents.Operation.Unlock);
+            _waypointSystem?.RegisterUnlockedRoom(agent, door);
         }
         catch (Exception e)
         {
@@ -1225,6 +1226,7 @@ public partial class MovementSystem
                     agent.Movement.DoorInteractHoldUntil = Time.time + DoorInteractCooldownSeconds + DoorInteractHoldSeconds;
                     Log.Debug($"{agent} unlocked {door.Id} on arrival (was Locked, ORBIT carver-opened) — holding {DoorInteractCooldownSeconds + DoorInteractHoldSeconds:F1}s for unlock+open, no phase-through");
                     Orbit.Api.OrbitDoorEvents.Raise(door, Orbit.Api.OrbitDoorEvents.Operation.Unlock);
+                    _waypointSystem?.RegisterUnlockedRoom(agent, door);
                     StartDoorWatch(agent, door, "Unlock");
                     continue; // next tick: door is Shut → normal Open path runs
                 }

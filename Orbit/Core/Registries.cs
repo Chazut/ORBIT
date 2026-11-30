@@ -125,6 +125,7 @@ public class SquadRegistry(SquadData squadData, StrategyManager strategyManager,
     internal void RemoveAgent(Agent agent, bool detachedAlive)
     {
         var squad = agent.Squad;
+        waypointSystem?.CancelUnlockedRooms(agent);
         squad.RemoveAgent(agent);
         Log.Debug($"Removed {agent} from {squad} with {squad.Size} members remaining");
 

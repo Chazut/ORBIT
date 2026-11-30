@@ -78,4 +78,5 @@ Check(bodies.TryGetNextOwnKillCorpseForAgent(squad,killer).Id==20, "farther reac
 bodies._claims.Clear();
 killer.Position = new(61,0,0);
 Check(bodies.TryGetNextOwnKillCorpseForAgent(squad,killer).Id==20, "next selection uses the bot's current position");
+RewindCottage.Run(Check);
 Console.WriteLine($"{passed} loot routing checks passed.");

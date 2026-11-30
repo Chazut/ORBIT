@@ -6,6 +6,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Orbit/Entities/MainObjective.cs" />
+    <Compile Include="../../Orbit/Navigation/UnlockedLootArea.cs" />
+    <Compile Include="../../Orbit/Systems/WaypointUnlockedLoot.cs" />
+    <None Update="RewindCottage.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Orbit/Systems/WaypointFullLootSweep.cs" />
     <Compile Include="$(IntermediateOutputPath)LootRouting.g.cs" />
   </ItemGroup>

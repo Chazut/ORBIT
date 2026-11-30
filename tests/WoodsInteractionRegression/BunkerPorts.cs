@@ -138,6 +138,7 @@ namespace Orbit.Systems
     }
     public partial class WaypointSystem
     {
+        internal void RegisterUnlockedRoom(Agent actor, Door door) { }
         private string _mapId = "woods";
         private readonly FrameSearchQueue _dispatchQueue = new(clock: () => 0);
         public void Add(Waypoint point) => _exfilPoints.Add(point);
@@ -161,6 +162,7 @@ namespace Orbit.Systems
     }
     public partial class MovementSystem
     {
+        private readonly WaypointSystem _waypointSystem = new();
         private readonly Dictionary<int, float> _doorInteractCooldown = new();
         private const float DoorInteractCooldownSeconds = 1.5f;
         public List<Vector3> Orders = new();

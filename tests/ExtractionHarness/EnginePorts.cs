@@ -106,6 +106,7 @@ namespace Orbit.Systems
     }
     public partial class WaypointSystem
     {
+        internal void RegisterUnlockedRoom(Agent actor, Door door) { }
         internal bool CanUseExfil(Agent agent, Waypoint exit) =>
             !ExfilArrival.IsUnavailable((ExfiltrationPoint)exit.Target)
                 && (!WoodsBunkerAccess.Applies(exit) || WoodsBunkerAccess.Available(exit)

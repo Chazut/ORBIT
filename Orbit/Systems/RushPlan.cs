@@ -419,6 +419,7 @@ internal sealed partial class RushPlan : IObjectiveWork
             {
                 if (!MultiStepAccess.CanForceUnlock(door)) return Skip(squad, waypoints, "door requires power");
                 door.Unlock(); Orbit.Api.OrbitDoorEvents.Raise(door, Orbit.Api.OrbitDoorEvents.Operation.Unlock);
+                waypoints?.RegisterUnlockedRoom(_actor, door);
                 SetStatus(squad, "unlocking door");
             }
             else if (waypoints.OpenRushDoor?.Invoke(_actor, door) == true)

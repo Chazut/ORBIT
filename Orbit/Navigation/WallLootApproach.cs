@@ -60,7 +60,7 @@ internal static class WallLootApproach
         float radius = index == 0 ? 0f : ring == 0 ? .65f : ring == 1 ? 1.45f : 2.5f;
         double angle = (index - 1) * (System.Math.PI / 4);
         var seed = new Vector3(centre.x + (float)System.Math.Cos(angle) * radius,
-            state.AllowedStand != null ? agent.Position.y : index == 0 || target is Corpse ? centre.y : state.Location.Position.y,
+            state.AcrossFloors ? centre.y : state.AllowedStand != null ? agent.Position.y : index == 0 || target is Corpse ? centre.y : state.Location.Position.y,
             centre.z + (float)System.Math.Sin(angle) * radius);
         // From farther away the regular mover owns staged travel and door access. Once
         // nearby, or after that first route failed, accept only a complete local path.
@@ -71,7 +71,7 @@ internal static class WallLootApproach
             && InReach(target, hit.position, centre, state.NextSample)
             && IsLootStand(hit.position)
             && LootVisibility.Check(hit.position + Vector3.up, target, out _)
-            && (travel || CorpseApproach.HasCompletePath(agent.Position, hit.position, state.AllowedStand)))
+            && (travel || CorpseApproach.HasCompletePath(agent.Position, hit.position, state.AcrossFloors ? null : state.AllowedStand)))
         {
             state.Stand = hit.position;
             movement.MoveToByPath(agent, hit.position, sprint: travel && state.DispatchSprint == true, styledTravel: travel);

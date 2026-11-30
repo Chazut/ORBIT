@@ -38,9 +38,13 @@ public partial class WaypointSystem
         if (string.Equals(RecordedMap, "Shoreline", System.StringComparison.OrdinalIgnoreCase))
             _rushDoors.TryGetValue(VoronEntranceRoute.MarkedDoorId, out _voronLootDoor);
         foreach (var portal in Object.FindObjectsOfType<Audio.SpatialSystem.SpatialAudioPortal>(true))
+        {
+            if (portal.FrontRoom != null && !portal.FrontRoom.IsOutdoor) _mappedLootRooms.Add(portal.FrontRoom);
+            if (portal.BackRoom != null && !portal.BackRoom.IsOutdoor) _mappedLootRooms.Add(portal.BackRoom);
             if (!string.IsNullOrEmpty(portal.DoorID) && _rushDoors.TryGetValue(portal.DoorID, out var door)
                 && (portal.transform.position - door.transform.position).sqrMagnitude < 225f)
                 _rushPortals[portal.DoorID] = portal;
+        }
     }
 
     internal Door RushDoor(string id) => _rushDoors.TryGetValue(id, out var door) ? door : null;

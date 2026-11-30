@@ -263,6 +263,13 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                 continue; // Pause anchor completion and guard timers for the entire loot detour.
             }
 
+            // Finish the newly accessible interior before sending the opener on another patrol.
+            if (squad.CombatCallerMemberIdx < 0 && !squad.ExtractRequested && HasReadyUnlockedRoom(squad))
+            {
+                UpdateAgents(squad, out _);
+                continue;
+            }
+
             if (_ambush.TryStart(squad))
             {
                 UpdateAgents(squad, out _);
@@ -772,6 +779,16 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
         return true;
     }
 
+    private bool HasReadyUnlockedRoom(Squad squad)
+    {
+        foreach (var member in squad.Members)
+            if (member.UnlockedRooms != null && member.IsActive && !member.SoloExtractRequested
+                && !squad.Camp.Owns(member) && !squad.BossLoot.Owns(member)
+                && squad.Operation?.Owns(member) != true && squad.Rush?.Owns(member) != true
+                && waypointSystem.ReadyUnlockedRoom(member)) return true;
+        return false;
+    }
+
     private int UpdateAgents(Squad squad, out int locallyExhaustedLootCount)
     {
         using var timing = PerformanceJournal.Measure(TransitionPhase.StrategyDispatch, "strategy-operation", "UpdateAgents", squad.Id);
@@ -831,6 +848,8 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
             // Solo / emergency extract: a wounded member peels off to its own exfil, skipping squad alignment +
             // splinter logic so the rest keep playing. The arrival handler flips it to Extracting from there.
             UpdateEmergencyExtract(agent);
+            if (agent.UnlockedRooms != null && (agent.SoloExtractRequested || squad.ExtractRequested))
+                waypointSystem.CancelUnlockedRooms(agent);
             if (agent.LootExtractSweep?.Maintain(waypointSystem) == true)
             {
                 if (agent.SoloExtractRequested) finishedCount++;
@@ -886,6 +905,9 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
             if (squad.CorpseEscort.UpdateMember(squad, agent, i, waypointSystem)) continue;
             if (squad.BossLoot.Owns(agent)) continue;
             if (squad.Camp.ReservesPendingAirdrop || squad.Camp.RetryMain != null || squad.Camp.Owns(agent)) continue;
+            if (agent.UnlockedRooms != null && squad.Operation?.Owns(agent) != true && squad.Rush?.Owns(agent) != true
+                && squad.CombatCallerMemberIdx < 0 && agent.IsActive && !agent.SoloExtractRequested
+                && waypointSystem.TickUnlockedRoom(agent)) continue;
             if (squad.Operation?.Owns(agent) == true || squad.Rush?.Owns(agent) == true
                 || squad.MainApproach.Owns(agent) || ExtractCampApproach.Owns(squad, agent)) continue;
 

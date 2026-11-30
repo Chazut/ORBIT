@@ -163,7 +163,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
         }
 
         // A combat cancellation leaves the unfinished drawer/loose item available after the fight.
-        if (state.InterruptedByCombat && waypointSystem.ReservedForFullLootSweep(agent.Squad, location))
+        if (state.InterruptedByCombat && (agent.UnlockedRooms != null || waypointSystem.ReservedForFullLootSweep(agent.Squad, location)))
         {
             waypointSystem.ReleaseClaim(location.Id, agent.Id);
             _states.Remove(agent.Id);
@@ -441,7 +441,8 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
     {
         var squad = agent.Squad;
         if (squad == null || squad.ExtractRequested) return;
-        if (squad.Rush?.CollectingMarkedRoom == true || WaypointSystem.EngagedLootSweep(squad) != null) return;
+        if (squad.Rush?.CollectingMarkedRoom == true || WaypointSystem.EngagedLootSweep(squad) != null
+            || squad.Members.Exists(member => member.UnlockedRooms?.Peek().ProtectLootDeparture == true)) return;
 
         var totalLooted = SumSquadLootedAlive(squad, out var aliveCount);
 
@@ -510,7 +511,8 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
     {
         if (agent == null || agent.SoloExtractRequested || agent.SoloLootThresholdRolled) return;
         if (agent.Squad == null || agent.Squad.ExtractRequested) return;
-        if (agent.Squad.Rush?.CollectingMarkedRoom == true || WaypointSystem.EngagedLootSweep(agent.Squad) != null) return;
+        if (agent.UnlockedRooms?.Peek().ProtectLootDeparture == true || agent.Squad.Rush?.CollectingMarkedRoom == true
+            || WaypointSystem.EngagedLootSweep(agent.Squad) != null) return;
 
         // Respect "Extract allowed for" — None (or a set excluding this bot) blocks the solo loot-threshold
         // extract just like the squad triggers. PlayerScavs route to their own flag (shared WildSpawnType).
@@ -692,7 +694,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
     private bool TryScavengeSweep(Agent agent, Waypoint justLooted)
     {
         // Area searches choose their next point across the entire cell in the strategy.
-        if (WaypointSystem.EngagedLootSweep(agent.Squad) != null) return false;
+        if (agent.UnlockedRooms != null || WaypointSystem.EngagedLootSweep(agent.Squad) != null) return false;
         if (agent.Squad?.Rush?.CollectingCustomArea == true) return false;
         // The room planner owns the next pickup; an ordinary sweep may lead through floors or walls.
         if (agent.Squad?.Rush?.CollectingMarkedRoom == true) return false;
