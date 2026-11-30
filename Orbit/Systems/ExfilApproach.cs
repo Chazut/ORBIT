@@ -20,6 +20,8 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     private const float LookaheadSqr = 12f * 12f;
     private bool _aheadStarted, _aheadFinal;
     private Vector3 _aheadLeg;
+    private Vector3? _lastStall;
+    private Vector3[] _walkedPath;
     private Waypoint _exit;
     private Vector3 _leg, _searchOrigin;
     private float _nextSearch, _nextEligibility, _lastTick, _elapsed, _issuedAt;
@@ -47,6 +49,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         waypoints.CancelOperationWork(this);
         _enabled = _walking = _holdingGate = false;
         _lastTick = 0;
+        _lastStall = null;
         ClearSearch();
     }
 
@@ -106,10 +109,14 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         if (_stage == BunkerStage.Gate && OperateGate(exit.ExfilGate, now)) return true;
         if (_walking)
         {
+            if (agent.Movement.Status == MovementStatus.Moving && agent.Movement.Path is { Length: > 1 } actual
+                && (agent.Movement.Target - _leg).sqrMagnitude <= 1f)
+                _walkedPath = actual;
             _progress.ObserveLeg(agent.Position, _elapsed);
             if (!(bunker && _finalLeg) && distanceToLegSqr <= ArrivalSqr)
             {
                 OperationRouteSearch.Remember(_history, _leg);
+                _lastStall = null;
                 _progress.ReachedLeg(); _walking = false;
                 if (_lake.Advance(_leg)) _progress.Reset();
                 _failures = _progress.Stalled(_elapsed) ? Mathf.Min(2, _failures + 1) : 0;
@@ -120,6 +127,14 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
                     || _elapsed - _issuedAt >= 30f && !_progress.AdvancingAlongLeg(_elapsed)))
             {
                 OperationRouteSearch.Remember(_history, _leg);
+                var feet = agent.Position;
+                if (_lastStall is { } previous && (previous - feet).sqrMagnitude <= 25f
+                    && _progress.TryBlockedStep(feet, out var blocked, _walkedPath))
+                {
+                    agent.Stuck.Recovery.Avoid.Add(blocked);
+                    Report("detour", $"repeated physical stall feet={feet} avoid={blocked}");
+                }
+                _lastStall = feet;
                 Retry("leg stopped advancing");
                 return true;
             }
@@ -198,6 +213,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
 
     private void BeginLeg(Vector3 point, bool final, Vector3 target, bool prepared)
     {
+        _walkedPath = null;
         _leg = point;
         _progress.BeginLeg(_route.RouteCorners, _elapsed);
         ClearSearch();

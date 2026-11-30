@@ -221,6 +221,7 @@ Check(allocated==0,$"countdown tick must allocate zero bytes, got {allocated}");
 
 BunkerTests.Run(Check);
 ExfilLookaheadTests.Run(Check);
+ShorelineEntryTests.Run(Check);
 WoodsLakeTests.Run(Check);
 FailedExitTests.Run(Check);
 RetainedExitRecoveryTests.Run(Check);

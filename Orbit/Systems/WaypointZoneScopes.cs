@@ -174,8 +174,8 @@ public partial class WaypointSystem
                 foreach (var point in _cells[x, y].Waypoints)
                 {
                     if (point.Category == WaypointCategory.Quest || point.Category == WaypointCategory.Exfil) continue;
-                    if (!MatchesZoneFloor(floor, point.Position)) continue;
                     if (XzDistanceSqr(zone.WorldPosition, point.Position) > radius * radius) continue;
+                    if (!MatchesZoneFloor(floor, point.Position)) continue;
                     if (!SquadCanUseWaypoint(squad, squad.Leader.Bot.Profile.Info.Settings.Role.IsPMC(), point)) continue;
                     _zoneAnchorCandidates.Add(point);
                 }

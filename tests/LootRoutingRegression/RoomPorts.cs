@@ -112,6 +112,7 @@ namespace Orbit.Entities
 }
 namespace Orbit.Systems
 {
+    internal sealed class UnlockedDoorEntry { }
     internal static class VoronEntranceRoute
     {
         internal static Vector3 RoomStand=>default;

@@ -16,6 +16,7 @@ internal sealed class UnlockedRoomSearch(Door door, Vector3 center, Vector3 towa
     internal readonly Vector3 Center = center;
     internal readonly Vector3 Toward = toward;
     internal bool Outdoors;
+    internal readonly UnlockedDoorEntry Entry = new();
     internal readonly float Requested = Time.time;
     internal List<Waypoint> Remaining;
     internal IEnumerator<object> Inventory;

@@ -90,9 +90,11 @@ namespace Orbit.Entities
         public List<Agent> Members = new();
     }
     public enum MovementStatus { Moving, Stopped, Failed }
-    public class Movement { public bool HasPath => Status == MovementStatus.Moving; public float DoorInteractHoldUntil; public MovementStatus Status; }
+    public class Movement { public Vector3 Target; public Vector3[] Path; public bool HasPath => Status == MovementStatus.Moving; public float DoorInteractHoldUntil; public MovementStatus Status; }
     public partial class Agent
     {
+        public readonly StallPort Stuck = new();
+        public class StallPort { public StallPort Recovery => this; public StallPort Avoid => this; public void Add(Vector3 point) { } }
         public Agent(int id = 1) : base(id, []) { }
         public bool? SoloWoodsBunkerChoice;
         public bool SoloExtractRequested, IsDormant, IsActive = true;
@@ -170,7 +172,7 @@ namespace Orbit.Systems
         public static void StopExfilApproach(Agent a) => a.Movement.Status = MovementStatus.Stopped;
         public static bool IsTravelPaused(Agent a) => false;
         public void MoveToByPath(Agent a, Vector3 point, bool sprint)
-        { Orders.Add(point); a.Movement.Status = MovementStatus.Moving; }
+        { Orders.Add(point); a.Movement.Target = point; a.Movement.Path = [a.Position, point]; a.Movement.Status = MovementStatus.Moving; }
         public bool TryFollowPreparedPath(Agent agent, Vector3 point, Vector3[] corners, bool sprint)
         {
             if (corners == null || corners.Length < 2) return false;

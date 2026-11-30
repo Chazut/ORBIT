@@ -30,6 +30,8 @@
     <Compile Include="../../Orbit/Systems/VoronEntranceRoute.cs" />
     <Compile Include="../../Orbit/Systems/VoronLootApproach.cs" />
     <Compile Include="../../Orbit/Systems/ExfilApproach.cs" />
+    <Compile Include="../../Orbit/Systems/UnlockedDoorEntry.cs" />
+    <Compile Include="../../Orbit/Systems/WaypointUnlockedEntry.cs" />
     <Compile Include="../../Orbit/Systems/MovementSystem.BunkerGate.cs" />
     <Compile Include="../../Orbit/Systems/MovementFailureHistory.cs" />
     <Compile Include="../../Orbit/Navigation/AirdropVisibility.cs" Link="AirdropVisibility.cs" />

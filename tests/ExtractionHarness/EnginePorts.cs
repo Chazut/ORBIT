@@ -107,6 +107,8 @@ namespace Orbit.Systems
     public partial class WaypointSystem
     {
         internal string RecordedMap;
+        internal Door _voronLootDoor;
+        private void DropUnlockedRoom(Agent agent, UnlockedRoomSearch job) { agent.UnlockedRooms.Dequeue(); }
         internal void RegisterUnlockedRoom(Agent actor, Door door) { }
         internal bool CanUseExfil(Agent agent, Waypoint exit) =>
             !ExfilArrival.IsUnavailable((ExfiltrationPoint)exit.Target)
@@ -115,7 +117,7 @@ namespace Orbit.Systems
         internal readonly Dictionary<string, Door> Doors = new();
         internal Door RushDoor(string id) => Doors.GetValueOrDefault(id);
         internal Func<Agent, Door, bool> OpenRushDoor;
-        internal Func<Agent, Door, Vector3, bool> CrossVoronEntrance;
+        internal Func<Agent, Door, Vector3, bool> CrossOpenDoor;
         internal bool ClaimedByOther;
         internal bool IsClaimedByOther(int id, int agent) => ClaimedByOther;
         internal bool IsUnavailableLooseLoot(Waypoint point) => point.Target == null;

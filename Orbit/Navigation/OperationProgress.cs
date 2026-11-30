@@ -39,6 +39,40 @@ internal sealed class OperationProgress
         if (bestRemaining <= _legRemaining - 2f)
         { _legRemaining = bestRemaining; _legProgressAt = activeElapsed; }
     }
+    // Look a few metres ahead along the actual leg at the stall, including bends.
+    // If the bot is on another floor or far from the planned line, we have no edge evidence.
+    internal bool TryBlockedStep(Vector3 feet, out Vector3 point, Vector3[] actual = null)
+    {
+        point = default;
+        var path = actual ?? _leg;
+        if (path == null) return false;
+        int next = -1;
+        float nearest = 2.5f * 2.5f;
+        for (int i = 1; i < path.Length; i++)
+        {
+            var edge = path[i] - path[i - 1];
+            if (edge.sqrMagnitude < .01f) continue;
+            var offset = feet - path[i - 1];
+            var t = Mathf.Clamp((offset.x * edge.x + offset.y * edge.y + offset.z * edge.z) / edge.sqrMagnitude, 0f, 1f);
+            var projected = path[i - 1] + edge * t;
+            var gap = (feet - projected).sqrMagnitude;
+            if (gap >= nearest) continue;
+            nearest = gap; point = projected; next = i;
+        }
+        if (next < 0) return false;
+        float ahead = 3f;
+        for (; next < path.Length; next++)
+        {
+            var edge = path[next] - point;
+            var length = edge.magnitude;
+            if (length >= ahead)
+            { point += edge * (ahead / length); return true; }
+            ahead -= length;
+            point = path[next];
+        }
+        return false;
+    }
+
     internal bool AdvancingAlongLeg(float activeElapsed) => _leg != null && activeElapsed - _legProgressAt < 10f;
     internal bool Observe(Vector3 position, Vector3 target, float activeElapsed, bool horizontalOnly = false)
     {

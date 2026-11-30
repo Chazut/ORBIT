@@ -49,7 +49,7 @@ public partial class WaypointSystem
 
     internal Door RushDoor(string id) => _rushDoors.TryGetValue(id, out var door) ? door : null;
     internal System.Func<Agent, Door, bool> OpenRushDoor;
-    internal System.Func<Agent, Door, Vector3, bool> CrossVoronEntrance;
+    internal System.Func<Agent, Door, Vector3, bool> CrossOpenDoor;
     internal MarkedRoomScope MarkedRoom(RushPoint point)
     {
         if (_voronLootDoor != null && point.DoorId == _voronLootDoor.Id)

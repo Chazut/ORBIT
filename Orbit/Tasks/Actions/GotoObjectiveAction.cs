@@ -161,6 +161,13 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                 continue;
             }
 
+            if (objective.Location == objective.RoomLootTarget
+                && waypointSystem.WaitForUnlockedDoorEntry(agent, movementSystem))
+            {
+                _stuckEnRouteTracker.Remove(agent.Id);
+                continue;
+            }
+
             if (_voronLoot.TryGetValue(agent, out var voron))
             {
                 if (!voron.Owns(objective.Location) || objective.Status != ObjectiveStatus.Moving) CancelVoronLoot(agent);

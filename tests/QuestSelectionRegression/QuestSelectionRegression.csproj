@@ -10,6 +10,7 @@
     <Compile Include="../../Orbit.Server/VanillaQuestCatalogue.cs" />
     <Compile Include="../../Orbit/Sain/QuestMainPool.cs" />
     <Compile Include="../../Orbit/Systems/WaypointQuestDestinations.cs" />
+    <None Update="Shoreline-start.txt" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="SPTarkov.Server.Core" HintPath="$(SptServer)/SPTarkov.Server.Core.dll" />
     <Reference Include="SPTarkov.Common" HintPath="$(SptServer)/SPTarkov.Common.dll" />
     <Reference Include="SPTarkov.DI" HintPath="$(SptServer)/SPTarkov.DI.dll" />

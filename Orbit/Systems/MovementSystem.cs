@@ -42,7 +42,7 @@ public partial class MovementSystem
         _humanPlayers = humanPlayers;
         _waypointSystem = waypointSystem;
         _waypointSystem.OpenRushDoor = OpenObjectiveDoor;
-        _waypointSystem.CrossVoronEntrance = TryCrossVoronEntrance;
+        _waypointSystem.CrossOpenDoor = TryCrossOpenDoor;
         _waypointSystem.TrySniperRelocation = TryEnterSniperPost;
         _waypointSystem.TrySniperTransit = TryRecordedSniperTransit;
         _travelWorld = new TravelRouteWorld(waypointSystem);
@@ -256,7 +256,7 @@ public partial class MovementSystem
 
     // The baked Shoreline mesh can end on each side of an open power station doorway.
     // Walk this short threshold only when its floor and the entire body passage are clear.
-    private bool TryCrossVoronEntrance(Agent agent, Door door, Vector3 inside)
+    private bool TryCrossOpenDoor(Agent agent, Door door, Vector3 inside)
     {
         var from = agent.Position;
         var delta = inside - from;
@@ -284,6 +284,7 @@ public partial class MovementSystem
         if (corners == null || corners.Length < 2 || (corners[0] - agent.Position).sqrMagnitude > 9f
             || (corners[corners.Length - 1] - destination).sqrMagnitude > 1f
             || agent.GrenadeInterruptions?.Armed(Time.time) == true || agent.Squad?.Rush?.Sniper?.IsPostShift(agent) == true
+            || agent.Stuck.Recovery.Avoid.Active && agent.Stuck.Recovery.Avoid.Touches(corners, out _)
             || NavMesh.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
             return false;
 

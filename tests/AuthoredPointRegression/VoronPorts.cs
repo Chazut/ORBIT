@@ -45,7 +45,7 @@ namespace Orbit.Systems
         internal Door RushDoor(string id) => Doors.GetValueOrDefault(id);
         internal bool TryOperationWork(RushPlan plan) => true;
         internal Func<Agent, Door, bool> OpenRushDoor;
-        internal Func<Agent, Door, Vector3, bool> CrossVoronEntrance;
+        internal Func<Agent, Door, Vector3, bool> CrossOpenDoor;
     }
     internal sealed partial class RushPlan
     {

@@ -70,7 +70,7 @@ internal sealed partial class RushPlan
                 Expect(entry >= 0 && Near(outside[entry],a.Position), "entrance opens only at its outside handle");
                 opened.Add(entry); d.DoorState = EDoorState.Open; return true;
             };
-            w.CrossVoronEntrance = (a,d,b) =>
+            w.CrossOpenDoor = (a,d,b) =>
             {
                 int entry = Array.IndexOf(ids,d.Id);
                 Expect(d.DoorState == EDoorState.Open && Near(outside[entry],a.Position) && Near(inside[entry],b),
@@ -128,7 +128,7 @@ internal sealed partial class RushPlan
                 return true;
             };
             int crossings = 0;
-            w.CrossVoronEntrance = (a,d,b) =>
+            w.CrossOpenDoor = (a,d,b) =>
             {
                 Expect(d == door && Near(a.Position,handle) && Near(b,VoronEntranceRoute.RoomStand), "cross the marked threshold");
                 crossings++;

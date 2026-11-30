@@ -51,7 +51,7 @@ internal static class VoronLootTests
                 return s.Movement.OpenObjectiveDoor(a,d);
             };
             int crossings = 0;
-            s.Waypoints.CrossVoronEntrance = (a,d,target) => {
+            s.Waypoints.CrossOpenDoor = (a,d,target) => {
                 check(d.DoorState == EDoorState.Open, "physical crossing only through an open door");
                 if (scenario == "blocked") return false;
                 crossings++;

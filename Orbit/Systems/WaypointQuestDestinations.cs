@@ -20,6 +20,7 @@ public partial class WaypointSystem
     private readonly Dictionary<string, List<QuestDestination>> _questDestinations = new(StringComparer.OrdinalIgnoreCase);
     private TriggerWithId[] _lateTriggers;
     private int _lateCursor;
+    private readonly Queue<LootItem> _lateQuestItems = new();
     private bool _scanAfterStart;
     private int _questPointRevision;
 
@@ -31,18 +32,31 @@ public partial class WaypointSystem
         // following update so Harmony patch order does not determine which quests exist.
         if (_scanAfterStart)
         {
+            using var scan = Orbit.Helpers.TransitionPerformance.Measure(Orbit.Helpers.TransitionPhase.QuestLateDiscovery);
             _scanAfterStart = false;
+            _lateQuestItems.Clear();
             _lateTriggers = UnityEngine.Object.FindObjectsOfType<TriggerWithId>();
             _lateCursor = 0;
             var world = Singleton<GameWorld>.Instance;
             if (world != null)
                 foreach (var entry in world.LootList)
-                    if (entry is LootItem item && item.Item?.QuestItem == true
-                        && _waypointGatherer.CollectQuestItem(item) is { } target && AddRuntimeWaypoint(target))
-                        _questPointRevision++;
+                    if (entry is LootItem item && item.Item?.QuestItem == true)
+                        _lateQuestItems.Enqueue(item);
         }
         if (_lateTriggers == null) return;
-        for (int budget = 2; _lateCursor < _lateTriggers.Length && budget > 0;)
+        using var additions = Orbit.Helpers.TransitionPerformance.Measure(Orbit.Helpers.TransitionPhase.QuestLateRegistration);
+        // Keep the live LootList enumerator out of subsequent frames. Preserve item
+        // order and leave _lateTriggers set until the complete quest pool is ready.
+        int budget = 2;
+        while (budget > 0 && _lateQuestItems.Count > 0)
+        {
+            var item = _lateQuestItems.Dequeue();
+            budget--;
+            if (item != null && _waypointGatherer.CollectQuestItem(item) is { } target && AddRuntimeWaypoint(target))
+                _questPointRevision++;
+        }
+        if (_lateQuestItems.Count != 0) return;
+        for (int inspected = 0; _lateCursor < _lateTriggers.Length && budget > 0 && inspected++ < 64;)
         {
             var trigger = _lateTriggers[_lateCursor++];
             if (!_waypointGatherer.NewQuestTrigger(trigger)) continue;

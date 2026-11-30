@@ -147,6 +147,20 @@ var itemPoint = system.Points.Single(p => p.Target is LootItem);
 var lootDraw = system.BuildQuestDraw(squad,[itemPoint],null);
 lootDraw.Pick(1,_=>true,Draw,out var itemGoal);
 Check(itemGoal.Title == "Special pickup", "post-start quest item matched by actual template ID");
+var shoreline = new WaypointSystem();
+world.LootList.Clear();
+var expectedItems = File.ReadAllLines(System.IO.Path.Combine(AppContext.BaseDirectory, "Shoreline-start.txt"))
+    .Select(id => new LootItem(new EFT.Interactive.Item(id,true))).ToArray();
+foreach (var entry in expectedItems) world.LootList.Add(entry);
+shoreline.WorldStartedQuestTriggers();
+for (int frame = 0; frame < 60; frame++)
+{
+    int before = shoreline.Points.Count;
+    shoreline.Tick();
+    Check(shoreline.Points.Count - before <= 2, "two registrations at most per frame");
+}
+Check(shoreline.Points.Select(p => p.Target).OfType<LootItem>().SequenceEqual(expectedItems)
+    && expectedItems.Length == 38, "all 38 Shoreline quest items preserved in original order");
 
 settings.ActivePlayerQuestMultiplier = 6.5f;
 var custom = system.BuildQuestDraw(squad, points, null);

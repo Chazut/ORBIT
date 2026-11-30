@@ -47,6 +47,8 @@ namespace Orbit
 namespace Orbit.Entities { public class Squad { public Vector3 SpawnPosition = new(1); } }
 namespace Orbit.Helpers
 {
+    internal enum TransitionPhase { QuestLateDiscovery, QuestLateRegistration }
+    internal static class TransitionPerformance { internal static IDisposable Measure(TransitionPhase phase) => null; }
     internal static class ServerConfig { internal static Orbit.Quests.QuestSelectionSettings MainObjectives = new(); }
 }
 namespace Orbit.Navigation { public record Waypoint(int Id, string Name, object Target, Vector3 Position); }
