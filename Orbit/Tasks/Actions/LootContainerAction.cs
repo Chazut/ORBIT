@@ -118,7 +118,10 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // The scheduler may retain this action between strategy ticks even after completion.
             // Only a new loot order may start another session; existing sessions still finish below.
             if (objective.Status != ObjectiveStatus.Looting) return;
-            if (location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(agent.Position))
+            if ((location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(agent.Position))
+                || (location == objective.RoomLootTarget && location.Target is LootableContainer safe
+                    && CottageSafeAccess.Matches(agent.UnlockedRooms?.Peek().Door, safe)
+                    && !CottageSafeAccess.AtAssignedSafe(agent, location)))
             {
                 // A wake or combat handoff can move the actor after the arrival check.
                 objective.Status = ObjectiveStatus.None;
@@ -898,11 +901,8 @@ internal class BotLootState
             return;
         }
 
-        // Locked containers (key/keycard required, e.g. weapon cases inside locked resort rooms) can't be
-        // opened by a bot. The loot handler would sit on the open animation forever. Skip cleanly — POI gets
-        // squad-blacklisted upstream so we don't keep returning to it.
-        if (loot is LootableContainer container
-            && container.DoorState == EDoorState.Locked)
+        var cottageSafe = loot is LootableContainer && AtCottageSafe();
+        if (loot is LootableContainer container && container.DoorState == EDoorState.Locked && !cottageSafe)
         {
             Log.Info($"{_agent} BotLootState.Begin: {container.name} is Locked, skipping (squad will blacklist)");
             IsDone = true;
@@ -946,11 +946,13 @@ internal class BotLootState
             }
         }
 
-        _brain.StartLooting();
+        _brain.StartLooting(cottageSafe ? AtCottageSafe : null);
         _started = true;
         _beganAt = Time.time;
         Log.Debug($"{_agent} BotLootState.Begin: StartLooting() invoked, kind={lootKind}, target={_location.Target.name}, lootedAtStart={_lootedAtStart:N0}₽");
     }
+
+    private bool AtCottageSafe() => CottageSafeAccess.AtAssignedSafe(_agent, _location);
 
     public void Tick()
     {

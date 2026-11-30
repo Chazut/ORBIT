@@ -73,7 +73,7 @@ internal sealed class DoorSyncBridge : IDisposable
             // allocate different wrapper delegates, so they cannot remove the original handler.
             FikaEventDispatcher.OnFikaEvent += OnFikaEvent;
             OrbitDoorEvents.Changed += OnDoorChanged;
-            OrbitInteractionEvents.Changed += OnSwitchChanged;
+            OrbitInteractionEvents.Changed += OnWorldInteraction;
         }
         catch
         {
@@ -209,6 +209,13 @@ internal sealed class DoorSyncBridge : IDisposable
             return;
         }
         if (_session == null || packet.Session != _session || string.IsNullOrEmpty(packet.DoorId)) return;
+        if (packet.Kind == DoorMessage.ContainerUnlock)
+        {
+            if (packet.State != (byte)EInteractionType.Unlock || !_order.Receive(packet.DoorId, packet.Revision)) return;
+            if (_world?.FindDoor(packet.DoorId) is LootableContainer safe && safe.DoorState == EDoorState.Locked)
+                safe.SetInitialSyncState(new WorldInteractiveObject.InteractiveObjectStatusInfo { State = (byte)EDoorState.Shut });
+            return;
+        }
         if (packet.Kind == DoorMessage.SwitchInteraction)
         {
             if (packet.State != (byte)EInteractionType.Open || !_order.Receive(packet.DoorId, packet.Revision)) return;
@@ -255,11 +262,14 @@ internal sealed class DoorSyncBridge : IDisposable
         _watches[door.Id] = new Watch { Door = door, Expires = Time.time + 16f };
     }
 
-    private void OnSwitchChanged(WorldInteractiveObject target, EInteractionType interaction)
+    private void OnWorldInteraction(WorldInteractiveObject target, EInteractionType interaction)
     {
-        if (_network == null || !_host || target is not Switch || target.ForceLocalInteraction
-            || interaction != EInteractionType.Open || string.IsNullOrEmpty(target.Id)) return;
-        var packet = Packet(DoorMessage.SwitchInteraction, target.Id);
+        if (_network == null || !_host || target == null || string.IsNullOrEmpty(target.Id)) return;
+        DoorMessage kind;
+        if (target is LootableContainer && interaction == EInteractionType.Unlock) kind = DoorMessage.ContainerUnlock;
+        else if (target is Switch && interaction == EInteractionType.Open && !target.ForceLocalInteraction) kind = DoorMessage.SwitchInteraction;
+        else return;
+        var packet = Packet(kind, target.Id);
         packet.State = (byte)interaction;
         Send(packet);
     }
@@ -393,7 +403,7 @@ internal sealed class DoorSyncBridge : IDisposable
     {
         if (_active == this) _active = null;
         OrbitDoorEvents.Changed -= OnDoorChanged;
-        OrbitInteractionEvents.Changed -= OnSwitchChanged;
+        OrbitInteractionEvents.Changed -= OnWorldInteraction;
         FikaEventDispatcher.OnFikaEvent -= OnFikaEvent;
         try { FikaPatchCleanup.Unpatch(_harmony, _log); }
         finally { Reset(); }

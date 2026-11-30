@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using EFT;
 using EFT.AssetsManager;
+using EFT.Interactive;
 using UnityEngine;
 
 namespace Orbit.Looting;
@@ -56,6 +57,9 @@ public partial class OrbitLootHandler
     {
         ct.ThrowIfCancellationRequested();
         if (!OwnsSession(ct) || !HasLiveOwner) throw new OperationCanceledException(ct);
+        if (_openSafeAccess != null && (CurrentTarget is not LootableContainer safe
+            || safe.DoorState != EDoorState.Open || !_openSafeAccess()))
+            throw new LootAccessBlockedException("cottage-safe-unavailable", 0f);
         if (CurrentTargetKind == LootKind.Corpse)
         {
             if (CurrentTarget == null) throw new LootAccessBlockedException("missing-target", 0f);

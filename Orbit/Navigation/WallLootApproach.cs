@@ -12,7 +12,7 @@ internal static class WallLootApproach
 {
     private const int Directions = 8;
     private const int Samples = 1 + 3 * Directions;
-    private const float ContainerReach = 4f;
+    internal const float ContainerReach = 4f;
     private const float AdjacentContainerReach = 2f;
     internal enum Result { Moving, Arrived, Exhausted }
 

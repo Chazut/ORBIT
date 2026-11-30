@@ -8,7 +8,7 @@ internal static class LootContainerInteraction
 {
     internal static void Close(BotOwner bot, LootableContainer container, bool dormant)
     {
-        if (container == null || !LootActorGuard.IsCurrent(bot, bot?.GetPlayer)) return;
+        if (container == null || container.DoorState == EDoorState.Locked || !LootActorGuard.IsCurrent(bot, bot?.GetPlayer)) return;
         if (!dormant && bot.gameObject.activeInHierarchy)
             bot.LootOpener?.Interact(container, EInteractionType.Close);
         else if (container.DoorState == EDoorState.Open)

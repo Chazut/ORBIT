@@ -2,6 +2,7 @@ using System.Text.Json;
 using Audio.SpatialSystem;
 using EFT.Interactive;
 using Orbit.Entities;
+using Orbit.Looting;
 using Orbit.Navigation;
 using Orbit.Systems;
 using UnityEngine;
@@ -57,6 +58,7 @@ internal static class RewindCottage
                 var p=r.GetProperty("item"); var pos=new Vector3(p[2].GetSingle(),p[3].GetSingle(),p[4].GetSingle());
                 var container=p[0].GetString()=="box";
                 InteractableObject item=container ? new LootableContainer {
+                    Id=p[1].GetString(), KeyId=p.GetArrayLength()>6?p[6].GetString():null,
                     DoorState=p[5].GetBoolean()?EDoorState.Locked:EDoorState.Shut } : new InteractableObject();
                 item.Physical=pos;
                 // The laptop's projected stand deliberately lands outdoors on the wrong floor.
@@ -83,7 +85,15 @@ internal static class RewindCottage
         squad.CompletedPoiIds.Add(names["Laptop"].Id); // previously skipped by a coverage roll
         w.TryClaim(names["Laptop"].Id,37);
         var seen=new List<string>();
-        var expected=names.Keys.Except(["Cottage","Lootable_00004"]).ToHashSet();
+        var expected=names.Keys.Except(["Cottage"]).ToHashSet();
+        var safePoint=names["Lootable_00004"];
+        var safe=(LootableContainer)safePoint.Target;
+        w.Add(new Waypoint(999,WaypointCategory.ContainerLoot,safe.Physical)
+            {Target=new LootableContainer {Physical=safe.Physical,Id="another safe",KeyId=safe.KeyId,DoorState=EDoorState.Locked}});
+        check(!CottageSafeAccess.Matches(bedroom,safe)
+            && !CottageSafeAccess.Matches(entry,new(){Id=safe.Id,KeyId="another key"})
+            && !CottageSafeAccess.Matches(entry,new(){Id="another safe",KeyId=safe.KeyId}),
+            "only the cottage entry and its recorded upstairs safe and key match");
         for (var tick=0; tick<30 && actor.UnlockedRooms!=null;tick++)
         {
             Time.time++;
@@ -91,6 +101,25 @@ internal static class RewindCottage
             var current=actor.UnlockedRooms?.Peek().Current;
             if (current==null) {w.ReleaseClaim(names["Laptop"].Id,37);continue;}
             var key=names.Single(x=>x.Value==current).Key;
+            if (current==safePoint)
+            {
+                check(safe.DoorState==EDoorState.Locked && !CottageSafeAccess.AtAssignedSafe(actor,current),
+                    "assignment leaves the safe locked while RewindUK is downstairs");
+                var previous=actor.Position;
+                actor.Position=safe.Physical;
+                check(CottageSafeAccess.AtAssignedSafe(actor,current),"RewindUK reaches his assigned safe upstairs");
+                var stand=actor.Objective.RoomLootStand;
+                actor.Objective.RoomLootStand=null;
+                check(CottageSafeAccess.AtAssignedSafe(actor,current),"recorded door access still permits the upstairs stand");
+                actor.Position=safe.Physical-Vector3.up*3;
+                check(!CottageSafeAccess.AtAssignedSafe(actor,current),"recorded door access never unlocks from the floor below");
+                actor.Objective.RoomLootStand=stand;
+                actor.Position=safe.Physical;
+                actor.Objective.Location=names["Laptop"];
+                check(!CottageSafeAccess.AtAssignedSafe(actor,current),"a preempted visit cannot unlock");
+                actor.Objective.Location=current;
+                actor.Position=previous;
+            }
             if (key=="Laptop")
             {
                 check(!actor.Objective.RoomLootStand(current.Position)
@@ -105,8 +134,8 @@ internal static class RewindCottage
             seen.Add(key);
             actor.Objective.Status=ObjectiveStatus.Finished;
         }
-        check(seen.Count==9 && expected.SetEquals(seen),"all five interior loose items and four unlocked containers inspected once");
-        check(!seen.Contains("Cottage") && !seen.Contains("Lootable_00004"),"outside key and separately locked safe excluded");
+        check(seen.Count==10 && expected.SetEquals(seen),"all five loose items and five containers including the separately locked safe inspected once");
+        check(!seen.Contains("Cottage"),"outside key excluded");
         check(seen.Last()=="Laptop" && w._claims.Count==0 && actor.UnlockedRooms==null,"foreign claim retried and all claims released at completion");
         actor.Position=new(103,-48.1f,104);
         w.RegisterUnlockedRoom(actor,entry);
@@ -129,9 +158,45 @@ internal static class RewindCottage
         entry.DoorState=EDoorState.Open;
         w.TickUnlockedRoom(actor);
         var remaining=actor.UnlockedRooms.Peek().Remaining;
-        check(remaining.Count==8 && !remaining.Contains(names["Cottage"]) && remaining.Contains(names["Laptop"]),
-            "RewindUK at 03:27 resumes the eight remaining eligible pickups after the nuts have gone");
+        check(remaining.Count==9 && !remaining.Contains(names["Cottage"]) && remaining.Contains(names["Laptop"]) && remaining.Contains(safePoint),
+            "RewindUK at 03:27 resumes the nine remaining eligible pickups including the safe after the nuts have gone");
         w.CancelUnlockedRooms(actor);
+        CheckSafeOpening(safe,check).GetAwaiter().GetResult();
+    }
+
+    private static async Task CheckSafeOpening(LootableContainer safe, Action<bool,string> check)
+    {
+        // A command being issued is not an acknowledgement from the game's lock or lid.
+        var commands=new List<string>();
+        int polls=0;
+        safe.DoorState=EDoorState.Locked;
+        bool opened=await CottageSafeAccess.OpenAsync(safe,()=>commands.Add("unlock"),()=>
+        {
+            check(safe.DoorState==EDoorState.Shut,"open waits for the second lock to release");
+            commands.Add("open");
+        },()=>
+        {
+            if (++polls==3) safe.DoorState=EDoorState.Shut;
+            if (polls==5) safe.DoorState=EDoorState.Open;
+        },default);
+        check(opened && polls==5 && commands.SequenceEqual(["unlock","open"]),
+            "only one unlock and one open; contents accessible after the lid opens");
+        commands.Clear();
+        check(await CottageSafeAccess.OpenAsync(safe,()=>commands.Add("unlock"),()=>commands.Add("open"),()=>{},default)
+            && commands.Count==0,"already open safe does not repeat either interaction");
+        safe.DoorState=EDoorState.Shut;
+        check(await CottageSafeAccess.OpenAsync(safe,()=>commands.Add("unlock"),()=>safe.DoorState=EDoorState.Open,()=>{},default)
+            && commands.Count==0,"already unlocked safe opens without another key");
+        using var stop=new CancellationTokenSource();
+        safe.DoorState=EDoorState.Locked;
+        try
+        {
+            await CottageSafeAccess.OpenAsync(safe,stop.Cancel,()=>commands.Add("open"),()=>{},stop.Token);
+            check(false,"cancelled interaction must not succeed");
+        }
+        catch (OperationCanceledException) { check(commands.Count==0,"combat cancellation before unlocking never opens the safe"); }
+        bool failed=await CottageSafeAccess.OpenAsync(safe,()=>commands.Add("unlock"),()=>commands.Add("open"),()=>{},default);
+        check(!failed && commands.SequenceEqual(["unlock"]),"a jammed lock times out without opening or exposing the contents");
     }
 
     private static Vector3 V(JsonElement p)=>new(p[0].GetSingle(),p[1].GetSingle(),p[2].GetSingle());

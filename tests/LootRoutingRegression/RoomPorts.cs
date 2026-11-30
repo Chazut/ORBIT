@@ -77,13 +77,14 @@ namespace EFT.Interactive
 {
     public partial class Door { public string Id; public bool Operatable=true; public BoxCollider Collider; public Transform transform=new(); }
     public class InteractableObject { public Vector3 Physical; }
-    public class LootableContainer : InteractableObject { public EDoorState DoorState; }
+    public class LootableContainer : InteractableObject { public EDoorState DoorState; public string Id,KeyId; }
 }
 namespace Orbit.Helpers { public static class EnablePort { public static bool IsBotEnabled(this bool enabled,int role)=>enabled; } }
 namespace Orbit.Navigation
 {
     public partial record Waypoint { public bool IsAirdrop; }
     internal static class LootVisibility { internal static Vector3 ItemPosition(InteractableObject item)=>item.Physical; }
+    internal static class WallLootApproach { internal const float ContainerReach=4f; }
 }
 namespace Orbit.Entities
 {

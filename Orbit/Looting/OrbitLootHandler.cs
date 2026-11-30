@@ -130,6 +130,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     public Vector3 ApproachPosition { get; set; }
     public Vector3 TargetWorldPosition { get; set; }
     public bool ForceEnabled { get; set; }
+    private System.Func<bool> _openSafeAccess;
 
     /// <summary>See <see cref="ILootHandler.DormantMode"/>. Set per session by BotLootState.</summary>
     public bool DormantMode { get; set; }
@@ -176,7 +177,9 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         _cts?.Cancel();
     }
 
-    public void StartLooting()
+    public void StartLooting() => StartLooting(null);
+
+    internal void StartLooting(System.Func<bool> atCottageSafe)
     {
         if (!HasLiveOwner) { Retire(); return; }
         if (LootTaskRunning)
@@ -192,6 +195,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
+        _openSafeAccess = null;
         LootTaskRunning = true;
         _access.Reset();
         LastSessionCancelled = false;
@@ -211,10 +215,10 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         var kind = CurrentTargetKind;
         var ct = _cts.Token;
 
-        _ = RunAsync(loot, kind, ct);
+        _ = RunAsync(loot, kind, ct, atCottageSafe);
     }
 
-    private async Task RunAsync(InteractableObject loot, LootKind kind, CancellationToken ct)
+    private async Task RunAsync(InteractableObject loot, LootKind kind, CancellationToken ct, System.Func<bool> atCottageSafe)
     {
         var session = _cts;
         var targetName = loot != null ? loot.name : "(missing)";
@@ -246,7 +250,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             {
                 case LootKind.Container:
                     if (loot is LootableContainer container)
-                        await LootContainerAsync(container, ct);
+                        await LootContainerAsync(container, ct, atCottageSafe);
                     else
                         Log.Warning($"OrbitLootHandler.RunAsync({Nick}): kind=Container but target is {loot?.GetType().Name}");
                     break;
@@ -381,13 +385,47 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         return threshold > 0f ? threshold : DefaultMinPickupPrice;
     }
 
-    private async Task LootContainerAsync(LootableContainer container, CancellationToken ct)
+    private async Task<bool> OpenCottageSafeAsync(LootableContainer safe, System.Func<bool> atSafe, CancellationToken ct)
+    {
+        using var body = _bodyGate.Enter(!DormantMode);
+        return await CottageSafeAccess.OpenAsync(safe, () =>
+        {
+            safe.Unlock();
+            Orbit.Api.OrbitInteractionEvents.Raise(safe, EInteractionType.Unlock);
+        }, () =>
+        {
+            if (DormantMode && !FikaDetection.FikaLoaded) safe.Open();
+            else _bot.GetPlayer.ExecuteInteraction(safe, new InteractionResult(EInteractionType.Open));
+        }, () =>
+        {
+            CheckSession(ct);
+            if (!atSafe()) throw new LootAccessBlockedException("left-cottage-safe", 0f);
+        }, ct);
+    }
+
+    private async Task LootContainerAsync(LootableContainer container, CancellationToken ct, System.Func<bool> atCottageSafe)
     {
         CheckSession(ct);
         var initialState = container.DoorState;
         Log.Debug($"OrbitLootHandler.Container({Nick}, {container.name}): door={initialState}, ItemOwner={(container.ItemOwner != null ? "yes" : "null")}");
 
-        if (container.DoorState != EDoorState.Open)
+        if (atCottageSafe != null)
+        {
+            bool opened = await OpenCottageSafeAsync(container, atCottageSafe, ct);
+            Log.Info($"UNLOCK LOOT: {Nick} safe={container.Id} initial={initialState} state={container.DoorState} opened={opened}");
+            if (!opened)
+            {
+                ReportInventoryFailure(ct, false);
+                return;
+            }
+        }
+        else if (container.DoorState == EDoorState.Locked)
+        {
+            // It may have been relocked after the assignment.
+            ReportInventoryFailure(ct, false);
+            return;
+        }
+        else if (container.DoorState != EDoorState.Open)
         {
             using var body = _bodyGate.Enter(!DormantMode);
             if (!DormantMode)
@@ -409,8 +447,16 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }
         else
         {
-            await LootContainerDrainAsync(container, rootItem, ct);
-            CheckSession(ct);
+            _openSafeAccess = atCottageSafe;
+            try
+            {
+                await LootContainerDrainAsync(container, rootItem, ct);
+                CheckSession(ct);
+            }
+            finally
+            {
+                if (OwnsSession(ct)) _openSafeAccess = null;
+            }
         }
 
         try

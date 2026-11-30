@@ -3,6 +3,7 @@ using Audio.SpatialSystem;
 using EFT.Interactive;
 using Orbit.Entities;
 using Orbit.Helpers;
+using Orbit.Looting;
 using Orbit.Navigation;
 using Orbit.Tasks.Actions;
 using UnityEngine;
@@ -178,17 +179,22 @@ public partial class WaypointSystem
                 var position = LootVisibility.ItemPosition(item);
                 var belongs = voron ? VoronEntranceRoute.InLootRoom(position)
                     : job.Area?.Contains(position) ?? (p.LockedDoorsOnPath?.Contains(job.Door) == true);
-                if (belongs && EligibleUnlockedLoot(agent, p)) job.Remaining.Add(p);
+                if (belongs && EligibleUnlockedLoot(agent, job, p)) job.Remaining.Add(p);
             }
         }
         Log.Info($"UNLOCK LOOT: {agent} door={job.Door.Id} rooms={job.Area?.RoomCount ?? 0} source={(voron ? "Voron interior" : job.Area != null ? "native rooms" : "recorded door access")} eligible={job.Remaining.Count}");
     }
 
-    private bool EligibleUnlockedLoot(Agent agent, Waypoint point)
+    private bool EligibleUnlockedLoot(Agent agent, UnlockedRoomSearch job, Waypoint point)
     {
-        return point.Target != null && !agent.ValueSkippedPoiIds.Contains(point.Id)
-            && !(point.Target is LootableContainer box && box.DoorState == EDoorState.Locked)
-            && GotoObjectiveAction.IsLootableForAgent(agent, point) && MarkedLootRemains(point);
+        if (point.Target == null || agent.ValueSkippedPoiIds.Contains(point.Id)
+            || !GotoObjectiveAction.IsLootableForAgent(agent, point)) return false;
+        if (point.Target is LootableContainer box)
+        {
+            if (CottageSafeAccess.Matches(job.Door, box)) return true;
+            if (box.DoorState == EDoorState.Locked) return false;
+        }
+        return MarkedLootRemains(point);
     }
 
     internal bool TickUnlockedRoom(Agent agent)
@@ -239,7 +245,7 @@ public partial class WaypointSystem
         for (int i = job.Remaining.Count - 1; i >= 0; i--)
         {
             var p = job.Remaining[i];
-            if (!EligibleUnlockedLoot(agent, p)) { job.Remaining.RemoveAt(i); continue; }
+            if (!EligibleUnlockedLoot(agent, job, p)) { job.Remaining.RemoveAt(i); continue; }
             if (IsClaimedByOther(p.Id, agent.Id)) continue;
             var distance = (p.Position - agent.Position).sqrMagnitude;
             if (distance < nearest) { next = p; nearest = distance; }
