@@ -37,15 +37,13 @@ internal static class WallLootApproach
         var centre = target is Corpse ? LootVisibility.BodyPosition(target) : LootVisibility.Target(target);
         bool stopped = agent.Movement.Status == MovementStatus.Stopped && Time.time - agent.Objective.DispatchTime > 2f;
         bool near = state.Stand.HasValue ? (agent.Position - state.Stand.Value).sqrMagnitude <= .25f
-            : !state.RequireNewStand && ((agent.Position - state.Location.Position).sqrMagnitude <= state.Location.RadiusSqr
+            : !state.RequireNewStand && (state.AllowedStand != null || (agent.Position - state.Location.Position).sqrMagnitude <= state.Location.RadiusSqr
                 || state.DispatchSprint.HasValue && (agent.Position - centre).sqrMagnitude <= AdjacentContainerReach * AdjacentContainerReach);
         if (near || stopped && (state.Stand.HasValue || !state.RequireNewStand))
         {
             var head = !agent.IsDormant && agent.Bot?.LookSensor != null
                 ? agent.Bot.LookSensor.HeadPoint : agent.Position + Vector3.up;
-            if ((state.AllowedStand == null || state.AllowedStand(agent.Position))
-                && InReach(target, agent.Position, centre, state.NextSample)
-                && waypoints.HasReachedObjectiveFloor(agent, state.Location, agent.Position)
+            if (InReach(target, agent.Position, centre, state.NextSample) && IsLootStand(agent.Position)
                 && LootVisibility.Check(head, target, out _)) return Result.Arrived;
         }
 
@@ -62,19 +60,18 @@ internal static class WallLootApproach
         float radius = index == 0 ? 0f : ring == 0 ? .65f : ring == 1 ? 1.45f : 2.5f;
         double angle = (index - 1) * (System.Math.PI / 4);
         var seed = new Vector3(centre.x + (float)System.Math.Cos(angle) * radius,
-            index == 0 || target is Corpse ? centre.y : state.Location.Position.y,
+            state.AllowedStand != null ? agent.Position.y : index == 0 || target is Corpse ? centre.y : state.Location.Position.y,
             centre.z + (float)System.Math.Sin(angle) * radius);
         // From farther away the regular mover owns staged travel and door access. Once
         // nearby, or after that first route failed, accept only a complete local path.
         bool travel = state.DispatchSprint.HasValue && (centre - agent.Position).sqrMagnitude > ContainerReach * ContainerReach;
         if (NavMesh.SamplePosition(seed, out var hit, 1.5f, NavMesh.AllAreas)
-            && (state.AllowedStand == null || state.AllowedStand(hit.position))
             && (hit.position - agent.Position).sqrMagnitude >= .04f
             && (!state.RejectedStand.HasValue || (hit.position - state.RejectedStand.Value).sqrMagnitude >= .04f)
             && InReach(target, hit.position, centre, state.NextSample)
-            && waypoints.HasReachedObjectiveFloor(agent, state.Location, hit.position)
+            && IsLootStand(hit.position)
             && LootVisibility.Check(hit.position + Vector3.up, target, out _)
-            && (travel || CorpseApproach.HasCompletePath(agent.Position, hit.position)))
+            && (travel || CorpseApproach.HasCompletePath(agent.Position, hit.position, state.AllowedStand)))
         {
             state.Stand = hit.position;
             movement.MoveToByPath(agent, hit.position, sprint: travel && state.DispatchSprint == true, styledTravel: travel);
@@ -82,6 +79,11 @@ internal static class WallLootApproach
             Log.Debug($"LOOT WALL DETOUR: {agent} point={state.Location.Id} stand={hit.position}");
         }
         return Result.Moving;
+
+        // An explicit 3D room boundary includes its floor. The projected waypoint
+        // can be in a different room or even on another floor.
+        bool IsLootStand(Vector3 feet) => state.AllowedStand?.Invoke(feet)
+            ?? waypoints.HasReachedObjectiveFloor(agent, state.Location, feet);
     }
 
     private static bool InReach(InteractableObject target, Vector3 feet, Vector3 centre, int checkedSamples)

@@ -48,6 +48,8 @@ public partial class WaypointSystem
     internal System.Func<Agent, Door, Vector3, bool> CrossVoronEntrance;
     internal MarkedRoomScope MarkedRoom(RushPoint point)
     {
+        if (_voronLootDoor != null && point.DoorId == _voronLootDoor.Id)
+            return new MarkedRoomScope(VoronEntranceRoute.RoomStand, 9f, VoronEntranceRoute.InLootRoom, "VoronHideout interior");
         SpatialAudioRoom selected = null;
         if (_rushPortals.TryGetValue(point.DoorId, out var portal) && portal != null)
         {

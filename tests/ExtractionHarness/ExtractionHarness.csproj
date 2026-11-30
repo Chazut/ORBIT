@@ -7,6 +7,8 @@
     <GotoSource Condition="'$(GotoSource)' == ''">../../Orbit/Tasks/Actions/GotoObjectiveAction.cs</GotoSource>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="VoronImonADDYS.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Orbit/Navigation/MarkedRoomScope.cs" />
     <Compile Include="../../Shared/ZoneScope.cs;../../Shared/CustomsBackport.cs;../../Shared/FloorCatalog.cs;../../Shared/NativeFloorResolver.cs" />
     <Compile Include="../../Orbit/Navigation/RecordedRouteLibrary.cs;../../Orbit/Navigation/RecordedRouteData.cs;../../Orbit/Navigation/D2TransitHints.cs" />
     <Compile Include="../../Orbit/Navigation/LootVisibility.cs" />

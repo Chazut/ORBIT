@@ -17,6 +17,7 @@ internal static class VoronLootTests
 
     internal static void Run(Action<bool,string> check)
     {
+        TestRecordedRoom(check);
         foreach (string scenario in new[] { "loose", "container", "direct", "denied", "claimed", "reassigned", "blocked", "mesh gap" })
         {
             var s = new Scenario();
@@ -110,5 +111,68 @@ internal static class VoronLootTests
                 check(ReferenceEquals(s.Squad.Objective.Location,s.Exit) && ReferenceEquals(actor.Objective.SplinterParent,s.Exit), "squad and splinter preserved");
             }
         }
+    }
+
+    private static void TestRecordedRoom(Action<bool,string> check)
+    {
+        // Satellite c32159, first map-loot snapshot at 95188 ms, before ImonADDYS opened the door.
+        var rows = System.IO.File.ReadAllLines(System.IO.Path.Combine(AppContext.BaseDirectory, "VoronImonADDYS.tsv"));
+        var ids = new HashSet<string>();
+        var hall = new Vector3(-241.81f, -40.66f, 196.99f);
+        var entry = VoronEntranceRoute.RoomStand;
+        var room = new MarkedRoomScope(entry, 9f, VoronEntranceRoute.InLootRoom, "VoronHideout interior");
+        check(!room.Contains(hall) && room.Contains(entry), "the old Hydro_Corridor centre is outside the rush search");
+        var door = new Door { Id = VoronEntranceRoute.MarkedDoorId, DoorState = EDoorState.Open };
+        foreach (var row in rows)
+        {
+            var fields = row.Split('\t');
+            float Coord(int i) => float.Parse(fields[i], System.Globalization.CultureInfo.InvariantCulture);
+            var pos = new Vector3(Coord(2), Coord(3), Coord(4));
+            var scene = new Scenario();
+            scene.Squad.ExtractRequested = false;
+            var item = new LootItem();
+            item.transform.position = pos;
+            var point = new Waypoint(501, WaypointCategory.LooseLoot, fields[1], hall, 1, new(), new(), item);
+            point.VoronLootDoor = VoronLootApproach.RoomDoor(point, door);
+            check(room.ContainsLoot(point.Position, item), "marked rush selector and remaining count include " + fields[1]);
+            check(ids.Add(fields[0]) && point.VoronLootDoor == door, "real raid item inside with stand in corridor: " + fields[1]);
+            var bot = scene.Add(false, entry, ObjectiveStatus.None, location: point);
+            NavMesh.Sampler = (seed, radius) => new Vector3(seed.x, entry.y, seed.z);
+            NavMesh.Route = (from,to,path) =>
+            {
+                path.corners = new[] {from,to};
+                path.status = NavMeshPathStatus.PathComplete;
+                return true;
+            };
+            for (int tick = 1; tick <= 35 && bot.Objective.Status != ObjectiveStatus.Looting; tick++)
+            {
+                scene.Tick(tick * .5f);
+                if (bot.Movement.Status == MovementStatus.Moving)
+                {
+                    check(VoronEntranceRoute.InLootRoom(scene.Movement.Destination), "move to an interior stand for " + fields[1]);
+                    scene.Movement.Step(bot,100);
+                }
+            }
+            check(bot.Objective.Status == ObjectiveStatus.Looting && VoronEntranceRoute.InLootRoom(bot.Position),
+                "reach physical pickup without following projected hallway point: " + fields[1]);
+        }
+        check(ids.Count == 17, "all 17 distinct replay objects");
+        var external = new LootItem();
+        var misleading = new Waypoint(502, WaypointCategory.LooseLoot, "outside", entry, 1, new(), new(), external);
+        foreach (var pos in new[] { hall, Facade, entry + Vector3.up * 5 })
+        {
+            external.transform.position = pos;
+            check(!room.ContainsLoot(misleading.Position, external), "actual room selector excludes external item projected inside");
+            check(VoronLootApproach.RoomDoor(misleading, door) == null, "exclude external item with a stand inside");
+        }
+        check(!room.ContainsLoot(entry, null), "unavailable loot is not counted solely from its navigation point");
+        NavMesh.Route = (from,to,path) =>
+        {
+            path.corners = new[] {from,hall,to};
+            path.status = NavMeshPathStatus.PathComplete;
+            return true;
+        };
+        check(!CorpseApproach.HasCompletePath(entry,Keycard,VoronEntranceRoute.InLootRoom), "reject a complete route re-entering via the hall");
+        Console.WriteLine("PASS ImonADDYS: all 17 recorded loose objects reached from inside, with all 17 navigation points projected into the corridor");
     }
 }

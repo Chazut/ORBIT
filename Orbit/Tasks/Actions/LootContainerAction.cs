@@ -118,6 +118,12 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // The scheduler may retain this action between strategy ticks even after completion.
             // Only a new loot order may start another session; existing sessions still finish below.
             if (objective.Status != ObjectiveStatus.Looting) return;
+            if (location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(agent.Position))
+            {
+                // A wake or combat handoff can move the actor after the arrival check.
+                objective.Status = ObjectiveStatus.None;
+                return;
+            }
 
             // A running session must observe its result first: our own successful pickup removes the
             // world item before this action gets its next tick. Only reject stale targets for NEW sessions.

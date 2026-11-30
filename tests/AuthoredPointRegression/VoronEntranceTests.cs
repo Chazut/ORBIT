@@ -112,5 +112,42 @@ internal sealed partial class RushPlan
             }
         }
         Console.WriteLine("PASS 11_KK at VoronHideout: blocked facade, hall-side access and nine entrance scenarios");
+        foreach (var route in new[] { "connected", "open mesh gap", "blocked" })
+        {
+            var plan = new RushPlan { _inside = true };
+            var squad = new Squad();
+            squad.Members.Add(plan._actor);
+            plan._actor.Position = handle;
+            var door = new Door { Id = VoronEntranceRoute.MarkedDoorId, DoorState = EDoorState.Open };
+            var w = new WaypointSystem();
+            NavMesh.Sample = (p,r) => p;
+            NavMesh.Path = (a,b,p) =>
+            {
+                p.status = route == "connected" ? NavMeshPathStatus.PathComplete : NavMeshPathStatus.PathPartial;
+                p.corners = [a,b];
+                return true;
+            };
+            int crossings = 0;
+            w.CrossVoronEntrance = (a,d,b) =>
+            {
+                Expect(d == door && Near(a.Position,handle) && Near(b,VoronEntranceRoute.RoomStand), "cross the marked threshold");
+                crossings++;
+                return route == "open mesh gap";
+            };
+            for (int tick = 0; tick < 10; tick++)
+            {
+                Time.time += .5f;
+                plan.TickVoronRoomEntry(squad,w,new(),door);
+                Expect(plan._result != "looting", "standing in Hydro_Corridor cannot start collection");
+            }
+            Expect((crossings == 0) == (route == "connected"), "use physical crossing only on a disconnected mesh");
+            Expect(plan._orders.TryGetValue(plan._actor,out var order)
+                && Near(order, route == "blocked" ? handle : VoronEntranceRoute.RoomStand), "enter only through a traversable doorway");
+            if (route == "blocked") continue;
+            plan._actor.Position = order;
+            plan.TickVoronRoomEntry(squad,w,new(),door);
+            Expect(plan._result == "looting", "collection begins after feet reach the actual room");
+        }
+        Console.WriteLine("PASS ImonADDYS: hallway never starts collection; native, disconnected and blocked thresholds");
     }
 }

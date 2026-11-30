@@ -227,13 +227,22 @@ public partial class WaypointSystem
             foreach (var point in _cells[x, y].Waypoints)
             {
                 if (point.Category is not (WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot)
-                    || (point.Position - center).sqrMagnitude > radius * radius || Mathf.Abs(point.Position.y - center.y) > 2.5f
-                    || room != null && !room.Contains(point.Position)
+                    || (room?.UsesPhysicalLoot != true && ((point.Position - center).sqrMagnitude > radius * radius
+                        || Mathf.Abs(point.Position.y - center.y) > 2.5f))
+                    || room != null && !room.ContainsLoot(point.Position, point.Target as InteractableObject)
                     || room != null && !MarkedLootRemains(point)
                     || attempted.Contains(point.Id) || room == null && agent.Squad.CompletedPoiIds.Contains(point.Id)
                     || !Orbit.Tasks.Actions.GotoObjectiveAction.IsLootableForAgent(agent, point)) continue;
                 // A competing looter is not evidence that the room has been emptied.
                 if (IsClaimedByOther(point.Id, agent.Id)) { if (room != null) exhausted = false; continue; }
+                if (room?.UsesPhysicalLoot == true)
+                {
+                    // The local mover searches for a visible stand inside the room. A path
+                    // to the original waypoint might instead end on the other side of a wall.
+                    if (!TryClaim(point.Id, agent.Id)) { exhausted = false; continue; }
+                    point.VoronLootDoor = _voronLootDoor;
+                    return point;
+                }
                 if (++paths > 3) { exhausted = false; return null; }
                 if (NavMesh.CalculatePath(agent.Position, point.Position, NavMesh.AllAreas, _operationPath)
                     && _operationPath.status == NavMeshPathStatus.PathComplete
@@ -267,7 +276,8 @@ public partial class WaypointSystem
         for (var x = Mathf.Max(0, coords.x - radius); x <= Mathf.Min(_gridSize.x - 1, coords.x + radius); x++)
         for (var y = Mathf.Max(0, coords.y - radius); y <= Mathf.Min(_gridSize.y - 1, coords.y + radius); y++)
             foreach (var point in _cells[x, y].Waypoints)
-                if (room.Contains(point.Position) && MarkedLootRemains(point)) count++;
+                if (point.Category is WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot
+                    && room.ContainsLoot(point.Position, point.Target as InteractableObject) && MarkedLootRemains(point)) count++;
         return count;
     }
 }

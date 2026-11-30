@@ -27,11 +27,17 @@ internal static class CorpseApproach
 
     internal static void ClearRaid() => reachPath = null;
 
-    internal static bool HasCompletePath(Vector3 feet, Vector3 stand)
+    internal static bool HasCompletePath(Vector3 feet, Vector3 stand, System.Func<Vector3, bool> allowed = null)
     {
         reachPath ??= new NavMeshPath();
-        return NavMesh.CalculatePath(feet, stand, NavMesh.AllAreas, reachPath)
-            && reachPath.status == NavMeshPathStatus.PathComplete;
+        if (!NavMesh.CalculatePath(feet, stand, NavMesh.AllAreas, reachPath)
+            || reachPath.status != NavMeshPathStatus.PathComplete) return false;
+        if (allowed == null) return true;
+        var corners = reachPath.corners;
+        if (corners == null || corners.Length == 0) return false;
+        foreach (var corner in corners)
+            if (!allowed(corner)) return false;
+        return true;
     }
 
     internal static bool WithinLootReach(float distanceSqr, float approvedReachSqr)

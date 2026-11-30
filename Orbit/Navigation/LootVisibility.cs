@@ -37,6 +37,9 @@ internal static class LootVisibility
         @"^(?:ballistic|colliders?|collision|coll|lod[0-9]*|mesh|fabric|plastic|concrete|stone|metal(?:thin|thick)?|wood(?:thin|thick)?)(?:$|[_ .(0-9-])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    internal static Vector3 ItemPosition(InteractableObject item) =>
+        item is LootableContainer ? Target(item) : BodyPosition(item);
+
     internal static Vector3 Target(InteractableObject target)
     {
         if (target is LootableContainer container && container.Collider != null)

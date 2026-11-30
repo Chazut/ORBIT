@@ -33,7 +33,7 @@ internal sealed class VoronLootApproach : IObjectiveWork
         if (marked == null || point.Category is not (WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot)
             || (point.Position - VoronEntranceRoute.VoronHallHandle).sqrMagnitude >= 225f
             || point.Target is not InteractableObject item || item == null) return null;
-        return VoronEntranceRoute.InLootRoom(LootVisibility.Target(item)) ? marked : null;
+        return VoronEntranceRoute.InLootRoom(LootVisibility.ItemPosition(item)) ? marked : null;
     }
 
     internal static void IncludeLock(ref System.Collections.Generic.List<Door> doors, Door marked)
@@ -125,8 +125,9 @@ internal sealed class VoronLootApproach : IObjectiveWork
                 }
                 // This leaf can have the same baked mesh gap as the building entrance.
                 var inside = VoronEntranceRoute.RoomStand;
-                if (_route.Walkable(feet, inside)) _movement.MoveToByPath(_agent, inside, sprint: false);
-                else if (_waypoints.CrossVoronEntrance?.Invoke(_agent, _door, inside) != true) break;
+                var entry = _route.EnterRoom(_agent, _waypoints, _door);
+                if (entry == VoronEntranceRoute.Result.Waiting) break;
+                if (entry == VoronEntranceRoute.Result.Walk) _movement.MoveToByPath(_agent, inside, sprint: false);
                 _entering = true;
                 StartedLeg(inside);
                 break;

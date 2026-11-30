@@ -21,7 +21,7 @@ namespace Orbit.Entities
 {
     internal enum ObjectiveStatus { None, Moving, Finished, Failed }
     internal enum SquadObjectiveState { Active }
-    internal sealed class Objective { internal ObjectiveStatus Status; }
+    internal sealed class Objective { internal ObjectiveStatus Status; internal Vector3 Location; }
     internal partial class Agent
     {
         internal readonly Objective Objective = new();
@@ -59,10 +59,11 @@ namespace Orbit.Systems
         private readonly Dictionary<Agent, Vector3> _orders = new();
         private Vector3 _anchor;
         private string _result;
+        private void SetStatus(Squad s, string state) => _result = state;
         private static Door DoorStep(Door d) => d;
         private static Vector3 Point(WaypointSystem w, Vector3 p, string name, float radius = 1) => p;
         private void SetOrder(Agent a, Vector3 p, WaypointSystem w)
-        { _orders[a] = p; a.Objective.Status = ObjectiveStatus.None; }
+        { _orders[a] = a.Objective.Location = p; a.Objective.Status = ObjectiveStatus.None; }
         private void Release(Squad s, WaypointSystem w) => _orders.Clear();
         private bool Skip(Squad s, WaypointSystem w, string reason) { _result = reason; return false; }
         private bool InteractDoor(Squad s, WaypointSystem w, RushPoint site, Door d)

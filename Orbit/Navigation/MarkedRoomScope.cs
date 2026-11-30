@@ -10,9 +10,18 @@ internal sealed class MarkedRoomScope
 {
     private readonly List<(Matrix4x4 Inverse, Bounds Bounds)> _volumes = new();
     private readonly float _floor;
+    private readonly System.Func<Vector3, bool> _physicalBoundary;
+    internal bool UsesPhysicalLoot => _physicalBoundary != null;
     internal Vector3 Center { get; private set; }
     internal float Radius { get; private set; }
     internal string Source { get; private set; } = "configured area";
+
+    internal MarkedRoomScope(Vector3 entry, float radius, System.Func<Vector3, bool> boundary, string source)
+        : this(entry, radius)
+    {
+        _physicalBoundary = boundary;
+        Source = source;
+    }
 
     internal MarkedRoomScope(Vector3 center, float radius, SpatialAudioRoom room = null)
     {
@@ -49,12 +58,16 @@ internal sealed class MarkedRoomScope
 
     internal bool Contains(Vector3 point)
     {
+        if (_physicalBoundary != null) return _physicalBoundary(point);
         if (Mathf.Abs(point.y - _floor) > 2.5f) return false;
         if (_volumes.Count == 0) return (point - Center).sqrMagnitude <= Radius * Radius;
         return InNativeVolume(point);
     }
 
     internal bool HasNativeVolume => _volumes.Count != 0;
+
+    internal bool ContainsLoot(Vector3 stand, InteractableObject item) => UsesPhysicalLoot
+        ? item != null && Contains(LootVisibility.ItemPosition(item)) : Contains(stand);
 
     internal bool InNativeVolume(Vector3 point)
     {

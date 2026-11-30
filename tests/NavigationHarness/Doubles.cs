@@ -30,7 +30,7 @@ namespace UnityEngine
         public T AddComponent<T>() where T : new() { var t = new T(); Components[typeof(T)] = t; return t; }
     }
     public class LODGroup { }
-    public class Transform : Object {
+    public partial class Transform : Object {
         public Transform parent;
         public readonly Dictionary<Type,object> Components = new();
         public readonly List<object> ChildComponents = new();
@@ -68,7 +68,7 @@ namespace UnityEngine
     }
     public static class Random { public static float value => 0; public static float Range(float a,float b) => a; public static int Range(int a,int b) => a; }
     public struct Quaternion { public static Quaternion AngleAxis(float a,Vector3 b) => new(); public static Vector3 operator *(Quaternion q,Vector3 v) => v; }
-    public struct Bounds { public Vector3 min,max; public Vector3 size => max-min; public Vector3 center => (min+max)*.5f; public Vector3 extents => size*.5f; public bool Inside,Spatial; public bool Contains(Vector3 p) => Spatial ? p.x>=min.x && p.y>=min.y && p.z>=min.z && p.x<=max.x && p.y<=max.y && p.z<=max.z : Inside; }
+    public partial struct Bounds { public Vector3 min,max; public Vector3 size => max-min; public Vector3 center => (min+max)*.5f; public Vector3 extents => size*.5f; public bool Inside,Spatial; public bool Contains(Vector3 p) => Spatial ? p.x>=min.x && p.y>=min.y && p.z>=min.z && p.x<=max.x && p.y<=max.y && p.z<=max.z : Inside; }
     public readonly record struct Ray(Vector3 origin, Vector3 direction);
     public class Mesh : Object { }
     public class MeshCollider : Collider { public Mesh sharedMesh; }
@@ -114,11 +114,11 @@ namespace UnityEngine
 namespace UnityEngine.AI {
 #if !EXTRACTION_HARNESS
     public enum NavMeshPathStatus { PathComplete, PathPartial }
-    public class NavMeshPath { public NavMeshPathStatus status; }
+    public class NavMeshPath { public NavMeshPathStatus status; public Vector3[] corners; }
     public static partial class NavMesh {
         public static bool Connected = true;
         public static bool CalculatePath(Vector3 a, Vector3 b, int areas, NavMeshPath path)
-        { path.status = Connected ? NavMeshPathStatus.PathComplete : NavMeshPathStatus.PathPartial; return true; }
+        { path.status = Connected ? NavMeshPathStatus.PathComplete : NavMeshPathStatus.PathPartial; path.corners = new[]{a,b}; return true; }
     }
 #endif
     public class NavMeshObstacle { public bool carving,enabled; public Vector3 center,size; }

@@ -25,6 +25,26 @@ internal sealed partial class RushPlan
         return true;
     }
 
+    private bool TickVoronRoomEntry(Squad squad, WaypointSystem w, RushPoint site, Door marked)
+    {
+        if (VoronEntranceRoute.InLootRoom(_actor.Position))
+        {
+            Release(squad, w);
+            _voron = null;
+            SetStatus(squad, "looting");
+            Log.Info($"RUSH ROOM: {squad} site={Step} entered by {_actor} feet={_actor.Position}");
+            return true;
+        }
+        if (_orders.TryGetValue(_actor, out var order) && (_anchor - VoronEntranceRoute.RoomStand).sqrMagnitude < .01f)
+        {
+            if (_actor.Objective.Location == order && _actor.Objective.Status is not (ObjectiveStatus.Failed or ObjectiveStatus.Finished)) return true;
+            Release(squad, w);
+            _voron = null;
+        }
+        _voron ??= new((leaf, feet) => DoorStep(leaf).InteractionCheck(feet));
+        return TickVoronEntrance(squad, w, site, marked);
+    }
+
     private bool TickVoronEntrance(Squad squad, WaypointSystem w, RushPoint site, Door marked)
     {
         if (!w.TryOperationWork(this)) return true;
@@ -36,7 +56,9 @@ internal sealed partial class RushPlan
         if (result == VoronEntranceRoute.Result.AtHandle)
         {
             _partial = false;
-            return InteractDoor(squad, w, site, marked);
+            if (!_inside || marked.DoorState != EDoorState.Open) return InteractDoor(squad, w, site, marked);
+            result = _voron.EnterRoom(_actor, w, marked);
+            if (result == VoronEntranceRoute.Result.Waiting) return true;
         }
         Release(squad, w);
         if (result == VoronEntranceRoute.Result.Retry)
@@ -44,8 +66,8 @@ internal sealed partial class RushPlan
             Log.Info($"RUSH FALLBACK: {squad} site={Step} reason={_voron.Detail} entrance={previousEntrance?.Id} feet={_actor.Position}");
             return true;
         }
-        Log.Info($"RUSH FALLBACK: {squad} site={Step} reason=entrance detour stage={_voron.Detail} entrance={_voron.Entrance?.Id} target={_voron.Target}");
-        var target = _anchor = _voron.Target;
+        var target = _anchor = _inside && _voron.AtHandle ? VoronEntranceRoute.RoomStand : _voron.Target;
+        Log.Info($"RUSH FALLBACK: {squad} site={Step} stage={(_inside && _voron.AtHandle ? "room entry" : _voron.Detail)} movement={result} target={target}");
         SetOrder(_actor, Point(w, target, Step, DoorArrivalRadius), w);
         squad.Objective.Location = _orders[_actor];
         squad.Objective.Status = SquadObjectiveState.Active;

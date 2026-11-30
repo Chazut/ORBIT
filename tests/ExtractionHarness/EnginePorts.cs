@@ -7,8 +7,27 @@ using UnityEngine;
 
 public enum EBotLinkResult { complete, extraConnect }
 
+internal sealed class SpatialAudioRoom
+{
+    public string name;
+    public bool IsOutdoor;
+    public Bounds Bounds;
+    public BoxCollider[] Colliders;
+}
+
 namespace UnityEngine
 {
+    public readonly record struct Matrix4x4(Vector3 Translation)
+    {
+        public static Matrix4x4 identity => default;
+        public Vector3 MultiplyPoint3x4(Vector3 p) => p + Translation;
+    }
+    public partial class Transform { public Matrix4x4 worldToLocalMatrix => new(-position); }
+    public partial struct Bounds
+    {
+        public Bounds(Vector3 centre, Vector3 extentSize)
+        { min = centre - extentSize * .5f; max = centre + extentSize * .5f; Spatial = true; }
+    }
     public partial struct Vector3
     {
         public static Vector3 down => -up;

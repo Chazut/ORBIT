@@ -28,6 +28,8 @@ namespace Orbit.Systems
     public partial class MovementSystem { public static bool IsTravelPaused(Agent a) => false; }
     public partial class WaypointSystem { public bool HasReachedObjectiveFloor(Agent a, Waypoint p, Vector3 feet) => FloorReached; }
 #if !EXTRACTION_HARNESS
+    // Refused-edge loot recovery is exercised by ExtractionHarness with the real implementation.
+    public partial class WaypointSystem { internal bool DeferRefusedLoot(Agent agent, Waypoint point) => false; }
     // The extraction harness drives the full Voron detour with scene and movement ports.
     internal static class VoronEntranceRoute { internal static bool InLootRoom(Vector3 feet) => false; }
     internal sealed class VoronLootApproach

@@ -22,6 +22,7 @@ namespace Orbit.Navigation;
 public class WaypointGatherer(float cellSize, BotsController botsController)
 {
     private static int _idCounter;
+    internal bool GatherVoronRoom { private get; set; }
 
     public List<Waypoint> CollectBuiltinWaypoints() => CollectBuiltinWaypoints(null);
 
@@ -247,6 +248,13 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         {
             var objective = CreateBuiltinWaypoint(category, name, navTarget.position, target);
             collection.Add(objective);
+        }
+        else if (GatherVoronRoom && category is (WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot)
+            && target is InteractableObject item && Orbit.Systems.VoronEntranceRoute.InLootRoom(LootVisibility.ItemPosition(item)))
+        {
+            // Shelves may have no NavMesh under them. Index the real object at the
+            // interior entry; the looter must still find a reachable stand near it.
+            collection.Add(CreateBuiltinWaypoint(category, name, Orbit.Systems.VoronEntranceRoute.RoomStand, target));
         }
         else
         {

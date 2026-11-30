@@ -129,7 +129,8 @@ public partial class WaypointSystem
         _cellSubSize = _cellSize / 2f;
 
         Log.Info("Gathering built in waypoints");
-        _waypointGatherer = new WaypointGatherer(_cellSize, botsController);
+        _waypointGatherer = new WaypointGatherer(_cellSize, botsController)
+        { GatherVoronRoom = string.Equals(RecordedMap, "Shoreline", System.StringComparison.OrdinalIgnoreCase) };
         if (ServerConfig.Zones.QuestScavAttraction)
             _questScavs = new QuestScavAttraction(_mapId, ServerConfig.Zones.QuestScavRadius);
         var builtinWaypoints = _waypointGatherer.CollectBuiltinWaypoints(RegisterLandedAirdrop,

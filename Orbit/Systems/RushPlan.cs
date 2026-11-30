@@ -191,6 +191,8 @@ internal sealed partial class RushPlan : IObjectiveWork
             _attempted.Add(_loot.Id); waypoints.ReleaseClaim(_loot.Id, _actor.Id); _loot = null;
             _roomIdle = 0;
         }
+        if (_inside && _room?.UsesPhysicalLoot == true && Status != "looting")
+            return TickVoronRoomEntry(squad, waypoints, site, door);
         if (Status == "looting")
         {
             _roomEntryIdle = 0; _roomEntryBestDistance = float.MaxValue;
@@ -198,7 +200,7 @@ internal sealed partial class RushPlan : IObjectiveWork
             _nextWork = now + .1f;
             if (_room != null && !_room.Contains(_actor.Position))
             {
-                Release(squad, waypoints); _route.Reset(); SetStatus(squad, "returning to room"); return true;
+                Release(squad, waypoints); _route.Reset(); _voron = null; SetStatus(squad, "returning to room"); return true;
             }
             HoldRoomMembers(squad, waypoints);
             _loot = waypoints.OperationLoot(_actor, RoomCenter(site), _attempted, out var exhausted, _room?.Radius ?? site.Radius, _room);
@@ -211,7 +213,7 @@ internal sealed partial class RushPlan : IObjectiveWork
                     foreach (var member in squad.Members)
                         if (member.IsActive && !member.Bot.IsDead && !member.SoloExtractRequested && !_roomLooters.Contains(member))
                         {
-                            _actor = member; _attempted.Clear(); Release(squad, waypoints); _route.Reset();
+                            _actor = member; _attempted.Clear(); Release(squad, waypoints); _route.Reset(); _voron = null;
                             SetStatus(squad, "entering room"); return true;
                         }
                 Log.Info($"RUSH ROOM: {squad} site={site.Name} state=collection finished members={_roomLooters.Count} remaining={remaining}");
@@ -378,6 +380,7 @@ internal sealed partial class RushPlan : IObjectiveWork
             if (!_lastDoorRequest.HasValue && (_actor.Position - VoronHallHandle).sqrMagnitude > 4f
                 && TryStartVoronEntrance(squad, waypoints, door)) return true;
             _room ??= waypoints.MarkedRoom(site);
+            _voron = null;
             _inside = true; Release(squad, waypoints); _route.Reset(); _elapsed = 0; _retries = 0; _approachHistory.Clear();
             Main.Position = RoomCenter(site); Main.CellCoords = waypoints.WorldToCell(Main.Position);
             Log.Info($"RUSH ROOM: {squad} site={site.Name} source={_room.Source} center={Main.Position}");

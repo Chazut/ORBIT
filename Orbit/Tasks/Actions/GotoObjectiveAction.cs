@@ -178,7 +178,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     // The original waypoint may have snapped through a wall. Search reachable
                     // stands around its actual item, keeping the ordinary loot interaction.
                     objective.WallApproach = new WallLootApproachState(objective.Location)
-                    { Stand = agent.Position, AllowedStand = VoronEntranceRoute.InLootRoom };
+                    { AllowedStand = VoronEntranceRoute.InLootRoom };
                     objective.DispatchTime = Time.time;
                 }
             }
@@ -226,6 +226,13 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     objective.CorpseLootReachSqr = 0f;
                     objective.CorpseLastStand = null;
                     objective.CorpseApproachPosition = body != null ? goalPosition : null;
+                    if (objective.Location.VoronLootDoor != null && VoronEntranceRoute.InLootRoom(agent.Position))
+                    {
+                        objective.WallApproach = new WallLootApproachState(objective.Location)
+                        { AllowedStand = VoronEntranceRoute.InLootRoom };
+                        objective.Status = ObjectiveStatus.Moving;
+                        goto case ObjectiveStatus.Moving;
+                    }
                     var startDistSqr = (goalPosition - agent.Position).sqrMagnitude;
                     var shouldSprint = ShouldSprintToObjective(agent, startDistSqr);
                     // A container's projected waypoint can be across a partition. Check the
@@ -449,7 +456,8 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     {
                         ClearLoSBlockedTracking(agent);
                     }
-                    if (inRadius && !waypointSystem.HasReachedObjectiveFloor(agent, objective.Location, agent.Position))
+                    if (inRadius && objective.Location.VoronLootDoor == null
+                        && !waypointSystem.HasReachedObjectiveFloor(agent, objective.Location, agent.Position))
                     {
                         inRadius = false;
                         arrivalRefusal = "floor";
