@@ -1,0 +1,75 @@
+using EFT.Interactive;
+using Orbit.Navigation;
+using UnityEngine;
+
+namespace UnityEngine
+{
+    public record struct Vector3(float x) { public static Vector3 zero => default; }
+    public static class Object
+    {
+        public static TriggerWithId[] Scene = [];
+        public static T[] FindObjectsOfType<T>() => Scene.OfType<T>().ToArray();
+    }
+}
+namespace EFT.Interactive
+{
+    public record TriggerWithId(string Id, string name);
+    public record Item(string TemplateId, bool QuestItem);
+    public record LootItem(Item Item);
+}
+namespace EFT.Quests { public enum EQuestStatus { Started, AvailableForFinish, Success } }
+public class QuestDataClass
+{
+    public string Id;
+    public EFT.Quests.EQuestStatus Status;
+    public HashSet<string> CompletedConditions = [];
+}
+namespace EFT
+{
+    public enum EPlayerSide { Usec, Savage }
+    public class Profile { public EPlayerSide Side; public List<QuestDataClass> QuestsData = []; }
+    public class Player { public bool IsAI; public Profile Profile = new(); }
+    public class GameWorld { public List<Player> AllAlivePlayersList = []; public List<object> LootList = []; }
+}
+namespace Comfort.Common { public static class Singleton<T> { public static T Instance; } }
+namespace SPT.Common.Http
+{
+    public static class RequestHandler
+    {
+        public static string Json;
+        public static string GetJson(string url) => url == "/orbit/quest-destinations" ? Json : throw new Exception(url);
+    }
+}
+namespace Orbit
+{
+    internal static class Log { internal static void Warning(string warning) => Console.WriteLine(warning); }
+}
+namespace Orbit.Entities { public class Squad { public Vector3 SpawnPosition = new(1); } }
+namespace Orbit.Navigation { public record Waypoint(int Id, string Name, object Target, Vector3 Position); }
+namespace Orbit.Systems
+{
+    internal class TestGatherer
+    {
+        private readonly HashSet<TriggerWithId> _known = [];
+        public bool NewQuestTrigger(TriggerWithId t) => !_known.Contains(t);
+        public Waypoint CollectQuestTrigger(TriggerWithId t, Action<TriggerWithId> register)
+        {
+            _known.Add(t);
+            register?.Invoke(t);
+            return new(_known.Count, t.name, t, new(1));
+        }
+        public Waypoint CollectQuestItem(LootItem item) => new(200, "source", item, new(2));
+    }
+    internal class QuestScavAttraction { public void Register(TriggerWithId t) {} }
+    public partial class WaypointSystem
+    {
+        private readonly string _mapId = "bigmap", RecordedMap = "Customs";
+        private readonly TestGatherer _waypointGatherer = new();
+        private readonly QuestScavAttraction _questScavs = new();
+        internal List<Waypoint> Points = [];
+        internal void Load() => LoadQuestDestinations();
+        internal void Tick() => UpdateLateQuestTriggers();
+        private bool AddRuntimeWaypoint(Waypoint p) { Points.Add(p); return true; }
+        private bool IsReachableFromPosition(Vector3 a, Vector3 b) => b.x >= 0;
+    }
+}

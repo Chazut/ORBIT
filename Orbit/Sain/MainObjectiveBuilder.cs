@@ -10,8 +10,8 @@ using Random = UnityEngine.Random;
 namespace Orbit.Sain;
 
 /// <summary>
-/// Rolls a squad's <see cref="Squad.MainObjectives"/> list at creation time. Player-blind — no read of
-/// <c>MainPlayer.Position</c> or any other player state. Anchors come from static map data (positive-Force
+/// Rolls a squad's <see cref="Squad.MainObjectives"/> list at creation time. Quest weights use active quest IDs, without reading
+/// <c>MainPlayer.Position</c>. Anchors come from static map data (positive-Force
 /// zones for <see cref="MainObjectiveType.Kills"/>; top-quartile loot cells for <see
 /// cref="MainObjectiveType.LootValue"/>;
 /// <c>TriggerWithId</c> POI positions for
@@ -72,7 +72,7 @@ public static class MainObjectiveBuilder
         // Lazy pools — only compute the ones we need.
         List<Vector2Int> topLootCells = null;
         List<WaypointSystem.ZoneAnchor> killZoneAnchors = null;
-        List<Waypoint> questPool = null;
+        QuestMainPool questPool = null;
 
         // Resolve mix weights — PMC with SAIN personality uses archetype-specific weights, PlayerScav and
         // personality-OFF PMCs fall back to the global F12 weights. Auto-normalised.
@@ -108,7 +108,7 @@ public static class MainObjectiveBuilder
         // duplicate is redundant (the squad would do the same thing twice) and inflates the count toward the
         // timeout fallback. Each roll retries up to MaxRolls times against this set; if every retry collides
         // we accept the duplicate as a last resort rather than dropping the main entirely.
-        var usedCells = new HashSet<string>();
+        var usedCells = new HashSet<(Vector2Int Cell, string Floor, string Operation)>();
         const int MaxRetriesOnDuplicate = 6;
 
         var ambush = ServerConfig.Ambush;
@@ -143,8 +143,8 @@ public static class MainObjectiveBuilder
                         candidate = waypointSystem.RollExtractCampMain(squad, style);
                         break;
                     case MainObjectiveType.Quest:
-                        questPool ??= BuildQuestPool(waypointSystem);
-                        candidate = RollQuest(questPool, waypointSystem, squad, reachableQuests);
+                        questPool ??= waypointSystem.BuildQuestDraw(squad, BuildQuestPool(waypointSystem), reachableQuests);
+                        candidate = RollQuest(questPool, waypointSystem, squad, usedCells);
                         break;
                     case MainObjectiveType.Kills:
                         killZoneAnchors ??= waypointSystem.GetPositiveForceZoneAnchors(squad);
@@ -162,7 +162,7 @@ public static class MainObjectiveBuilder
                 }
                 if (candidate == null) break; // pool empty, give up on this slot
 
-                if (!usedCells.Contains(candidate.Operation?.Definition.Id ?? candidate.CellCoords + "|" + candidate.ZoneFloorId))
+                if (!usedCells.Contains(Anchor(candidate)))
                     main = candidate;
                 // else: collision with an existing cell within THIS squad — retry the same type. Cross-squad
                 // collisions are intentional (multiple squads can target the same Quest / Kills / LootValue
@@ -179,7 +179,7 @@ public static class MainObjectiveBuilder
                 squad.MainObjectives.Add(main);
                 // One final camp can last until departure; additional camps could never be pursued.
                 if (main.Type == MainObjectiveType.ExtractCamp) extractChance = 0f;
-                usedCells.Add(main.Operation?.Definition.Id ?? main.CellCoords + "|" + main.ZoneFloorId);
+                usedCells.Add(Anchor(main));
             }
         }
 
@@ -260,49 +260,23 @@ public static class MainObjectiveBuilder
         };
     }
 
-    private static MainObjective RollQuest(List<Waypoint> questPool, WaypointSystem waypointSystem, Squad squad, ISet<int> reachableQuests)
+    private static (Vector2Int, string, string) Anchor(MainObjective main)
+        => main.Operation?.Definition.Id is { } operation ? (default, null, operation)
+            : (main.CellCoords, main.ZoneFloorId ?? "", null);
+
+    private static MainObjective RollQuest(QuestMainPool pool, WaypointSystem waypoints, Squad squad,
+        HashSet<(Vector2Int Cell, string Floor, string Operation)> usedCells)
     {
-        // Walk the pool in random order, pick the first trigger that is REACHABLE from the squad's spawn
-        // position AND not already owned by this same squad. Cross-squad collisions are intentional: two
-        // squads holding the same Quest main means they'll both route to the same trigger position — that's
-        // the PvP friction the main-objective system is designed to create. The reachability check
-        // (NavMesh.CalculatePath) prevents a Quest main on a navmesh fragment that's disconnected from the
-        // squad's spawn — bot would otherwise roam the entire map without ever being able to touch the
-        // trigger.
-        if (questPool == null || questPool.Count == 0) return null;
-        var startIdx = Random.Range(0, questPool.Count);
-        for (var i = 0; i < questPool.Count; i++)
-        {
-            var loc = questPool[(startIdx + i) % questPool.Count];
-            var triggerId = loc.Name;
-            if (string.IsNullOrEmpty(triggerId)) continue;
-
-            // Intra-squad dedup: don't roll the same Quest trigger twice for the same squad (cross-squad
-            // reuse is fine).
-            if (SquadAlreadyHasQuest(squad, triggerId)) continue;
-
-            // Reachability gate. Uses squad.SpawnPosition (captured at squad creation) as the source. If
-            // unreachable, skip and try the next pool entry.
-            if (reachableQuests != null ? !reachableQuests.Contains(loc.Id)
-                : squad != null && squad.SpawnPosition != Vector3.zero
-                    && !waypointSystem.IsReachableFromPosition(squad.SpawnPosition, loc.Position))
-            {
-                Log.Info($"{squad} skipping Quest main {triggerId}@{waypointSystem.WorldToCell(loc.Position)} — NavMesh.CalculatePath from spawn {squad.SpawnPosition} returned non-Complete");
-                continue;
-            }
-
-            return new MainObjective
-            {
-                Type = MainObjectiveType.Quest,
-                Position = loc.Position,
-                CellCoords = waypointSystem.WorldToCell(loc.Position),
-                QuestTriggerId = triggerId,
-                // Title resolution against the SPT quest DB is future work; fall back to the trigger ID for
-                // now (readable enough for the raid-review tooltip).
-                QuestTitle = triggerId,
-            };
-        }
-        return null; // pool exhausted (every reachable quest already in this squad's mains)
+        int level = squad.Leader.Bot.Profile.Info.Level;
+        var point = pool.Pick(level, p =>
+            !SquadAlreadyHasQuest(squad, p.Name) && (usedCells.Count == 0 || !usedCells.Contains((waypoints.WorldToCell(p.Position), "", null))),
+            () => Random.value, out var quest);
+        if (point == null) return null;
+        Log.Debug($"QUEST DRAW: {squad} botLevel={level} questLevel={quest.Level} activeStep={quest.Active} target={point.Name} quest={quest.Title}");
+        return new MainObjective {
+            Type = MainObjectiveType.Quest, QuestTriggerId = point.Name, QuestTitle = quest.Title,
+            Position = point.Position, CellCoords = waypoints.WorldToCell(point.Position)
+        };
     }
 
     private static bool SquadAlreadyHasQuest(Squad squad, string triggerId)

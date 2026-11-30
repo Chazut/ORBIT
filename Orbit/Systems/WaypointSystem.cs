@@ -131,6 +131,11 @@ public partial class WaypointSystem
         Log.Info("Gathering built in waypoints");
         _waypointGatherer = new WaypointGatherer(_cellSize, botsController)
         { GatherVoronRoom = string.Equals(RecordedMap, "Shoreline", System.StringComparison.OrdinalIgnoreCase) };
+        if (ServerConfig.MainObjectives.Enabled)
+        {
+            LoadQuestDestinations();
+            _waypointGatherer.HasQuestItemTarget = _questDestinations.ContainsKey;
+        }
         if (ServerConfig.Zones.QuestScavAttraction)
             _questScavs = new QuestScavAttraction(_mapId, ServerConfig.Zones.QuestScavRadius);
         var builtinWaypoints = _waypointGatherer.CollectBuiltinWaypoints(RegisterLandedAirdrop,
@@ -263,6 +268,7 @@ public partial class WaypointSystem
     /// <summary>Pump deferred work each frame and refresh player-dependent attractions every 30s.</summary>
     public void Update()
     {
+        UpdateLateQuestTriggers();
         PumpDispatchSearches();
         if (_objectiveWork.CanPump(Time.frameCount))
         {

@@ -20,6 +20,7 @@ internal sealed class QuestScavAttraction(string map, float radius)
     private readonly List<Collider> _volumes = new();
     private readonly Dictionary<int, bool> _insideByWaypoint = new();
     private readonly HashSet<string> _reported = new();
+    private bool _volumesChanged;
 
     internal void Register(TriggerWithId trigger)
     {
@@ -27,6 +28,7 @@ internal sealed class QuestScavAttraction(string map, float radius)
         if (!_triggers.TryGetValue(trigger.Id, out var triggers))
             _triggers.Add(trigger.Id, triggers = new());
         triggers.Add(trigger);
+        if (_current.Contains(trigger.Id)) _volumesChanged = true;
     }
 
     internal void Refresh(GameWorld world)
@@ -51,7 +53,8 @@ internal sealed class QuestScavAttraction(string map, float radius)
                 }
             }
 
-        if (_current.SetEquals(_wanted)) return;
+        if (!_volumesChanged && _current.SetEquals(_wanted)) return;
+        _volumesChanged = false;
         _current.Clear();
         _current.UnionWith(_wanted);
         _volumes.Clear();

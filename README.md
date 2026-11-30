@@ -35,7 +35,7 @@ Bots pursue objectives, loot, upgrade their gear and extract. Ghost Mode keeps d
 
 | Feature | What you can encounter |
 |---|---|
-| **Raid objectives** | Loot runs, hunting and visits to quest locations for PMCs and AI PlayerScavs. |
+| **Raid objectives** | PMCs and AI PlayerScavs loot, hunt and visit quest locations. Vanilla and modded quests enter the same draw when they have a reachable destination on the map. |
 | **Rush objectives** | PMC squads rush spawn sectors, boss areas, marked rooms or custom destinations. |
 | **Sniper positions** | A scoped PMC takes a firing position while squadmates guard nearby. |
 | **Ambushes & extract camps** | Squads hold hotspots or wait near extracts, using cover and sightlines. |
@@ -128,6 +128,8 @@ With Fums' Customs 1.3 backport, choose **Customs 1.3 (Fums)** in the editor. On
 [See the visual zone editor](https://imgur.com/8zGYnfK.png)
 
 ### How do I attract bots to my quest area?
+
+When a squad rolls a quest objective, it favors quests near its leader's level. A reachable step that a human player still needs for an active quest gets **4 times its usual weight**. A quest with several markers still gets one entry in the draw. Bots can visit the location of a spawned quest item and leave the item for you.
 
 By default, nearby regular scav patrols favor areas where you still need kills for tasks like **Rite of Passage**, **Long Road** and **Safe Corridor**. ORBIT checks progress every 30 seconds using the player quest data available to the host. To turn this off or adjust the default 700 m range, open **Zones and convergence → Active quest zones**, save your changes and start a raid.
 

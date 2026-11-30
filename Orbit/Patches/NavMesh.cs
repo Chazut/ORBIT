@@ -22,6 +22,7 @@ public class DoorCarverShrinkPatch : ModulePatch
     {
         Orbit.Helpers.DebugExport.WorldStarted();
         Orbit.Helpers.PerformanceJournal.RaidStarted();
+        Comfort.Common.Singleton<Orbit.Core.OrbitManager>.Instance?.WaypointSystem?.WorldStartedQuestTriggers();
         var processed = new HashSet<NavMeshDoorLink>();
         Orbit.Helpers.DoorNavMesh.Clear();
         var doorsController = UnityEngine.Object.FindObjectOfType<BotDoorsController>();
