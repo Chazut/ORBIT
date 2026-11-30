@@ -12,7 +12,8 @@ using SPTarkov.Server.Core.Utils;
 namespace Orbit.Server.Routers;
 
 [Injectable]
-public sealed class QuestDestinationsRouter(JsonUtil json, TemplateTable templates, LocaleService locales, ProfileHelper profiles) : StaticRouter(json, [
+public sealed class QuestDestinationsRouter(JsonUtil json, TemplateTable templates, LocaleService locales, ProfileHelper profiles,
+    VanillaQuestCatalogue vanilla) : StaticRouter(json, [
     new RouteAction<EmptyRequestData>("/orbit/quest-destinations", (_, _, session, _, _) =>
     {
         IEnumerable<Quest> quests = templates.Quests.Values;
@@ -24,7 +25,7 @@ public sealed class QuestDestinationsRouter(JsonUtil json, TemplateTable templat
         }
         return new ValueTask<string>(JsonSerializer.Serialize(QuestDestinations.Build(quests,
             templates.Items.Values.Where(i => i.Properties?.QuestItem == true).Select(i => i.Id.ToString()),
-            locales.GetLocaleDb())));
+            locales.GetLocaleDb(), vanilla.Contains)));
     })
 ])
 {

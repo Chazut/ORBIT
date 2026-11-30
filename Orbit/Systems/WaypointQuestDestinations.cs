@@ -6,6 +6,7 @@ using EFT.Interactive;
 using EFT.Quests;
 using Newtonsoft.Json;
 using Orbit.Entities;
+using ServerConfig = Orbit.Helpers.ServerConfig;
 using Orbit.Navigation;
 using Orbit.Quests;
 using Orbit.Sain;
@@ -72,15 +73,20 @@ public partial class WaypointSystem
         }
         catch (Exception e)
         {
-            Log.Warning($"Quest destinations unavailable for {_mapId}: {e.Message}. Using scene triggers.");
+            Log.Warning($"Quest destinations unavailable for {_mapId}: {e.Message}. "
+                + (ServerConfig.MainObjectives.IncludeModdedQuests ? "Using scene triggers." : "Vanilla quest locations cannot be verified."));
         }
     }
 
     internal QuestMainPool BuildQuestDraw(Squad squad, List<Waypoint> points, ISet<int> reachable)
     {
-        var active = new Dictionary<string, List<QuestDataClass>>(StringComparer.OrdinalIgnoreCase);
+        var config = ServerConfig.MainObjectives;
+        float multiplier = config.BoostActivePlayerQuests ? config.ActivePlayerQuestMultiplier : 1f;
+        Dictionary<string, List<QuestDataClass>> active = null;
         var world = Singleton<GameWorld>.Instance;
-        if (world != null)
+        if (multiplier > 1f && world != null)
+        {
+            active = new(StringComparer.OrdinalIgnoreCase);
             foreach (var p in world.AllAlivePlayersList)
             {
                 if (p == null || p.IsAI || p.Profile?.QuestsData == null) continue;
@@ -91,7 +97,8 @@ public partial class WaypointSystem
                     states.Add(q);
                 }
             }
-        var pool = new QuestMainPool();
+        }
+        var pool = new QuestMainPool(multiplier);
         foreach (var point in points)
         {
             if (string.IsNullOrEmpty(point.Name) || point.Target is LootItem item && (item == null || item.Item == null)
@@ -103,13 +110,16 @@ public partial class WaypointSystem
             if (!_questDestinations.TryGetValue(key, out var quests)
                 && !_questDestinations.TryGetValue(trigger != null ? trigger.name : point.Name, out quests))
             {
-                pool.Add(point, null, false);
+                // A scene-only marker has no proven origin. In vanilla-only mode an addon
+                // trigger must not get a second chance as an anonymous quest objective.
+                if (config.IncludeModdedQuests) pool.Add(point, null, false);
                 continue;
             }
             foreach (var quest in quests)
             {
+                if (!config.IncludeModdedQuests && !quest.IsVanilla) continue;
                 bool needed = false;
-                if (active.TryGetValue(quest.QuestId, out var states))
+                if (active != null && active.TryGetValue(quest.QuestId, out var states))
                     foreach (var state in states)
                         if (state.CompletedConditions?.Contains(quest.ConditionId) != true) { needed = true; break; }
                 pool.Add(point, quest, needed);

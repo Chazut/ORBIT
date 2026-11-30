@@ -5,7 +5,7 @@ using Orbit.Quests;
 
 namespace Orbit.Sain;
 
-internal sealed class QuestMainPool
+internal sealed class QuestMainPool(float activeMultiplier)
 {
     private sealed class Group(string title, int level)
     {
@@ -25,11 +25,11 @@ internal sealed class QuestMainPool
         group.Points[point] = active || group.Points.TryGetValue(point, out bool previous) && previous;
     }
 
-    internal static float Weight(int botLevel, int questLevel, bool active)
+    internal float Weight(int botLevel, int questLevel, bool active)
     {
         float levelWeight = botLevel > 0 && questLevel > 0
             ? 1f + 3f / (1f + Math.Abs(botLevel - questLevel) / 5f) : 1f;
-        return active ? 4f * levelWeight : levelWeight;
+        return active ? activeMultiplier * levelWeight : levelWeight;
     }
 
     // Draw once per quest, independently of how many colliders or destinations it has.

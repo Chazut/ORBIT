@@ -22,6 +22,16 @@
         <OrbitSlider T="float" @bind-Value="Cfg.MainObjectives.LootWeightScale" Label="Loot weight" Min="0f" Max="5f" Step="0.1f" Fmt="0.#" />
     </SettingsCard>
 
+    <SettingsCard Title="Quest selection" OnReset="ResetQuestSelection">
+        <OrbitSwitch @bind-Value="Cfg.MainObjectives.IncludeModdedQuests" Label="Include modded quests"
+                     Tooltip="Allow squads to visit quest locations added by mods." />
+        <OrbitSwitch @bind-Value="Cfg.MainObjectives.BoostActivePlayerQuests" Label="Favor active player quests"
+                     Tooltip="Give extra weight to quests with a reachable step a human player in the raid still needs." />
+        <OrbitSlider T="float" @bind-Value="Cfg.MainObjectives.ActivePlayerQuestMultiplier" Label="Active player quest multiplier"
+                     Min="1f" Max="10f" Step="0.5f" Fmt="0.#" Unit="×" Disabled="@(!Cfg.MainObjectives.BoostActivePlayerQuests)"
+                     Tooltip="At 4×, an active quest gets four times its usual draw weight. At 1×, player progress has no effect." />
+    </SettingsCard>
+
     <SettingsCard Title="Pull strengths" OnReset="ResetPulls">
         <OrbitSlider T="float" @bind-Value="Cfg.MainObjectives.AttractionMagnitude" Label="Main pull strength"
                      Min="0f" Max="20f" Step="0.5f" Fmt="0.#"
@@ -66,7 +76,15 @@
 
 @code {
     // Only the fields shown on this page (ExtractOnAllCompleted and the time windows live on Extraction).
-    private void ResetPage() { ResetGoalSystem(); ResetPulls(); ResetTimers(); ResetMovement(); }
+    private void ResetPage() { ResetGoalSystem(); ResetQuestSelection(); ResetPulls(); ResetTimers(); ResetMovement(); }
+
+    private void ResetQuestSelection()
+    {
+        var d = new MainObjectivesConfig();
+        Cfg.MainObjectives.IncludeModdedQuests = d.IncludeModdedQuests;
+        Cfg.MainObjectives.BoostActivePlayerQuests = d.BoostActivePlayerQuests;
+        Cfg.MainObjectives.ActivePlayerQuestMultiplier = d.ActivePlayerQuestMultiplier;
+    }
 
     private void ResetGoalSystem()
     {

@@ -5,7 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Shared/QuestDestination.cs" />
+    <Compile Include="../../Shared/QuestSelectionSettings.cs" />
     <Compile Include="../../Orbit.Server/QuestDestinations.cs" />
+    <Compile Include="../../Orbit.Server/VanillaQuestCatalogue.cs" />
     <Compile Include="../../Orbit/Sain/QuestMainPool.cs" />
     <Compile Include="../../Orbit/Systems/WaypointQuestDestinations.cs" />
     <Reference Include="SPTarkov.Server.Core" HintPath="$(SptServer)/SPTarkov.Server.Core.dll" />

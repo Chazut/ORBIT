@@ -4,6 +4,7 @@ namespace Orbit.Quests;
 public sealed class QuestDestination
 {
     public string QuestId { get; set; } = "";
+    public bool IsVanilla { get; set; }
     public string Title { get; set; } = "";
     public int Level { get; set; }
     public string ConditionId { get; set; } = "";

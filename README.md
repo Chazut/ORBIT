@@ -129,7 +129,7 @@ With Fums' Customs 1.3 backport, choose **Customs 1.3 (Fums)** in the editor. On
 
 ### How do I attract bots to my quest area?
 
-When a squad rolls a quest objective, it favors quests near its leader's level. A reachable step that a human player still needs for an active quest gets **4 times its usual weight**. A quest with several markers still gets one entry in the draw. Bots can visit the location of a spawned quest item and leave the item for you.
+When a squad rolls a quest objective, it favors quests near its leader's level. Under **Main objectives > Quest selection**, **Include modded quests** and **Favor active player quests** are both on by default. A quest with a reachable step that a human player still needs gets **4 times its usual weight**. You can change the multiplier or turn off the bonus to use the regular level weighting. A quest with several markers still gets one entry in the draw. Bots can visit the location of a spawned quest item and leave the item for you.
 
 By default, nearby regular scav patrols favor areas where you still need kills for tasks like **Rite of Passage**, **Long Road** and **Safe Corridor**. ORBIT checks progress every 30 seconds using the player quest data available to the host. To turn this off or adjust the default 700 m range, open **Zones and convergence → Active quest zones**, save your changes and start a raid.
 

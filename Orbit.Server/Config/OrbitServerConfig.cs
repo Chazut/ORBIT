@@ -191,7 +191,7 @@ public class PlayerScavConfig
 }
 
 /// <summary>F12 "08. Main objectives" global knobs (per-archetype values live in Personalities).</summary>
-public class MainObjectivesConfig
+public class MainObjectivesConfig : Orbit.Quests.QuestSelectionSettings
 {
     public float QuestWeightScale { get; set; } = 1f;
     public float KillsWeightScale { get; set; } = 1f;

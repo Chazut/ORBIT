@@ -91,7 +91,7 @@ public static class ServerConfig
         [JsonIgnore] public Vector2 TimeExtractWindow => new Vector2(TimeExtractWindowMin, TimeExtractWindowMax);
     }
 
-    public sealed class MainObjectivesSection
+    public sealed class MainObjectivesSection : Orbit.Quests.QuestSelectionSettings
     {
         [JsonProperty("quest_weight_scale")] public float QuestWeightScale = 1f;
         [JsonProperty("kills_weight_scale")] public float KillsWeightScale = 1f;

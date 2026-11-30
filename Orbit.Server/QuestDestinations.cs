@@ -8,7 +8,7 @@ namespace Orbit.Server;
 internal static class QuestDestinations
 {
     internal static List<QuestDestination> Build(IEnumerable<Quest> quests, IEnumerable<string> specialItems,
-        IReadOnlyDictionary<string, string> locales)
+        IReadOnlyDictionary<string, string> locales, Func<Quest, bool> isVanilla)
     {
         var byId = quests.ToDictionary(q => q.Id.ToString(), StringComparer.OrdinalIgnoreCase);
         var items = specialItems.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -58,6 +58,7 @@ internal static class QuestDestinations
         var result = new List<QuestDestination>();
         foreach (var (id, quest) in byId)
         {
+            var vanilla = isVanilla(quest);
             foreach (var condition in quest.Conditions?.AvailableForFinish ?? [])
             {
                 var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -77,7 +78,7 @@ internal static class QuestDestinations
                 targets.RemoveWhere(string.IsNullOrWhiteSpace);
                 if (targets.Count == 0) continue;
                 result.Add(new QuestDestination {
-                    QuestId = id, ConditionId = condition.Id.ToString(), Level = levels[id],
+                    QuestId = id, IsVanilla = vanilla, ConditionId = condition.Id.ToString(), Level = levels[id],
                     Title = locales.GetValueOrDefault(quest.Name ?? "") ?? quest.QuestName ?? id,
                     Targets = targets.ToArray(), Maps = maps.ToArray()
                 });

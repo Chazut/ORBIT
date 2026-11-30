@@ -45,6 +45,10 @@ namespace Orbit
     internal static class Log { internal static void Warning(string warning) => Console.WriteLine(warning); }
 }
 namespace Orbit.Entities { public class Squad { public Vector3 SpawnPosition = new(1); } }
+namespace Orbit.Helpers
+{
+    internal static class ServerConfig { internal static Orbit.Quests.QuestSelectionSettings MainObjectives = new(); }
+}
 namespace Orbit.Navigation { public record Waypoint(int Id, string Name, object Target, Vector3 Position); }
 namespace Orbit.Systems
 {
