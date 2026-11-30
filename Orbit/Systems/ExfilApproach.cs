@@ -13,6 +13,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
 {
     private readonly OperationRouteSearch _route = new();
     private readonly OperationProgress _progress = new();
+    private WoodsLakeRoute _lake;
     private readonly List<Vector3> _history = new();
     private readonly List<Vector3> _aheadHistory = new();
     private const float ArrivalSqr = 2f * 2f;
@@ -93,6 +94,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         if (!_enabled)
         {
             _enabled = true;
+            _lake = WoodsLakeRoute.Between(waypoints.RecordedMap, agent.Position, target);
             MovementSystem.StopExfilApproach(agent);
             objective.Status = ObjectiveStatus.Moving;
         }
@@ -100,7 +102,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         var now = Time.time;
         _elapsed += _lastTick > 0 ? Mathf.Clamp(now - _lastTick, 0, 1) : 0;
         _lastTick = now;
-        if (_progress.Observe(agent.Position, target, _elapsed)) { _lastAdvance = _elapsed; _bunkerRetries = 0; }
+        if (_progress.Observe(agent.Position, _lake.Current ?? target, _elapsed)) { _lastAdvance = _elapsed; _bunkerRetries = 0; }
         if (_stage == BunkerStage.Gate && OperateGate(exit.ExfilGate, now)) return true;
         if (_walking)
         {
@@ -109,6 +111,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
             {
                 OperationRouteSearch.Remember(_history, _leg);
                 _progress.ReachedLeg(); _walking = false;
+                if (_lake.Advance(_leg)) _progress.Reset();
                 _failures = _progress.Stalled(_elapsed) ? Mathf.Min(2, _failures + 1) : 0;
                 Report("reached", $"point={_leg}");
             }
@@ -173,14 +176,19 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
             _aheadHistory.AddRange(_history);
             OperationRouteSearch.Remember(_aheadHistory, _leg);
         }
-        if (!FindLeg(_leg, target, _aheadHistory, 0, out _aheadLeg, out _aheadFinal) && _route.Pending)
+        if (!FindLeg(_leg, target, _aheadHistory, 0, out _aheadLeg, out _aheadFinal, preview: _walking) && _route.Pending)
             waypoints.ContinueOperationWork(this);
     }
 
-    private bool FindLeg(Vector3 origin, Vector3 target, List<Vector3> history, int failures, out Vector3 point, out bool final)
-        => _route.Find(origin, target, out point, out final, failures, history, floorAware: true, allowedPoint: AllowedPoint,
-            finalPoint: _stage == BunkerStage.Gate ? _gateStep.InteractionCheck
-                : _stage == BunkerStage.Room ? InsideRoom : null, localAccess: _stage != BunkerStage.None);
+    private bool FindLeg(Vector3 origin, Vector3 target, List<Vector3> history, int failures, out Vector3 point, out bool final, bool preview = false)
+    {
+        var lake = _lake;
+        if (preview) lake.Advance(origin); // Look ahead without consuming a checkpoint before arrival.
+        var guide = lake.Current;
+        return _route.Find(origin, guide ?? target, out point, out final, failures, history, floorAware: true, allowedPoint: AllowedPoint,
+            finalPoint: _stage == BunkerStage.Gate ? _gateStep.InteractionCheck : _stage == BunkerStage.Room ? InsideRoom : null,
+            localAccess: _stage != BunkerStage.None && !guide.HasValue, onwardDestination: guide.HasValue ? target : null);
+    }
 
     private void ClearSearch()
     {
@@ -195,7 +203,8 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         ClearSearch();
         _walking = true; _finalLeg = final; _issuedAt = _elapsed;
         agent.Objective.DispatchTime = Time.time; agent.Objective.ArrivalPath = null;
-        Report("leg", $"point={_leg} final={final} remaining={Vector3.Distance(agent.Position, target):F1}m prepared={prepared}");
+        var shore = !final && _lake.Current is { } guide ? $" shoreTarget={guide}" : "";
+        Report("leg", $"point={_leg} final={final} remaining={Vector3.Distance(agent.Position, target):F1}m prepared={prepared}{shore}");
     }
 
     private bool UpdateBunkerStage(Waypoint exit)

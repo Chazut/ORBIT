@@ -118,7 +118,7 @@ namespace Orbit.Navigation
         public void Reset() { }
         public bool Find(Vector3 from, Vector3 target, out Vector3 point, out bool final, int retries,
             List<Vector3> history, bool floorAware, Func<Vector3, bool> allowedPoint,
-            Func<Vector3, bool> finalPoint, bool localAccess)
+            Func<Vector3, bool> finalPoint, bool localAccess, Vector3? onwardDestination = null)
         {
             point = target; RouteCorners = [from, target]; final = true;
             return finalPoint?.Invoke(target) ?? true;
@@ -140,6 +140,7 @@ namespace Orbit.Systems
     {
         internal void RegisterUnlockedRoom(Agent actor, Door door) { }
         private string _mapId = "woods";
+        internal string RecordedMap => _mapId;
         private readonly FrameSearchQueue _dispatchQueue = new(clock: () => 0);
         public void Add(Waypoint point) => _exfilPoints.Add(point);
         internal bool TryOperationWork(IObjectiveWork work) => true;

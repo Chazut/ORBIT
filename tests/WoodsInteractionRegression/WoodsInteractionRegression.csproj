@@ -9,6 +9,7 @@
     <Compile Include="../../Orbit/Navigation/ExfilArrival.cs" />
     <Compile Include="../../Orbit/Entities/Entity.cs" />
     <Compile Include="../../Orbit/Navigation/WoodsBunkerAccess.cs" />
+    <Compile Include="../../Orbit/Navigation/WoodsLakeRoute.cs" />
     <Compile Include="../../Orbit/Navigation/NearestExfilSearch.cs" />
     <Compile Include="../../Orbit/Navigation/OperationProgress.cs" />
     <Compile Include="../../Orbit/Systems/FrameSearchQueue.cs" />
