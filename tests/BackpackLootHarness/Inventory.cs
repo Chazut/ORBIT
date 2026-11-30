@@ -37,7 +37,7 @@ namespace EFT.Interactive { public class LootItem { public Item Item; } }
 namespace EFT.InventoryLogic
 {
     public record NoFreeSpaceError(Item Item);
-    public enum EquipmentSlot { Backpack, SecuredContainer, FirstPrimaryWeapon, SecondPrimaryWeapon, Holster }
+    public enum EquipmentSlot { Backpack, SecuredContainer, FirstPrimaryWeapon, SecondPrimaryWeapon, Holster, Pockets, TacticalVest, ArmBand }
     public enum ItemRotation { Horizontal, Vertical }
     public enum EItemPinLockState { Free, Locked }
     public record LocationInGrid(int x, int y, ItemRotation r);
@@ -70,7 +70,11 @@ namespace EFT.InventoryLogic
         }
     }
     public class CompoundItem : Item { public Grid[] Grids = []; }
-    public class Meds : Item { }
+    public class Meds : Item
+    {
+        public MedKitComponent MedKitComponent;
+        public HealthEffectsComponent HealthEffectsComponent = new();
+    }
     public class ThrowWeap : Item { }
     public class KeyComponent { }
     public class DogtagComponent { }
@@ -138,7 +142,7 @@ namespace EFT.InventoryLogic
     public record TransferResult(Item TargetItem) : ITransferOrMergeResult;
     public record SortResult(Action RollBack, Action Execute) : IOperationResult;
     public record Reply(bool Succeed);
-    public class InventoryController : IAntiRMTItemController
+    public partial class InventoryController : IAntiRMTItemController
     {
         public InventoryController Inventory => this;
         public Equipment Equipment = new();

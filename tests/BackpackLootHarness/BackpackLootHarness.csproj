@@ -4,6 +4,7 @@
     <Compile Include="../../Orbit/Looting/WeaponSwap/MagazineReserve.Essentials.cs" />
     <Compile Include="../../Orbit/Looting/BackpackLayout.cs" />
     <Compile Include="../../Orbit/Looting/RaidLootPlacement.cs" />
+    <Compile Include="../../Orbit/Looting/MedicalLootReserve.cs" />
     <Compile Include="../../Orbit/Looting/OrbitLootHandler.Backpack.cs" />
   </ItemGroup>
 </Project>

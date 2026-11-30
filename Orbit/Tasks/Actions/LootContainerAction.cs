@@ -215,10 +215,14 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
                 case WaypointCategory.Corpse:
                     if (state.ItemsTaken)
                     {
-                        // At least one item taken — squad has consumed what they came for. Squad-wide
-                        // blacklist.
-                        agent.Squad?.CompletedPoiIds.Add(location.Id);
-                        Log.Debug($"{agent} blacklisted {location} for {agent.Squad} (items taken, squad memory size={agent.Squad?.CompletedPoiIds.Count})");
+                        // One member's surplus medicine may cover a different member's shortage.
+                        if (stats?.UncollectedMedicines > 0)
+                            agent.ValueSkippedPoiIds.Add(location.Id);
+                        else
+                        {
+                            agent.Squad?.CompletedPoiIds.Add(location.Id);
+                            Log.Debug($"{agent} blacklisted {location} for {agent.Squad} (items taken, squad memory size={agent.Squad?.CompletedPoiIds.Count})");
+                        }
                         // A fully-looted corpse anchor must not hold the squad for the rest of its wait
                         // window: once no other member is still working the corpse, expire the wait so the
                         // squad re-picks and moves out together.
@@ -558,6 +562,11 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
     private static void ApplyValueSkipBlacklist(Agent agent, Waypoint location, LootStats stats)
     {
         if (agent?.Squad == null) return;
+        if (stats?.UncollectedMedicines > 0)
+        {
+            agent.ValueSkippedPoiIds.Add(location.Id);
+            return;
+        }
         if (IsBotScavProfile(agent))
         {
             agent.Squad.CompletedPoiIds.Add(location.Id);

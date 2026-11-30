@@ -2,6 +2,8 @@ using EFT.Interactive;
 using EFT.InventoryLogic;
 using Orbit.Looting;
 
+MedicalReserveTests.Run(Check);
+
 static void Check(bool result, string message)
 {
     if (!result) throw new Exception(message);

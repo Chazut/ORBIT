@@ -21,6 +21,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     // Fallback per-slot threshold for bots without an archetype-resolved value (PlayerScavs, or PMCs while
     // SAIN attach is pending).
     internal const float DefaultMinPickupPrice = 5000f;
+    private MedicalLootReserve _medicalReserve;
     private const int ContainerOpenAnimMs = 2500;
     private const int InitialSearchMs = 1500;
     private const int PerItemRevealMs = 400;
@@ -205,6 +206,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         Stats.LastItemsTaken = false;
         Stats.LastMaxPerSlotSeen = 0f;
         Stats.LastHadBypassItem = false;
+        Stats.UncollectedMedicines = 0;
         _swappedWeaponIds.Clear();
         _allowWeaponSwapPath = false;
         BumpLootActivity();
@@ -1427,14 +1429,14 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             // NotApplicable: fall through to default loot path.
         }
 
-        if (!ValidatePickup(entry, out var name, out var price, out var pricePerSlot, out var inventoryController)) return false;
+        if (!ValidatePickup(entry, out var name, out var price, out var pricePerSlot, out var inventoryController, out bool medicine)) return false;
         var place = await FindCargoPlaceAsync(entry.Item, inventoryController, ct);
         if (!place.Succeeded) return false;
 
         Log.Debug($"OrbitLootHandler.Transfer({Nick}): TRY {name} at {entry.Path} (price={price:N0}₽, perSlot={pricePerSlot:N0}₽)");
         var success = await RunTransactionAsync(place, name, ct);
         CheckSession(ct);
-        if (success) RecordPickup(entry.Item, name, price, entry.Path);
+        if (success) RecordPickup(entry.Item, name, price, entry.Path, medicine);
         return success;
     }
 
@@ -1519,7 +1521,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     {
         CheckSession(ct);
         var entry = new DrainEntry(item, "");
-        if (!ValidatePickup(entry, out var name, out var price, out var pricePerSlot, out var inventoryController)) return false;
+        if (!ValidatePickup(entry, out var name, out var price, out var pricePerSlot, out var inventoryController, out bool medicine)) return false;
         var player = _bot.GetPlayer;
         // Dormant fast path: the kneel animation callback would never fire on a disabled body — run the
         // transaction directly (identical data op; the world item is consumed by the transaction).
@@ -1531,7 +1533,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             if (!place.Succeeded) return false;
             var taken = await RunTransactionAsync(place, name, ct);
             CheckSession(ct);
-            if (taken) RecordPickup(item, name, price, entry.Path);
+            if (taken) RecordPickup(item, name, price, entry.Path, medicine);
             return taken;
         }
 
@@ -1552,7 +1554,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             Log.Debug($"OrbitLootHandler.Loose({Nick}): TRY {name} (price={price:N0}₽, perSlot={pricePerSlot:N0}₽, kneel done)");
             var success = await RunTransactionAsync(place, name, ct);
             CheckSession(ct);
-            if (success) RecordPickup(item, name, price, entry.Path);
+            if (success) RecordPickup(item, name, price, entry.Path, medicine);
             return success;
         }
         catch (System.OperationCanceledException) { throw; }
@@ -1570,9 +1572,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }
     }
 
-    private bool ValidatePickup(DrainEntry entry, out string name, out float price, out float pricePerSlot, out InventoryController inventoryController)
+    private bool ValidatePickup(DrainEntry entry, out string name, out float price, out float pricePerSlot,
+        out InventoryController inventoryController, out bool medicine)
     {
         name = null; price = 0f; pricePerSlot = 0f;
+        medicine = false;
         var item = entry.Item;
         inventoryController = _bot.GetPlayer?.InventoryController;
         if (inventoryController == null || item == null)
@@ -1583,6 +1587,18 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         name = item.LocalizedName();
         price = ItemPriceLookup.GetPrice(item);
         pricePerSlot = ItemPriceLookup.GetPricePerSlot(item);
+        if (item is Meds med)
+        {
+            _medicalReserve ??= new MedicalLootReserve();
+            string need = _medicalReserve.Needed(inventoryController, med, out medicine);
+            if (medicine) Stats.UncollectedMedicines++;
+            if (need != null)
+            {
+                Stats.LastHadBypassItem = true;
+                Log.Debug($"OrbitLootHandler.Pickup({Nick}): {name} at {entry.Path} bypasses value gate (medical reserve: {need}, perSlot={pricePerSlot:N0}₽)");
+                return true;
+            }
+        }
         // Currency / frag grenades / dogtags bypass the value gate and the scav random roll.
         if (IsValueGateBypass(item, out var bypassReason))
         {
@@ -1684,8 +1700,9 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }
     }
 
-    private void RecordPickup(Item item, string name, float price, string path)
+    private void RecordPickup(Item item, string name, float price, string path, bool medicine = false)
     {
+        if (medicine) Stats.UncollectedMedicines--;
         Stats.InventoryValue += price;
         Stats.TotalGained = Stats.InventoryValue - Stats.SpawnValue;
         Stats.LastItemsTaken = true;

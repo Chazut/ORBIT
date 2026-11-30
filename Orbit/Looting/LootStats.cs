@@ -19,4 +19,6 @@ public class LootStats
     /// a no-take is treated as a transient transaction failure rather than a threshold rejection.
     /// </summary>
     public bool LastHadBypassItem;
+    // An inspection can leave cheap medicine behind that another squad member needs.
+    internal int UncollectedMedicines;
 }
