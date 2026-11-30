@@ -9,16 +9,17 @@ public sealed class MemberWaypointRejections
 {
     private const float RetryCooldown = 15f;
     private const float MinimumRetryDelay = 3f;
-    private enum Reason { Route, Door, Temporary, Edge }
+    private enum Reason { Route, Door, Temporary, Edge, LootRoute }
     private struct Entry
     {
-        public Vector3 Origin;
+        public Vector3 Origin, Target;
         public float Until, Minimum;
         public Reason Reason;
     }
     private readonly Dictionary<int, Entry> entries = new();
     private static bool Active(Entry e, Vector3 origin, float now)
-        => now < e.Until && (now < e.Minimum || (origin - e.Origin).sqrMagnitude < (e.Reason == Reason.Edge ? 4f : 25f));
+        => (e.Reason == Reason.LootRoute || now < e.Until)
+            && (now < e.Minimum || (origin - e.Origin).sqrMagnitude < (e.Reason == Reason.Edge ? 4f : 25f));
     private readonly List<int> expired = new();
     public bool Contains(int id, Vector3 origin, float now)
     {
@@ -36,10 +37,26 @@ public sealed class MemberWaypointRejections
         => Record(id, origin, now, RetryCooldown, MinimumRetryDelay, door ? Reason.Door : Reason.Route);
     public bool RejectEdge(int id, Vector3 origin, float now)
         => Record(id, origin, now, 10f, 0f, Reason.Edge);
+    public bool RejectLootRoute(int id, Vector3 origin, Vector3 target, float now)
+        => Record(id, origin, now, RetryCooldown, MinimumRetryDelay, Reason.LootRoute, target);
+
+    public void AccessOpenedNear(Vector3 door)
+    {
+        if (entries.Count == 0) return;
+        expired.Clear();
+        foreach (var pair in entries)
+        {
+            var e = pair.Value;
+            if (e.Reason == Reason.LootRoute &&
+                ((door - e.Target).sqrMagnitude <= 144f || (door - e.Origin).sqrMagnitude <= 144f))
+                expired.Add(pair.Key);
+        }
+        foreach (int id in expired) entries.Remove(id);
+    }
     // Claims and inventory eligibility are not evidence of a broken route.
     public bool RejectTemporarily(int id, Vector3 origin, float now)
         => Record(id, origin, now, 1f, 1f, Reason.Temporary);
-    private bool Record(int id, Vector3 origin, float now, float delay, float minimum, Reason reason)
+    private bool Record(int id, Vector3 origin, float now, float delay, float minimum, Reason reason, Vector3 target = default)
     {
         if (Contains(id, origin, now)) return false;
         if (entries.Count >= 64)
@@ -48,7 +65,7 @@ public sealed class MemberWaypointRejections
             foreach (var e in entries) if (e.Value.Until < until) { oldest = e.Key; until = e.Value.Until; }
             entries.Remove(oldest);
         }
-        entries[id] = new Entry { Origin = origin, Until = now + delay, Minimum = now + minimum, Reason = reason };
+        entries[id] = new Entry { Origin = origin, Target = target, Until = now + delay, Minimum = now + minimum, Reason = reason };
         return true;
     }
     public void AddTo(HashSet<int> excluded, Vector3 origin, float now)

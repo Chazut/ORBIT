@@ -18,6 +18,7 @@ namespace Orbit.Systems;
 /// </summary>
 public class DoorSystem
 {
+    internal event System.Action<Vector3> AccessOpened;
     public readonly Door[] Doors;
     private readonly DoorSpatialIndex _spatial = new();
     // Allocated only for leaves which have actually refused an interaction.
@@ -126,6 +127,9 @@ public class DoorSystem
         if (obj is not Door door || door.Collider == null) return;
         if (prevState != nextState) _refusedOpens.Remove(door.GetInstanceID());
         _spatial.Update(door);
+        if ((prevState != EDoorState.Open && nextState == EDoorState.Open) ||
+            (prevState == EDoorState.Locked && nextState == EDoorState.Shut))
+            AccessOpened?.Invoke(door.transform.position);
         if (IsPassable(prevState) == IsPassable(nextState)) return; // collision verdict unchanged
         var passable = IsPassable(nextState);
 

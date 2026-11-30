@@ -27,6 +27,7 @@ CampWatchTests.Run(Check);
 VoronLootTests.Run(Check);
 FactoryDrawerTests.Run(Check);
 RaidRetryTests.Run(Check, args);
+ShurikLootTests.Run(Check);
 RecordedRoutesTests.Run(Check);
 
 var solo = new Scenario();

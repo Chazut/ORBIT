@@ -165,6 +165,12 @@ public partial class WaypointSystem
 
     private static void RejectMemberAccess(Agent member, Waypoint pick, string reason)
     {
+        if (reason == "unreachable" && pick.Category is WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot)
+        {
+            if (member.AccessRejectedPoiIds.RejectLootRoute(pick.Id, member.Position, pick.Position, Time.time))
+                Log.Info($"{member} loot route rejected: {pick} retry=changed-approach-or-nearby-door approachReset=5m origin={member.Position}");
+            return;
+        }
         if (member.AccessRejectedPoiIds.Reject(pick.Id, member.Position, Time.time, reason!="unreachable"))
             Log.Info($"{member} member access cooldown: {pick} reason={reason} retry=15s minimumRetry=3s approachReset=5m origin={member.Position}");
     }

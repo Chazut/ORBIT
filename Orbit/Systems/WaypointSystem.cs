@@ -2265,8 +2265,11 @@ public partial class WaypointSystem
     private bool IsWaypointReachable(Waypoint loc, Squad squad, Vector3? memberOrigin = null, Agent member = null)
     {
         var squadId = squad?.Id ?? -1;
+        // A member testing a physical pickup can be on a different island or side
+        // of a partition from the leader. Its negative result is stored per member.
+        bool personalLootRoute = member != null && loc.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot;
         HashSet<int> unreachableForSquad = null;
-        if (squadId >= 0
+        if (!personalLootRoute && squadId >= 0
             && _squadUnreachable.TryGetValue(squadId, out unreachableForSquad)
             && unreachableForSquad.Contains(loc.Id))
         {
@@ -2342,7 +2345,7 @@ public partial class WaypointSystem
         // No global removal: mark for THIS squad only. The old code queued the waypoint for global removal
         // here, which meant a single squad with a bad spawn leader could purge waypoints that were perfectly
         // reachable from every other squad.
-        if (squadId >= 0)
+        if (!personalLootRoute && squadId >= 0)
         {
             if (unreachableForSquad == null)
             {
@@ -2351,7 +2354,7 @@ public partial class WaypointSystem
             }
             unreachableForSquad.Add(loc.Id);
         }
-        Log.Debug($"{loc.Category} {loc} unreachable from {squad?.Leader} pos {origin} (path status={path.status}, member={memberOrigin.HasValue}); per-squad cache, not globally purged");
+        Log.Debug($"{loc.Category} {loc} unreachable from {member ?? squad?.Leader} pos {origin} (path status={path.status}, personalLootRoute={personalLootRoute})");
         return false;
     }
 
