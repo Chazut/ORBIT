@@ -71,6 +71,7 @@ public partial class MovementSystem
 
             if (!agent.IsActive)
             {
+                agent.Movement.Spacing.Cancel();
                 agent.Movement.DoorRecovery.Reset();
                 agent.Stuck.TravelProgress.Reset();
                 ObserveRescueProgress(agent, paused: true);
@@ -150,6 +151,11 @@ public partial class MovementSystem
                 continue;
             }
 
+            if (TryMakeRoom(agent, liveAgents))
+            {
+                ObserveRescueProgress(agent, paused: true);
+                continue;
+            }
             ObserveAwakeRecovery(agent);
             ObserveRescueProgress(agent);
 
@@ -163,6 +169,34 @@ public partial class MovementSystem
             using (MeasureMovement(TransitionPhase.MovementAwake, "awake movement", agent))
                 UpdateMovement(agent);
         }
+    }
+
+    private static bool TryMakeRoom(Agent agent, List<Agent> bodies)
+    {
+        var spacing = agent.Movement.Spacing;
+        var now = Time.time;
+        if (!spacing.Due(now)) return false;
+        if (!BodySpacing.CanYield(agent) || agent.Bot.Memory.IsUnderFire || agent.Bot.Memory.GoalEnemy?.IsVisible == true
+            || agent.GrenadeInterruptions?.Armed(now) == true || now < agent.Movement.DoorInteractHoldUntil
+            || agent.Movement.Travel?.Paused == true || agent.LootHandler?.LootTaskRunning == true
+            || agent.Squad?.Rush?.Sniper?.IsPostShift(agent) == true || GhostBodyTransition.Busy(agent.Player))
+        {
+            spacing.Defer(now);
+            return false;
+        }
+        if (!spacing.TryStep(agent, bodies, now, out var direction)) return false;
+        var player = agent.Player;
+        if (BotGroundPlacement.IsLedgeAhead(player, direction, LedgeLookahead, out _, out _))
+        {
+            spacing.Cancel();
+            return false;
+        }
+        if (player.Physical.Sprinting) player.EnableSprint(false);
+        agent.Bot.Mover.SetTargetMoveSpeed(.65f);
+        player.CharacterController.SetSteerDirection(direction);
+        player.Move(CalcMoveDirection(direction, player.Rotation));
+        agent.Movement.AwakeMotion.Remember(agent, direction);
+        return true;
     }
 
     private static PerformanceJournal.WorkScope MeasureMovement(TransitionPhase phase, string operation, Agent agent = null)

@@ -78,6 +78,7 @@ public enum MovementUrgency
 
 public class Movement
 {
+    internal readonly Orbit.Systems.BodySpacing Spacing = new();
     internal readonly Orbit.Systems.SquadTravelMotion SquadTravel = new();
     internal readonly Orbit.Systems.MovementFailureHistory Failures = new();
     internal readonly Orbit.Systems.SprintControl SprintControl = new();

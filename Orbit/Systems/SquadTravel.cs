@@ -90,7 +90,7 @@ internal static class SquadTravel
         return state.HasLane && Vector3.Dot(delta, state.Forward) > .5f ? delta.normalized : ordinary;
     }
 
-    private static bool TryLane(Vector3 from, Vector3 candidate, out Vector3 target)
+    internal static bool TryLane(Vector3 from, Vector3 candidate, out Vector3 target)
     {
         target = default;
         if (!NavMesh.SamplePosition(candidate, out var hit, .55f, NavMesh.AllAreas)

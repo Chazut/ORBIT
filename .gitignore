@@ -35,6 +35,8 @@ tests/
 !/tests/QuestSelectionRegression/
 !/tests/LoggingSettingsHarness/
 !/tests/PatrolMedicineHarness/
+!/tests/SquadTravelHarness/
+/tests/SquadTravelHarness/*.Generated.cs
 !/tests/ExtractionHarness/
 /tests/ExtractionHarness/*.Generated.cs
 /tests/ExtractionHarness/check_dashboard.py
