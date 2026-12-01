@@ -18,6 +18,7 @@ namespace Orbit.Entities;
 public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskScores)
 {
     public bool IsActive;
+    internal BaseBrain ManagedBrain;
     public bool IsLeader;
     public Squad Squad;
 

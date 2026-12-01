@@ -6,6 +6,7 @@ namespace UnityEngine
 {
     public readonly record struct Vector2Int(int x, int y)
     {
+        public static Vector2Int operator +(Vector2Int a, Vector2Int b) => new(a.x+b.x,a.y+b.y);
         public static Vector2Int operator -(Vector2Int a, Vector2Int b) => new(a.x-b.x, a.y-b.y);
     }
     public readonly partial record struct Vector3(float x, float y, float z)
@@ -98,7 +99,8 @@ namespace Orbit.Systems
         public bool DispatchPending(object entity) => Pending;
         public bool IsSquadKnownUnreachable(Squad squad,int id) => Unreachable.Contains(id);
         public bool IsUnavailableLooseLoot(Waypoint point) => point.Target == null;
-        private bool WasCorpseKilledBySquad(int id,int squad) => _waypointCells.ContainsKey(id);
+        internal readonly HashSet<int> SquadKills = [];
+        private bool WasCorpseKilledBySquad(int id,int squad) => SquadKills.Contains(id);
         private bool IsWaypointReachable(Waypoint point,Squad squad) => !Unreachable.Contains(point.Id);
         private bool HasFailedDoorOnPath(Squad squad,Waypoint point) => false;
         private bool IsSquadPmc(Squad squad) => true;
@@ -112,8 +114,8 @@ namespace Orbit.Systems
 public static class Log { public static void Debug(string message) { } public static void Info(string message) { } }
 public static class ServerConfig
 {
-    public static class Loot { public static bool LootingEnabled = true; }
-    public static class MainObjectives { public const float LootValueTimeoutSeconds = 60f; }
+    public static class Loot { public static bool LootingEnabled = true, CorpseRequiresSightOrSquadKill = true; public const float DetectDistance = 80; }
+    public static class MainObjectives { public const float LootValueTimeoutSeconds = 60f, SameFloorLootYTolerance = 1.75f; }
 }
 public static class LootMainEntry
 {

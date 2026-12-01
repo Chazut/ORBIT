@@ -233,6 +233,7 @@ public class OrbitBrainLayer : CustomLayer
 
         _agent = _orbit.AddAgent(BotOwner);
         if (_agent == null) throw new InvalidOperationException("ORBIT agent attachment was refused");
+        _agent.ManagedBrain = _brain;
         // BigBrain constructs this layer inside AICoreAgent's constructor, before Brain.Agent is
         // assigned. Read the strategy directly: no selected layer yet is normal during spawn.
         // It also avoids the native agent's cached display name during a runtime re-enable.
@@ -368,17 +369,20 @@ public class OrbitBrainLayer : CustomLayer
             }
             return true;
         }
-        bool btrDanger = false;
-        try { btrDanger = BotOwner.BewareBTR?.ShallRunAway() == true; } catch { }
-        if (btrDanger || _nativeDangerLayer) _nativeDangerGrace.Observe(Time.time);
-        if (_nativeDangerGrace.Blocks(Time.time))
+        if (!Plugin.CometLoaded)
         {
-            if (Time.time >= _dangerReportAt)
+            bool btrDanger = false;
+            try { btrDanger = BotOwner.BewareBTR?.ShallRunAway() == true; } catch { }
+            if (btrDanger || _nativeDangerLayer) _nativeDangerGrace.Observe(Time.time);
+            if (_nativeDangerGrace.Blocks(Time.time))
             {
-                _dangerReportAt = Time.time + 5f;
-                Log.Debug($"{_agent} native danger hold: btr={btrDanger} layer={_nativeDangerLayer} quietWindow=3s; ORBIT movement remains released");
+                if (Time.time >= _dangerReportAt)
+                {
+                    _dangerReportAt = Time.time + 5f;
+                    Log.Debug($"{_agent} native danger hold: btr={btrDanger} layer={_nativeDangerLayer} quietWindow=3s; ORBIT movement remains released");
+                }
+                return false;
             }
-            return false;
         }
         var timeSinceSainCombatEnded = _sainCombatActive ? 0f : Time.time - _sainCombatEndedAt;
         var medicineUsing = BotOwner.Medecine?.Using == true;

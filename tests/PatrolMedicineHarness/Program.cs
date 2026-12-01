@@ -57,5 +57,6 @@ a.IsDormant = false; a.IsActive = false; Check(!PatrolMedicalCare.Ready(a), "out
 bool Control(float elapsed, bool comet, bool combat=false, bool fire=false, bool usingMeds=false, bool hands=false)
     => OrbitControlPolicy.CanTakeControl(false, combat, fire, elapsed, usingMeds, hands, comet);
 Check(Control(0,true) && !Control(14.99f,false) && Control(15,false), "skip grace only with COMET");
-Check(!Control(40,true,true) && !Control(40,true,fire:true) && !Control(40,true,usingMeds:true) && !Control(40,true,hands:true), "native combat and genuine treatment retain control");
+Check(Control(0,true,true) && Control(0,true,fire:true), "declined higher layers hand back despite last tick's combat and under-fire memory");
+Check(!Control(40,true,usingMeds:true) && !Control(40,true,hands:true), "genuine treatment retains the hands");
 Console.WriteLine($"PASS {checks} patrol medicine and control checks.");

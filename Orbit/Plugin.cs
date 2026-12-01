@@ -213,6 +213,7 @@ public class Plugin : BaseUnityPlugin
         // BSG layer bypasses
         EnableSafe(new AssaultEnemyFarBypassPatch());  // takes over scavs at long range
         EnableSafe(new ExfilLayerBypassPatch());       // high-priority layer (79) that strands bots near exfils
+        if (CometLoaded) EnableSafe(new ManagedLayerSelectionPatch());
         EnableSafe(new PtrlBirdEyeBypassPatch());      // splits Bird Eye away from the Goons
 
         // Faction behaviour now lives server-side (ORBIT server mod, web UI at /orbit) so it applies
@@ -273,6 +274,7 @@ public class Plugin : BaseUnityPlugin
         brains.Add(nameof(BsgBrain.BossGluhar));
         brains.Add(nameof(BsgBrain.FollowerGluharScout));
         BrainManager.AddCustomLayer(typeof(OrbitBrainLayer), brains, 19);
+        if (CometLoaded) BrainManager.AddCustomLayer(typeof(OrbitTreatmentLayer), brains, 0);
 
         Log.Always($"ORBIT {ReleaseVersion} fully loaded, BrainManager wired");
     }

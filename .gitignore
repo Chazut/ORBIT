@@ -35,6 +35,7 @@ tests/
 !/tests/QuestSelectionRegression/
 !/tests/LoggingSettingsHarness/
 !/tests/PatrolMedicineHarness/
+!/tests/ManagedHandoffRegression/
 !/tests/SquadTravelHarness/
 /tests/SquadTravelHarness/*.Generated.cs
 !/tests/ExtractionHarness/

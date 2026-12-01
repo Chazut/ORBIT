@@ -68,6 +68,7 @@ var killer = squad.Leader;
 foreach (var (id,x) in new[] { (20,60), (21,5), (22,30) })
 {
     bodies.Add(new(id,WaypointCategory.Corpse,new(x,0,0)));
+    bodies.SquadKills.Add(id);
     killer.OwnKillCorpseIds.Add(id);
 }
 Check(bodies.TryGetNextOwnKillCorpseForAgent(squad,killer).Id==21, "nearby second kill selected before distant first kill");
@@ -79,4 +80,5 @@ bodies._claims.Clear();
 killer.Position = new(61,0,0);
 Check(bodies.TryGetNextOwnKillCorpseForAgent(squad,killer).Id==20, "next selection uses the bot's current position");
 RewindCottage.Run(Check);
+CustomsCorpseSight.Run(Check);
 Console.WriteLine($"{passed} loot routing checks passed.");

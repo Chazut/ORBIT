@@ -1,5 +1,6 @@
 using System.Reflection;
 using Comfort.Common;
+using EFT;
 using HarmonyLib;
 using Orbit.Core;
 using SPT.Reflection.Patching;
@@ -8,6 +9,14 @@ namespace Orbit.Patches;
 
 internal static class BypassGate
 {
+    internal static bool IsManaged(BotOwner bot, BaseBrain brain)
+    {
+        if (bot == null || brain == null || !ReferenceEquals(brain, bot.Brain?.BaseBrain)) return false;
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        return agent != null && ReferenceEquals(agent.Bot, bot) && ReferenceEquals(agent.ManagedBrain, brain)
+            && !Api.OrbitBotControl.IsBotExcluded(bot);
+    }
+
     public static bool ShouldBypassForOrbitBot(BaseLogicLayerSimple layer)
     {
         var roster = Singleton<BotRoster>.Instance;
@@ -43,7 +52,8 @@ public class ExfilLayerBypassPatch : ModulePatch
     [PatchPrefix]
     public static bool Patch(ExfiltrationLayer __instance, ref bool __result)
     {
-        if (!BypassGate.ShouldBypassForOrbitBot(__instance)) return true;
+        var bot = __instance._owner;
+        if (!BypassGate.IsManaged(bot, bot?.Brain?.BaseBrain)) return true;
         __result = false;
         return false;
     }

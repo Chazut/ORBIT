@@ -14,10 +14,14 @@ def method(source, signature):
 start = strategy.index("            case MainObjectiveType.LootValue:", strategy.index("    private void CheckMainCompletion("))
 end = strategy.index("            case MainObjectiveType.Quest:", start)
 generated = [
-    "using Orbit.Entities; using Orbit.Navigation; using Orbit.Systems; using UnityEngine;",
+    "using Orbit.Entities; using Orbit.Navigation; using Orbit.Systems; using UnityEngine; using EFT.Interactive;",
     "namespace Orbit.Systems { public partial class WaypointSystem {",
     method(routing, "    internal Waypoint TryGetOwnKillCorpseForAgent("),
     method(routing, "    internal Waypoint TryGetNextOwnKillCorpseForAgent("),
+    method(routing, "    private bool CanDiscoverCorpse("),
+    method(routing, "    private static bool CanSeeCorpse("),
+    method(routing, "    public Waypoint FindLootSplinterForFollower("),
+    method(routing, "    public Waypoint FindNearbySweepTarget("),
     "} }",
     "public sealed class Strategy(WaypointSystem waypointSystem) {",
     "public void Tick(Squad squad,MainObjective main,float now) { switch(main.Type) {",

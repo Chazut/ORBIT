@@ -83,7 +83,11 @@ namespace Orbit.Helpers { public static class EnablePort { public static bool Is
 namespace Orbit.Navigation
 {
     public partial record Waypoint { public bool IsAirdrop; }
-    internal static class LootVisibility { internal static Vector3 ItemPosition(InteractableObject item)=>item.Physical; }
+    internal static class LootVisibility
+    {
+        internal static Vector3 ItemPosition(InteractableObject item)=>item.Physical;
+        internal static Vector3 Target(InteractableObject item)=>item.Physical + Vector3.up * .1f;
+    }
     internal static class WallLootApproach { internal const float ContainerReach=4f; }
 }
 namespace Orbit.Entities
