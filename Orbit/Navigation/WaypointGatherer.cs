@@ -22,6 +22,7 @@ namespace Orbit.Navigation;
 public class WaypointGatherer(float cellSize, BotsController botsController)
 {
     private static int _idCounter;
+    internal readonly List<TriggerWithId> LateTriggerCandidates = new();
     internal bool GatherVoronRoom { private get; set; }
     private readonly HashSet<int> _seenQuestTriggers = new();
     private readonly HashSet<int> _seenQuestItems = new();
@@ -40,8 +41,13 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         _idCounter = 0;
 
         var beforeQuest = collection.Count;
-        foreach (var trigger in Object.FindObjectsOfType<TriggerWithId>())
+        foreach (var trigger in Object.FindObjectsOfType<TriggerWithId>(true))
         {
+            if (!trigger.gameObject.activeInHierarchy)
+            {
+                LateTriggerCandidates.Add(trigger);
+                continue;
+            }
             var point = CollectQuestTrigger(trigger, registerQuestTrigger);
             if (point != null) collection.Add(point);
         }

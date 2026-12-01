@@ -18,7 +18,13 @@ namespace Orbit.Systems;
 public partial class WaypointSystem
 {
     private readonly Dictionary<string, List<QuestDestination>> _questDestinations = new(StringComparer.OrdinalIgnoreCase);
-    private TriggerWithId[] _lateTriggers;
+    private List<TriggerWithId> _lateTriggers;
+    private bool _lateSnapshotTaken;
+    internal void TrackQuestTrigger(TriggerWithId trigger)
+    {
+        if (!_lateSnapshotTaken && _waypointGatherer != null && _waypointGatherer.NewQuestTrigger(trigger))
+            _waypointGatherer.LateTriggerCandidates.Add(trigger);
+    }
     private int _lateCursor;
     private readonly Queue<LootItem> _lateQuestItems = new();
     private bool _scanAfterStart;
@@ -35,8 +41,12 @@ public partial class WaypointSystem
             using var scan = Orbit.Helpers.TransitionPerformance.Measure(Orbit.Helpers.TransitionPhase.QuestLateDiscovery);
             _scanAfterStart = false;
             _lateQuestItems.Clear();
-            _lateTriggers = UnityEngine.Object.FindObjectsOfType<TriggerWithId>();
+            _lateSnapshotTaken = true;
+            _lateTriggers = _waypointGatherer.LateTriggerCandidates;
+            _lateTriggers.RemoveAll(t => t == null || !t.gameObject.activeInHierarchy);
+            _lateTriggers.Sort((a, b) => a.GetInstanceID().CompareTo(b.GetInstanceID()));
             _lateCursor = 0;
+            using var lootScan = Orbit.Helpers.TransitionPerformance.Measure(Orbit.Helpers.TransitionPhase.QuestLateLootSnapshot);
             var world = Singleton<GameWorld>.Instance;
             if (world != null)
                 foreach (var entry in world.LootList)
@@ -56,7 +66,7 @@ public partial class WaypointSystem
                 _questPointRevision++;
         }
         if (_lateQuestItems.Count != 0) return;
-        for (int inspected = 0; _lateCursor < _lateTriggers.Length && budget > 0 && inspected++ < 64;)
+        for (int inspected = 0; _lateCursor < _lateTriggers.Count && budget > 0 && inspected++ < 64;)
         {
             var trigger = _lateTriggers[_lateCursor++];
             if (!_waypointGatherer.NewQuestTrigger(trigger)) continue;
@@ -64,7 +74,11 @@ public partial class WaypointSystem
             var point = _waypointGatherer.CollectQuestTrigger(trigger, _questScavs == null ? null : _questScavs.Register);
             if (point != null && AddRuntimeWaypoint(point)) _questPointRevision++;
         }
-        if (_lateCursor == _lateTriggers.Length) _lateTriggers = null;
+        if (_lateCursor == _lateTriggers.Count)
+        {
+            _lateTriggers.Clear();
+            _lateTriggers = null;
+        }
     }
 
     private void LoadQuestDestinations()

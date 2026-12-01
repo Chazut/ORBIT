@@ -13,6 +13,7 @@ namespace UnityEngine
         public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x+b.x, a.y+b.y, a.z+b.z);
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x, a.y-b.y, a.z-b.z);
         public static Vector3 operator *(Vector3 a, float f) => new(a.x*f, a.y*f, a.z*f);
+        internal static float Dot(Vector3 a, Vector3 b) => a.x*b.x + a.y*b.y + a.z*b.z;
         internal static float Distance(Vector3 a, Vector3 b) => MathF.Sqrt((a-b).sqrMagnitude);
     }
     internal static class Mathf

@@ -31,7 +31,7 @@ internal enum TransitionPhase
     CampSearch, GhostWeather,
     LootResume, LootPrepare, LootEvaluate, NativeExtract, NativeExtractLeave, NativeExtractDeactivate,
     NativeExtractDispose, NativeExtractDespawn, GhostPlayerDamage, GhostWeaponVisuals,
-    QuestLateDiscovery, QuestLateRegistration,
+    QuestLateDiscovery, QuestLateRegistration, QuestLateLootSnapshot,
     Count
 }
 

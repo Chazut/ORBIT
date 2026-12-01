@@ -64,8 +64,10 @@ internal sealed class OrbitMovementRecovery
     private Vector3 _failedEdge, _detourOrigin, _refusedDestination;
     private float _detourRetryAt, _destinationUntil;
 
+    internal bool HasFailedDetour(Vector3 origin) => Time.time < _detourRetryAt && (origin - _detourOrigin).sqrMagnitude < 4f;
+
     internal bool DetourBlocked(Vector3 origin, Vector3 edge)
-        => Time.time < _detourRetryAt && (origin - _detourOrigin).sqrMagnitude < 4f
+        => HasFailedDetour(origin)
             && (edge - _failedEdge).sqrMagnitude < 1f;
 
     internal void DetourFailed(Vector3 origin, Vector3 edge, float retryAt)

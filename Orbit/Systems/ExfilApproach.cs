@@ -14,6 +14,8 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     private readonly OperationRouteSearch _route = new();
     private readonly OperationProgress _progress = new();
     private WoodsLakeRoute _lake;
+    private OldGasApproach _oldGas;
+    private bool _isOldGas, _gasEntranceReached;
     private readonly List<Vector3> _history = new();
     private readonly List<Vector3> _aheadHistory = new();
     private const float ArrivalSqr = 2f * 2f;
@@ -69,6 +71,9 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
             Pause(); _exit = exit; _history.Clear(); _progress.Reset();
             _elapsed = _nextSearch = _nextEligibility = 0; _failures = 0;
             _stage = BunkerStage.None;
+            _oldGas = default;
+            _gasEntranceReached = false;
+            _isOldGas = OldGasApproach.IsExit(waypoints.RecordedMap, WoodsBunkerAccess.Destination(exit));
         }
         if (Time.time >= _nextEligibility)
         {
@@ -88,8 +93,14 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         var target = WoodsBunkerAccess.Destination(exit);
         // ZB-014 owns its final approach all the way into the trigger, including inside the loose 25m radius.
         var distanceToLegSqr = (agent.Position - _leg).sqrMagnitude;
+        if (_isOldGas && !_oldGas.Active)
+        {
+            if (_gasEntranceReached && (agent.Position - target).sqrMagnitude > 625f)
+                _gasEntranceReached = false;
+            if (!_gasEntranceReached) _oldGas = OldGasApproach.From(agent.Position);
+        }
         var approachingWaypoint = _walking && !_finalLeg && distanceToLegSqr > ArrivalSqr;
-        if (!bunker && ((!approachingWaypoint && (target - agent.Position).sqrMagnitude <= 625f) || ExfilArrival.IsInside(agent, exit)))
+        if (!bunker && ((!approachingWaypoint && (target - agent.Position).sqrMagnitude <= (_oldGas.Active ? ArrivalSqr : 625f)) || ExfilArrival.IsInside(agent, exit)))
         {
             if (_enabled) { Pause(); objective.Status = ObjectiveStatus.None; Report("final", "local exit approach"); }
             return false;
@@ -105,7 +116,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         var now = Time.time;
         _elapsed += _lastTick > 0 ? Mathf.Clamp(now - _lastTick, 0, 1) : 0;
         _lastTick = now;
-        if (_progress.Observe(agent.Position, _lake.Current ?? target, _elapsed)) { _lastAdvance = _elapsed; _bunkerRetries = 0; }
+        if (_progress.Observe(agent.Position, _lake.Current ?? _oldGas.Current ?? target, _elapsed)) { _lastAdvance = _elapsed; _bunkerRetries = 0; }
         if (_stage == BunkerStage.Gate && OperateGate(exit.ExfilGate, now)) return true;
         if (_walking)
         {
@@ -119,6 +130,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
                 _lastStall = null;
                 _progress.ReachedLeg(); _walking = false;
                 if (_lake.Advance(_leg)) _progress.Reset();
+                if (_oldGas.Advance(_leg)) { _gasEntranceReached = !_oldGas.Active; _progress.Reset(); }
                 _failures = _progress.Stalled(_elapsed) ? Mathf.Min(2, _failures + 1) : 0;
                 Report("reached", $"point={_leg}");
             }
@@ -176,8 +188,11 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
             Retry("no connected approach; " + _route.Diagnostics);
             return true;
         }
-        movement.MoveToByPath(agent, point, sprint: _sprint);
-        BeginLeg(point, final, target, false);
+        // Old Gas can have a second floor or the fence within the movement job's
+        // sampling radius. Keep the route just verified from these feet when safe.
+        var useCorners = _oldGas.Active && movement.TryFollowPreparedPath(agent, point, _route.RouteCorners, _sprint);
+        if (!useCorners) movement.MoveToByPath(agent, point, sprint: _sprint);
+        BeginLeg(point, final, target, useCorners);
         return true;
     }
 
@@ -199,10 +214,13 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     {
         var lake = _lake;
         if (preview) lake.Advance(origin); // Look ahead without consuming a checkpoint before arrival.
-        var guide = lake.Current;
+        var gas = _oldGas;
+        if (preview) gas.Advance(origin);
+        var guide = lake.Current ?? gas.Current;
         return _route.Find(origin, guide ?? target, out point, out final, failures, history, floorAware: true, allowedPoint: AllowedPoint,
             finalPoint: _stage == BunkerStage.Gate ? _gateStep.InteractionCheck : _stage == BunkerStage.Room ? InsideRoom : null,
-            localAccess: _stage != BunkerStage.None && !guide.HasValue, onwardDestination: guide.HasValue ? target : null);
+            localAccess: _stage != BunkerStage.None && !guide.HasValue, onwardDestination: guide.HasValue ? target : null,
+            entranceShortcut: gas.Shortcut, avoidRetracing: _stage == BunkerStage.None && failures < 2);
     }
 
     private void ClearSearch()
@@ -219,8 +237,9 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         ClearSearch();
         _walking = true; _finalLeg = final; _issuedAt = _elapsed;
         agent.Objective.DispatchTime = Time.time; agent.Objective.ArrivalPath = null;
+        var entrance = !final && _oldGas.Current is { } approach ? $" oldGasApproach={approach}" : "";
         var shore = !final && _lake.Current is { } guide ? $" shoreTarget={guide}" : "";
-        Report("leg", $"point={_leg} final={final} remaining={Vector3.Distance(agent.Position, target):F1}m prepared={prepared}{shore}");
+        Report("leg", $"point={_leg} final={final} remaining={Vector3.Distance(agent.Position, target):F1}m prepared={prepared}{shore}{entrance}");
     }
 
     private bool UpdateBunkerStage(Waypoint exit)
@@ -296,5 +315,45 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
         var detail = $"exit={_exit.Name} state={state} reason={reason}";
         Log.Info($"EXFIL ROUTE: {agent} {detail}");
         PerformanceJournal.Event("exfil-route", agent.Bot.Profile?.Id, detail, agent.Squad?.Id ?? -1);
+    }
+}
+
+// Old Gas has an underground trigger beside a fenced yard. Use the surface entrance
+// before staging toward the basement. When the yard is cut off, the northern road
+// reconnects the two sides on the Customs mesh. Every leg still needs a live path.
+internal struct OldGasApproach
+{
+    private static readonly Vector3 Exit = new(309.65f, -2f, -174.86f);
+    private static readonly Vector3[] Route =
+    {
+        new(285.13f, 1.49f, -103.65f), new(297.43f, 1.61f, -72.25f),
+        new(314.53f, 3.87f, -47.47f), new(318.00f, 1.58f, -95.82f),
+        new(352.20f, -.15f, -120.75f), new(340.50f, 1.15f, -154.10f),
+        new(314.10f, 1.46f, -186.60f)
+    };
+    private int _next;
+    internal bool Active => _next > 0;
+    internal Vector3? Current => Active ? Route[_next - 1] : null;
+    internal Vector3? Shortcut => Active && _next < Route.Length ? Route[Route.Length - 1] : null;
+
+    internal static bool IsExit(string map, Vector3 target) =>
+        (target - Exit).sqrMagnitude <= 9f && (string.Equals(map, "Customs", System.StringComparison.OrdinalIgnoreCase)
+            || string.Equals(map, "bigmap", System.StringComparison.OrdinalIgnoreCase));
+
+    internal static OldGasApproach From(Vector3 feet)
+    {
+        if ((feet - Exit).sqrMagnitude > 80f * 80f
+            || (feet - Route[Route.Length - 1]).sqrMagnitude < 16f || feet.y < -.9f && (feet - Exit).sqrMagnitude < 144f)
+            return default;
+        return new OldGasApproach { _next = feet.x < 298f ? 1 : Route.Length };
+    }
+
+    internal bool Advance(Vector3 point)
+    {
+        if (!Active) return false;
+        if ((point - Route[Route.Length - 1]).sqrMagnitude < 16f) { _next = 0; return true; }
+        if ((point - Route[_next - 1]).sqrMagnitude >= 16f) return false;
+        _next++;
+        return true;
     }
 }

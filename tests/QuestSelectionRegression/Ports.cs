@@ -13,7 +13,14 @@ namespace UnityEngine
 }
 namespace EFT.Interactive
 {
-    public record TriggerWithId(string Id, string name);
+    public record TriggerWithId(string Id, string name)
+    {
+        private static int next;
+        private readonly int instanceId = ++next;
+        public int GetInstanceID() => instanceId;
+        public TriggerWithId gameObject => this;
+        public bool activeInHierarchy = true;
+    }
     public record Item(string TemplateId, bool QuestItem);
     public record LootItem(Item Item);
 }
@@ -47,7 +54,7 @@ namespace Orbit
 namespace Orbit.Entities { public class Squad { public Vector3 SpawnPosition = new(1); } }
 namespace Orbit.Helpers
 {
-    internal enum TransitionPhase { QuestLateDiscovery, QuestLateRegistration }
+    internal enum TransitionPhase { QuestLateDiscovery, QuestLateRegistration, QuestLateLootSnapshot }
     internal static class TransitionPerformance { internal static IDisposable Measure(TransitionPhase phase) => null; }
     internal static class ServerConfig { internal static Orbit.Quests.QuestSelectionSettings MainObjectives = new(); }
 }
@@ -56,6 +63,7 @@ namespace Orbit.Systems
 {
     internal class TestGatherer
     {
+        internal readonly List<TriggerWithId> LateTriggerCandidates = new();
         private readonly HashSet<TriggerWithId> _known = [];
         public bool NewQuestTrigger(TriggerWithId t) => !_known.Contains(t);
         public Waypoint CollectQuestTrigger(TriggerWithId t, Action<TriggerWithId> register)

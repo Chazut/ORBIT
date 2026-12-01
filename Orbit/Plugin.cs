@@ -144,6 +144,9 @@ public class Plugin : BaseUnityPlugin
         EnableSafe(new OrbitTickPatch());
         EnableSafe(new OrbitDisposePatch());
 
+        EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.TriggerWithId), "Awake"));
+        EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.ExperienceTrigger), "Awake"));
+        EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.TriggerWithId), nameof(EFT.Interactive.TriggerWithId.SetId)));
         EnableSafe(new DoorCarverShrinkPatch());
         EnableSafe(new DoorUnlockTracePatch());
         EnableSafe(new DoorInteractionCollisionPatch());

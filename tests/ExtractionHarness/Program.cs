@@ -223,6 +223,7 @@ BunkerTests.Run(Check);
 ExfilLookaheadTests.Run(Check);
 ShorelineEntryTests.Run(Check);
 WoodsLakeTests.Run(Check);
+OldGasTests.Run(Check);
 FailedExitTests.Run(Check);
 RetainedExitRecoveryTests.Run(Check);
 QuestArrivalTests.Run(Check);

@@ -75,7 +75,7 @@ internal sealed class OperationRouteSearch
         Func<Vector3, bool> allowedPoint = null, Func<Vector3, bool> finalPoint = null, bool localAccess = false,
         bool groundedTarget = false, bool requireLocalDestination = false,
         Func<Vector3, bool> destinationScope = null, float destinationRadius = 0, bool stageDisconnectedTarget = false,
-        Vector3? onwardDestination = null)
+        Vector3? onwardDestination = null, Vector3? entranceShortcut = null, bool avoidRetracing = false)
     {
         point = default;
         _target = target;
@@ -104,6 +104,11 @@ internal sealed class OperationRouteSearch
                 work++;
                 if (TryOnwardDestination(origin, onward, allowedPoint, finalPoint, out point))
                 { final = true; return true; }
+                if (entranceShortcut is { } entrance)
+                {
+                    work++;
+                    if (TryOnwardDestination(origin, entrance, allowedPoint, null, out point)) return true;
+                }
             }
             // Gate/trigger interaction checks belong only to the onward destination.
             finalPoint = null;
@@ -237,6 +242,7 @@ internal sealed class OperationRouteSearch
             if (Vector3.Distance(origin, end) < separation) { _tooClose++; continue; }
             var detour = nearbyAccess ? 6f : floorAware && expansion > 0 ? expansion * 60f : expansion >= 2 ? 20f : -3f;
             if (gap > originGap + detour) { _noProgress++; continue; }
+            if (avoidRetracing && RetracesRecentLeg(origin, end, avoided)) { _visited++; continue; }
             if (Visited(end, avoided, separation)) { _visited++; continue; }
             RememberApproach(end, score, _path.status == NavMeshPathStatus.PathComplete);
         }
@@ -334,6 +340,19 @@ internal sealed class OperationRouteSearch
         if (Visited(point, history, separation)) return;
         if (history.Count >= 64) history.RemoveAt(0);
         history.Add(point);
+    }
+
+    // Staging points either side of the same fence can alternate several metres
+    // apart and escape exact endpoint history. Complete routes are always preferred.
+    internal static bool RetracesRecentLeg(Vector3 from, Vector3 to, IReadOnlyList<Vector3> visited)
+    {
+        if (visited == null || visited.Count < 2) return false;
+        var last = visited[visited.Count - 1];
+        var prev = visited[visited.Count - 2];
+        if ((from - last).sqrMagnitude > 9f || (to - prev).sqrMagnitude > 9f * 9f) return false;
+        var outward = last - prev;
+        var next = to - from;
+        return next.sqrMagnitude > 25f && Vector3.Dot(outward.normalized, next.normalized) < -.8f;
     }
 
     private static bool Visited(Vector3 point, IReadOnlyList<Vector3> avoided, float separation = 5f)

@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Update="VoronImonADDYS.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="OldGasPaths.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="WoodsLakePaths.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Orbit/Navigation/MarkedRoomScope.cs" />
     <Compile Include="../../Shared/ZoneScope.cs;../../Shared/CustomsBackport.cs;../../Shared/FloorCatalog.cs;../../Shared/NativeFloorResolver.cs" />

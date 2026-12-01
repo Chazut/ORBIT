@@ -16,6 +16,22 @@ internal static class RaidRetryTests
             new(115.81f,14.14f,12.17f), new(114.59f,22.80f,8.64f), 437, 659);
         LootCase(check, new(115.46f,14.13f,9.65f), new(115.48f,14.13f,9.80f),
             new(115.81f,14.14f,12.17f), new(4.61f,24.49f,31.01f), 427, 316);
+        foreach (var edge in new[] { new Vector3(323.52f,9.45f,-63.10f), new Vector3(565.67f,6.68f,-59.54f) })
+        {
+            var scene = new Scenario();
+            var feet = edge - new Vector3(0,0,.4f);
+            var bot = scene.Add(false, feet, ObjectiveStatus.Moving);
+            var next = new Waypoint(120, WaypointCategory.Synthetic, "patrol", edge + new Vector3(0,0,20), 1f, null, null, null);
+            var path = new[] { feet, edge + new Vector3(0,0,2), next.Position };
+            Time.time = 10;
+            bot.Stuck.Recovery.Avoid.Add(edge);
+            check(!WaypointSystem.DeferCrossingLoot(bot,next,feet,path), "scav gets a first attempt to bypass the obstruction");
+            bot.Stuck.Recovery.DetourFailed(feet,edge,22);
+            check(WaypointSystem.DeferCrossingLoot(bot,next,feet,path), "another patrol point crossing the same refused edge is deferred");
+            check(!WaypointSystem.DeferCrossingLoot(bot,next,feet,new[]{feet,feet+new Vector3(0,0,-8)}), "patrol along a different edge remains available");
+            Time.time = 23;
+            check(!WaypointSystem.DeferCrossingLoot(bot,next,feet,path), "patrol can try again after the failed detour expires");
+        }
         var doors = new DoorOpenRefusals();
         doors.Record(3, default, 10);
         check(doors.Contains(3, default, 10.99f), "Fedosey waits after a BSG refusal");

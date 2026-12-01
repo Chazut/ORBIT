@@ -124,7 +124,8 @@ public partial class WaypointSystem
             return false;
         }
 
-        if (CategoryAllowsLockedDoorBypass(pick.Category))
+        if (CategoryAllowsLockedDoorBypass(pick.Category)
+            || pick.Category == WaypointCategory.Synthetic && member.Stuck.Recovery.HasFailedDetour(member.Position))
         {
             if (search == null)
             {

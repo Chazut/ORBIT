@@ -5,6 +5,17 @@ using SPT.Reflection.Patching;
 
 namespace Orbit.Patches;
 
+// The initial gather already indexes scene triggers. Capture trigger instances created
+// by late quest mods. SetId also catches custom components with their own Awake (e.g. WTT flare zones).
+internal sealed class QuestTriggerCreatedPatch(System.Type triggerType, string method) : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() => triggerType.GetMethod(method,
+        BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+    [PatchPostfix]
+    public static void After(EFT.Interactive.TriggerWithId __instance) =>
+        Comfort.Common.Singleton<Orbit.Core.OrbitManager>.Instance?.WaypointSystem?.TrackQuestTrigger(__instance);
+}
+
 /// <summary>
 /// Shrink the open-state navmesh carvers BSG attaches to every door so an opened door doesn't block its
 /// entire hallway from the navmesh. The vanilla carvers are sized for the door frame; we keep ~37% of that
