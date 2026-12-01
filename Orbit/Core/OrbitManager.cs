@@ -113,7 +113,7 @@ public class OrbitManager
         DoorSystem.AccessOpened += OnDoorAccessOpened;
         MovementSystem = new MovementSystem(NavJobExecutor, humanPlayers, WaypointSystem, DoorSystem);
         if (string.Equals(ZoneKey, "bigmap", System.StringComparison.OrdinalIgnoreCase))
-            MovementSystem.RailGate = new OldGasRailGate();
+            MovementSystem.RailGate = new OldGasRailGate(DoorSystem.Doors);
         LookSystem = new LookSystem();
         DormancySystem = new DormancySystem(MovementSystem, DoorSystem, botRoster);
 

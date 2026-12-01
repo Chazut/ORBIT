@@ -86,13 +86,6 @@ public partial class MovementSystem
                 continue;
             }
 
-            if (RailGate != null && agent.Movement.HasPath
-                && RailGate.NeedsDetour(agent.Position, agent.Movement.Path, agent.Movement.CurrentCorner))
-            {
-                StopAwakeInput(agent, "old-gas-rail-gate");
-                MoveRetry(agent, agent.Movement.Target);
-                continue;
-            }
             if (HoldForAirborneMotion(agent))
             {
                 ObserveRescueProgress(agent, paused: true);
@@ -541,6 +534,7 @@ public partial class MovementSystem
         var transform = agent.Player.Transform;
         var pos = transform.position;
         var step = GhostSpeed(agent) * Time.deltaTime;
+        if (HoldAtRailGate(agent, ref step)) return;
 
         var corner = movement.Path[movement.CurrentCorner];
         var toCorner = corner - pos;
@@ -829,6 +823,9 @@ public partial class MovementSystem
             bot.AIData.SetPosToVoxel(agent.Position);
 
         var moveSpeedMult = 1f;
+
+        float awakeStep = float.PositiveInfinity;
+        if (HoldAtRailGate(agent, ref awakeStep)) return;
 
         // Door handling
         var doorsNearby = HandleDoors(agent);
@@ -1285,6 +1282,22 @@ public partial class MovementSystem
         }
 
         return foundDoors;
+    }
+
+    private bool HoldAtRailGate(Agent agent, ref float step)
+    {
+        if (RailGate == null) return false;
+        var action = RailGate.Approach(agent.Position, agent.Movement.Path, agent.Movement.CurrentCorner,
+            Time.time, ref step);
+        if (action == RailGateAction.Walk) return false;
+        StopAwakeInput(agent, "old-gas-rail-gate");
+        if (action == RailGateAction.Detour) MoveRetry(agent, agent.Movement.Target);
+        else
+        {
+            ObserveRescueProgress(agent, paused: true);
+            if (action == RailGateAction.Open && OpenObjectiveDoor(agent, RailGate.Door)) RailGate.OpeningStarted();
+        }
+        return true;
     }
 
     internal bool OpenObjectiveDoor(Agent agent, Door door)

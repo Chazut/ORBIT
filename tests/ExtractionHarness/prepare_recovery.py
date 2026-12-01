@@ -11,7 +11,7 @@ for name in (
     "TryIdleIslandRescue", "TryLocalRescuePoint", "IsRescueDestinationHidden",
     "ResetAfterRescue", "ResumeAfterRescue", "CompleteLocalRescue", "ResumeGroundPlacement",
     "RescueTeleportToConnectedPoint", "RescueTeleportNearSquadmate", "StopExfilApproach", "StopAtCorpse",
-    "TryFollowPreparedPath", "StartMovement",
+    "TryFollowPreparedPath", "StartMovement", "HoldAtRailGate", "OpenObjectiveDoor",
 ):
     # A field/expression ends on the declaration line. A block ends at class-member indentation.
     declarations = list(re.finditer(r"^    (?:private|internal) [^\n]*?\b" + name +
@@ -29,6 +29,6 @@ for name in (
 
 output = Path(sys.argv[1])
 output.parent.mkdir(parents=True, exist_ok=True)
-output.write_text("using Orbit.Entities;\nusing Orbit.Navigation;\nusing UnityEngine;\n"
+output.write_text("using EFT.Interactive;\nusing Orbit.Entities;\nusing Orbit.Navigation;\nusing UnityEngine;\n"
                   "using UnityEngine.AI;\nnamespace Orbit.Systems;\npublic partial class MovementSystem\n{\n"
                   + "\n\n".join(members) + "\n}\n", encoding="utf-8")

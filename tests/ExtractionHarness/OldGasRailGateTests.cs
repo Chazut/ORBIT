@@ -1,4 +1,5 @@
 using System;
+using EFT.Interactive;
 using Orbit.Navigation;
 using UnityEngine;
 using UnityEngine.AI;
@@ -7,57 +8,189 @@ internal static class OldGasRailGateTests
 {
     internal static void Run(Action<bool,string> check)
     {
-        var gate = new OldGasRailGate();
+        var door = new Door { Id = "door_custom_AZS_old_00003", DoorState = EDoorState.Shut };
+        var otherDoor = new Door { Id = "door_custom_AZS_old_00002", DoorState = EDoorState.Shut };
+        var frame = new Transform();
+        door.transform.parent = frame;
+        var leaf = new Collider();
+        leaf.transform.parent = door.transform;
+        var jamb = new Collider();
+        jamb.transform.parent = frame;
+        var gate = new OldGasRailGate(new[]{otherDoor, door});
+        var centre = new Vector3(285.435f, 3.846f, -172.05f);
+        var normal = new Vector3(.9893f, 0, -.146f);
+        Vector3 Side(float d) => centre + normal * d - Vector3.up * .39f;
+        void Tick(float now) { Time.frameCount++; gate.Update(now); }
+        RailGateAction Action(float d, float to, float now)
+        {
+            float step = 1;
+            return gate.Approach(Side(d), new[]{Side(to)}, 0, now, ref step);
+        }
+        // The extracted Waypoints mesh terminates on the two banks of the gate.
         NavMesh.Connected = false;
         NavMesh.Sampler = (point, _) => point;
+        bool rejectLink = false;
         NavMesh.Route = (a,b,path) =>
         {
             path.status = NavMeshPathStatus.PathComplete;
-            path.corners = NavMesh.RailLinks == 1 ? new[]{a,b} : new[]{a,new Vector3(314,3.8f,-47),b};
+            path.corners = NavMesh.RailLinks == 1 && !rejectLink
+                ? new[]{a,b} : new[]{a,new Vector3(314,3.8f,-47),b};
             return true;
         };
-        Physics.SegmentHit = (a, b) => new RaycastHit { point = new(a.x, 3.65f, a.z), normal = Vector3.up };
-        void Tick(int time) { Time.frameCount++; gate.Update(time); }
-        Tick(0);
-        var link = NavMesh.LastLink;
-        var west = link.startPosition;
-        var east = link.endPosition;
-        check(NavMesh.RailLinks == 1 && link.bidirectional && west.x == 283 && east.x == 287, "point A links both banks of the rail gate");
-        check(!gate.NeedsDetour(west, new[]{east}, 0) && !gate.NeedsDetour(east, new[]{west}, 0), "open passage in both directions");
-        Physics.RailObstructed = true;
-        Time.frameCount++;
-        check(gate.NeedsDetour(west, new[]{east}, 0) && NavMesh.RailLinks == 0, "closure cancels a cached crossing before the next refresh");
-        check(gate.NeedsDetour(east, new[]{west}, 0), "reverse cached path also abandoned");
-        check(!gate.NeedsDetour(west, new[]{west + Vector3.up}, 0), "same-side objective unaffected");
-        Tick(2);
-        check(NavMesh.RailLinks == 0, "closed gate keeps original route");
-        Physics.RailObstructed = false;
-        Physics.SegmentHit = null;
-        Tick(3);
-        check(NavMesh.RailLinks == 0, "missing ground never bridged");
-        Physics.SegmentHit = (a,b) => new RaycastHit { point = new(a.x, 3.65f, a.z), normal = Vector3.up };
-        Tick(4);
-        check(NavMesh.RailLinks == 1, "reopened gate reconnects");
-        Tick(5);
-        check(NavMesh.RailLinks == 1, "one active link");
-        gate.Remove(); gate.Remove();
-        check(NavMesh.RailLinks == 0, "raid cleanup is idempotent");
-        NavMesh.Route = (a,b,path) =>
+        Func<Vector3,Vector3,RaycastHit?> ground = (a,b) => new RaycastHit
         {
-            path.status = NavMeshPathStatus.PathComplete;
-            path.corners = new[]{a,new Vector3(314,3.8f,-47),b};
-            return true;
+            point = new(a.x, 3.445f - (a.x - centre.x)*.065f, a.z), normal = Vector3.up
         };
-        Tick(6);
-        check(NavMesh.RailLinks == 0, "a registered edge that still routes north is discarded");
-        NavMesh.Connected = true;
-        Tick(7);
-        check(NavMesh.RailLinks == 0, "no link for an already joined native mesh");
-        NavMesh.Sampler = null;
-        NavMesh.Route = null;
-        Physics.SegmentHit = null;
-        Physics.SightQueries = 0;
-        NavMesh.Queries = 0;
+        Physics.SegmentHit = ground;
+        Physics.RailHits = new[]{door.Collider, leaf};
+        try
+        {
+            new OldGasRailGate(new[]{otherDoor}).Update(0);
+            check(NavMesh.RailLinks == 0, "nearby door ID does not substitute for the Old Gas gate");
+            Tick(0);
+            var link = NavMesh.LastLink;
+            check(NavMesh.RailLinks == 1 && link.bidirectional && gate.Door == door
+                && Vector3.Distance(link.startPosition, new(283.46f,3.57f,-171.76f)) < .07f
+                && Vector3.Distance(link.endPosition, new(287.41f,3.30f,-172.34f)) < .07f,
+                "shut Old Gas gate links both recorded polygons at the actual pedestrian threshold");
+            float step = 8;
+            check(gate.Approach(Side(-4), new[]{Side(-2),Side(2)}, 0, 0, ref step) == RailGateAction.Walk
+                && Math.Abs(step - 2.7f) < .02f, "a long ghost step ends on the near side before opening");
+            check(Action(-1, -3, 0) == RailGateAction.Walk, "no interaction on a same-side route");
+            check(gate.Approach(Side(-1) + new Vector3(0,0,-2.4f),
+                new[]{Side(2) + new Vector3(0,0,-2.4f)}, 0, 0, ref step) == RailGateAction.Walk,
+                "old fence coordinates cannot open this door");
+            check(Action(-1.3f, 3, 1) == RailGateAction.Open, "west walker requests ordinary open at the door");
+            gate.OpeningStarted();
+            check(Action(1.3f, -3, 1.1f) == RailGateAction.Wait, "second bot waits for the same interaction");
+            door.DoorState = EDoorState.Interacting;
+            Physics.RailHits = Array.Empty<Collider>();
+            Tick(2);
+            check(Action(1.3f, -3, 2) == RailGateAction.Wait, "no crossing mid-interaction even with no collider hit");
+            door.DoorState = EDoorState.Open;
+            Physics.RailHits = new[]{leaf};
+            Tick(3);
+            check(Action(-1.3f, 3, 3) == RailGateAction.Wait && NavMesh.RailLinks == 1,
+                "waits for the swinging leaf if the state changes before its collider clears");
+            Physics.RailHits = Array.Empty<Collider>();
+            Time.frameCount++;
+            check(Action(-1.3f, 3, 3.1f) == RailGateAction.Walk && Action(1.3f,-3,3.1f) == RailGateAction.Walk,
+                "both bots cross only after the open leaf clears");
+            door.DoorState = EDoorState.Shut;
+            Physics.RailHits = new[]{leaf};
+            check(Action(1.3f, -3, 3.2f) == RailGateAction.Open, "east approach opens after gate is shut again");
+            gate.OpeningStarted();
+            check(Action(1.3f, -3, 7) == RailGateAction.Wait, "accepted native request is not repeated");
+            check(Action(1.3f, -3, 11) == RailGateAction.Detour && NavMesh.RailLinks == 0,
+                "unconfirmed opening withdraws the crossing before replanning");
+            Tick(12);
+            check(NavMesh.RailLinks == 0, "failed door is not immediately selected again");
+            door.DoorState = EDoorState.Open;
+            Physics.RailHits = Array.Empty<Collider>();
+            Tick(13);
+            check(NavMesh.RailLinks == 1, "external opening restores a clear crossing during cooldown");
+            Physics.RailHits = new[]{jamb};
+            Time.frameCount++;
+            check(Action(-1, 3, 13.1f) == RailGateAction.Detour && NavMesh.RailLinks == 0,
+                "real obstruction after opening invalidates even a cached crossing");
+            door.DoorState = EDoorState.Shut;
+            Physics.RailHits = new[]{leaf, jamb};
+            Tick(14);
+            check(NavMesh.RailLinks == 0, "a frame collider alongside the shut leaf still blocks");
+            Physics.RailHits = new[]{otherDoor.Collider};
+            Tick(15);
+            check(NavMesh.RailLinks == 0, "an unrelated door is never discounted");
+            Physics.RailHits = new Collider[12];
+            Array.Fill(Physics.RailHits, leaf);
+            Tick(16);
+            check(NavMesh.RailLinks == 0, "inconclusive collision samples are not accepted");
+            Physics.RailHits = new[]{leaf};
+            door.DoorState = EDoorState.Locked;
+            Tick(17);
+            check(NavMesh.RailLinks == 0 && Action(1,-2,17) == RailGateAction.Detour, "locked gate keeps the detour");
+            door.DoorState = EDoorState.Shut;
+            door.Operatable = false;
+            Tick(18);
+            check(NavMesh.RailLinks == 0, "non-operable shut gate keeps the detour");
+            door.Operatable = true;
+            Physics.SegmentHit = null;
+            Tick(19);
+            check(NavMesh.RailLinks == 0, "missing ground is never bridged");
+            Physics.SegmentHit = ground;
+            rejectLink = true;
+            Tick(20);
+            check(NavMesh.RailLinks == 0, "a registered edge that still routes north is discarded");
+            rejectLink = false;
+            NavMesh.Connected = true;
+            Tick(21);
+            check(NavMesh.RailLinks == 0 && Action(1,-3,21) == RailGateAction.Open,
+                "native connectivity still requires opening the shut door");
+            NavMesh.Connected = false;
+            Tick(22);
+            check(NavMesh.RailLinks == 1, "carving a previously connected crossing adds the link");
+            door.DoorState = EDoorState.Locked;
+            check(Action(-1,3,22.1f) == RailGateAction.Detour && NavMesh.RailLinks == 0,
+                "new lock invalidates a prepared route before the next refresh");
+            var movement = new Orbit.Systems.MovementSystem { RailGate = gate };
+            foreach (bool ghost in new[]{false,true})
+            {
+                var side = ghost ? 1f : -1f;
+                var bot = new Orbit.Entities.Agent { IsDormant = ghost, Position = Side(side * 1.3f) };
+                var destination = Side(-side * 5);
+                bot.Movement.Path = new[]{destination};
+                bot.Movement.Target = destination;
+                door.DoorState = EDoorState.Shut;
+                Time.time = ghost ? 40 : 30;
+                Physics.RailHits = new[]{leaf};
+                Tick(Time.time);
+                int opens = door.Opens;
+                check(movement.GateStep(bot, ref step) && door.Opens == opens + 1
+                    && Vector3.Distance(bot.Position, Side(side * 1.3f)) < .01f,
+                    "movement requests one door interaction and stops on approach, dormant=" + ghost);
+                Physics.RailHits = Array.Empty<Collider>();
+                Time.frameCount++;
+                check(!movement.GateStep(bot, ref step) && bot.Movement.Target.Equals(destination),
+                    "movement continues to the original objective once clear, dormant=" + ghost);
+                door.DoorState = EDoorState.Locked;
+                int previousOrders = movement.Orders;
+                check(movement.GateStep(bot, ref step) && movement.Orders == previousOrders + 1
+                    && movement.Destination.Equals(destination),
+                    "cached path replans the same destination when locked, dormant=" + ghost);
+            }
+            check(movement.AwakeOpens == 1 && movement.DoorWatches == 1 && movement.GhostOpens == 1,
+                "awake and ghost travel use their respective native door interaction paths");
+            door.DoorState = EDoorState.Shut;
+            Physics.RailHits = new[]{leaf};
+            Physics.SegmentHit = (a,b) => new RaycastHit { point = a, normal = Vector3.up, collider = leaf };
+            Tick(50);
+            check(NavMesh.RailLinks == 0, "door trim alone is not a walkable floor");
+            var floor = new Collider();
+            bool multiHitQuery = false;
+            Physics.SegmentHit = (a,b) =>
+            {
+                multiHitQuery = !multiHitQuery;
+                if (multiHitQuery) return new RaycastHit { point = a, normal = Vector3.up, collider = leaf };
+                var hit = ground(a,b).Value;
+                hit.collider = floor;
+                hit.distance = a.y - hit.point.y;
+                return hit;
+            };
+            Tick(51);
+            check(NavMesh.RailLinks == 1, "floor beneath moving door trim supports the planned crossing");
+            gate.Remove(); gate.Remove();
+            check(NavMesh.RailLinks == 0, "raid cleanup is idempotent");
+        }
+        finally
+        {
+            gate.Remove();
+            NavMesh.Connected = true;
+            NavMesh.Sampler = null;
+            NavMesh.Route = null;
+            Physics.SegmentHit = null;
+            Physics.RailHits = Array.Empty<Collider>();
+            Physics.SightQueries = 0;
+            NavMesh.Queries = 0;
+        }
     }
 }
 
@@ -65,12 +198,30 @@ namespace UnityEngine
 {
     public static partial class Physics
     {
-        public static bool RailObstructed;
-        public static bool CheckCapsule(Vector3 a, Vector3 b, float radius, int mask, QueryTriggerInteraction triggers) => false;
+        internal static Collider[] RailHits = Array.Empty<Collider>();
+        private static bool CrossesLeaf(Vector3 start, Vector3 dir, float distance, float radius) =>
+            start.x <= 285.435f + radius && start.x + dir.x * distance >= 285.435f - radius;
+        public static bool CheckCapsule(Vector3 a, Vector3 b, float radius, int mask,
+            QueryTriggerInteraction triggers) => CrossesLeaf(a, default, 0, radius) && RailHits.Length > 0;
         public static bool CapsuleCast(Vector3 a, Vector3 b, float radius, Vector3 dir, float distance, int mask,
-            QueryTriggerInteraction triggers) => RailObstructed && a.x < 285f && a.x + dir.x * distance >= 285f;
+            QueryTriggerInteraction triggers) => CrossesLeaf(a, dir, distance, radius) && RailHits.Length > 0;
+        public static int OverlapCapsuleNonAlloc(Vector3 a, Vector3 b, float radius, Collider[] results, int mask,
+            QueryTriggerInteraction triggers)
+        {
+            int count = CheckCapsule(a,b,radius,mask,triggers) ? Math.Min(RailHits.Length,results.Length) : 0;
+            Array.Copy(RailHits, results, count);
+            return count;
+        }
+        public static int CapsuleCastNonAlloc(Vector3 a, Vector3 b, float radius, Vector3 dir, RaycastHit[] results,
+            float distance, int mask, QueryTriggerInteraction triggers)
+        {
+            int count = CapsuleCast(a,b,radius,dir,distance,mask,triggers) ? Math.Min(RailHits.Length,results.Length) : 0;
+            for (int i = 0; i < count; i++) results[i] = new RaycastHit { collider = RailHits[i] };
+            return count;
+        }
     }
 }
+
 namespace UnityEngine.AI
 {
     public struct NavMeshLinkData

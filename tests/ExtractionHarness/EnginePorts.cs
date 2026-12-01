@@ -50,6 +50,8 @@ namespace EFT.Interactive
     {
         public string Id = "test-gate";
         public bool Operatable = true;
+        public bool enabled = true;
+        public Collider Collider = new();
         public object InteractingPlayer;
         public int Unlocks, Opens;
         public void Unlock() { Unlocks++; DoorState = EDoorState.Shut; }
@@ -145,12 +147,32 @@ namespace Orbit.Systems
         private readonly Dictionary<int, float> _doorInteractCooldown = new();
         private const float DoorInteractCooldownSeconds = 1.5f;
         private void CancelSpawnWaypointSearch(Agent agent) { }
-        public bool OpenObjectiveDoor(Agent agent, Door door)
+        private Door _ghostPending;
+        internal OldGasRailGate RailGate;
+        internal int AwakeOpens, GhostOpens, DoorWatches;
+        internal bool GateStep(Agent agent, ref float step) => HoldAtRailGate(agent, ref step);
+        private static void StopAwakeInput(Agent agent, string reason) { }
+        private void MoveRetry(Agent agent, Vector3 target) => MoveToByPath(agent, target);
+        private void StartDoorWatch(Agent agent, Door door, string reason) => DoorWatches++;
+        private bool IsGhostDoorPending(Door door) => _ghostPending == door && door.DoorState == EDoorState.Open;
+        private void GhostOpenDoor(Agent agent, Door door, string reason, bool respectCooldown)
         {
+            GhostOpens++;
+            _ghostPending = door;
+            door.Opens++;
+            door.DoorState = EDoorState.Open;
+        }
+        private bool OpenDoor(Agent agent, Door door)
+        {
+            AwakeOpens++;
             door.Opens++;
             door.DoorState = EDoorState.Open;
             return true;
         }
+    }
+    internal static class OperationInteraction
+    {
+        internal static bool IsOwned(Door door) => door.InteractingPlayer != null;
     }
 }
 namespace Orbit.Navigation
