@@ -224,6 +224,7 @@ ExfilLookaheadTests.Run(Check);
 ShorelineEntryTests.Run(Check);
 WoodsLakeTests.Run(Check);
 OldGasTests.Run(Check);
+OldGasRailGateTests.Run(Check);
 FailedExitTests.Run(Check);
 RetainedExitRecoveryTests.Run(Check);
 QuestArrivalTests.Run(Check);

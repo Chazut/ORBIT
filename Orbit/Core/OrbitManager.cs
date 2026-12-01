@@ -112,6 +112,8 @@ public class OrbitManager
         DoorSystem = new DoorSystem();
         DoorSystem.AccessOpened += OnDoorAccessOpened;
         MovementSystem = new MovementSystem(NavJobExecutor, humanPlayers, WaypointSystem, DoorSystem);
+        if (string.Equals(ZoneKey, "bigmap", System.StringComparison.OrdinalIgnoreCase))
+            MovementSystem.RailGate = new OldGasRailGate();
         LookSystem = new LookSystem();
         DormancySystem = new DormancySystem(MovementSystem, DoorSystem, botRoster);
 
@@ -133,6 +135,7 @@ public class OrbitManager
 
     public void Dispose()
     {
+        MovementSystem.RailGate?.Remove();
         BotExclusions.Dispose();
         foreach (var agent in _liveAgents) agent.LootHandler?.Retire();
         Orbit.Navigation.OperationSwitchReach.Reset();

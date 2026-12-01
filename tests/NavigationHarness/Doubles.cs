@@ -8,7 +8,7 @@ namespace Orbit.Settings { public enum CampSiteKind { Hotspot, Extract, Airdrop 
 
 namespace UnityEngine
 {
-    public static class Time { public static float time, deltaTime = .02f; }
+    public static class Time { public static float time, deltaTime = .02f; public static int frameCount; }
     public enum FindObjectsSortMode { None }
     public class Object
     {
@@ -150,7 +150,7 @@ namespace Unity.Collections
 namespace Unity.Jobs { public struct JobHandle { public bool IsCompleted => true; public void Complete() { } } }
 public enum CoverLevel { Stay, Sit }
 public enum CoverType { Wall, Foliage, Other }
-public static class LayersMaskController { public const int HighPolyWithTerrainMask = 1, LowPolyColliderLayerMask = 2, DoorLayer = 3; }
+public static class LayersMaskController { public const int HighPolyWithTerrainMask = 1, LowPolyColliderLayerMask = 2, DoorLayer = 3, PlayerStaticDoorMask = 16; }
 public static class LocationScene { public static T[] GetAllObjects<T>() => Array.Empty<T>(); }
 namespace EFT.Ballistics { public static class BallisticsCalculatorConstants { public const int HitMask=1; } }
 namespace EFT.Interactive

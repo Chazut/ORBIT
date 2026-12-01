@@ -30,6 +30,7 @@ public partial class MovementSystem
     private readonly List<Player> _humanPlayers;
     private readonly WaypointSystem _waypointSystem;
     private readonly DoorSystem _doorSystem;
+    internal OldGasRailGate RailGate;
     private readonly NavMeshPath _rescuePath = new();
     private readonly List<Waypoint> _wpScratch = new();
 
@@ -51,6 +52,7 @@ public partial class MovementSystem
 
     public void Update(List<Agent> liveAgents)
     {
+        RailGate?.Update(Time.time);
         _recoveryAgents = liveAgents;
         PruneSpawnWaypointSearches();
         using (MeasureMovement(TransitionPhase.MovementDoorWatch, "door watches"))
@@ -84,6 +86,13 @@ public partial class MovementSystem
                 continue;
             }
 
+            if (RailGate != null && agent.Movement.HasPath
+                && RailGate.NeedsDetour(agent.Position, agent.Movement.Path, agent.Movement.CurrentCorner))
+            {
+                StopAwakeInput(agent, "old-gas-rail-gate");
+                MoveRetry(agent, agent.Movement.Target);
+                continue;
+            }
             if (HoldForAirborneMotion(agent))
             {
                 ObserveRescueProgress(agent, paused: true);
