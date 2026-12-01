@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using EFT;
+using EFT.Ballistics;
+using EFT.HealthSystem;
+using EFT.InventoryLogic;
+using Orbit.Entities;
+using Orbit.Looting;
+using Orbit.Systems;
+using UnityEngine;
+
+namespace Orbit.Brain;
+
+// A patrol has no SAIN medical action running. Select from the current inventory, including
+// newly looted backpack contents, and let EFT own the hands, resource debit and treatment.
+internal sealed class PatrolMedicalCare
+{
+    private static readonly EBodyPart[] Parts = {
+        EBodyPart.Head, EBodyPart.Chest, EBodyPart.Stomach, EBodyPart.LeftArm,
+        EBodyPart.RightArm, EBodyPart.LeftLeg, EBodyPart.RightLeg
+    };
+    private readonly List<Meds> _items = new();
+    private float _nextBleedReport, _nextStim;
+    private enum Need { None, Hp, Surgery, VitalHp, Fracture, LightBleed, HeavyBleed }
+
+    internal static bool Ready(Agent agent)
+        => agent is { IsActive: true, IsDormant: false } && agent.Player?.HealthController?.IsAlive == true
+            && agent.Bot.Settings.FileSettings.Mind.CAN_USE_MEDS && agent.Player.InventoryController != null;
+
+    internal void Check(Agent agent, float now)
+    {
+        var bot = agent.Bot;
+        var player = agent.Player;
+        var health = player.HealthController;
+        var med = bot.Medecine;
+        bool heavyBleed = health.FindActiveEffect<IHeavyBleeding>() != null;
+        bool activeBleed = heavyBleed || health.FindActiveEffect<ILightBleeding>() != null;
+        if (med == null || med.Using || player.HandsController == null || player.HandsController is IMedsController
+            || bot.Memory.IsUnderFire || bot.Memory.GoalEnemy?.IsVisible == true || bot.ShootData.Shooting
+            || agent.GrenadeInterruptions?.Armed(now) == true || bot.WeaponManager.Reload.Reloading
+            || bot.WeaponManager.Grenades?.ThrowindNow == true || bot.DoorOpener.Interacting
+            || agent.Objective.Status == ObjectiveStatus.Extracting || agent.LootHandler?.LootTaskRunning == true
+            || (agent.LootHandler != null ? !agent.LootHandler.CanEnterGhost : GhostBodyTransition.Busy(player))
+            || player.HandsController.IsHandsProcessing())
+        {
+            if (activeBleed) ReportBleed(agent, now, "waiting for safe, free hands");
+            return;
+        }
+
+        bool canUseFirstAid = med.FirstAid.CanUseByTime();
+        Need best = Need.None;
+        double bestHp = -1;
+        Meds selected = null;
+        EBodyPart target = default;
+        bool scanned = false, wounded = false;
+        try
+        {
+            foreach (var part in Parts)
+            {
+                var hp = health.GetBodyPartHealth(part, false);
+                double missing = Math.Max(0, hp.Maximum - hp.Current);
+                bool destroyed = health.IsBodyPartDestroyed(part);
+                bool heavy = health.FindActiveEffect<IHeavyBleeding>(part) != null;
+                bool light = health.FindActiveEffect<ILightBleeding>(part) != null;
+                bool fracture = health.FindActiveEffect<IFracture>(part) != null;
+                wounded |= !destroyed && missing >= 1;
+                if (!heavy && !light && !fracture && !destroyed && missing < 1) continue;
+                if (!scanned)
+                {
+                    player.InventoryController.GetAcceptableItemsNonAlloc<Meds>(MedicalLootReserve.Carried, _items);
+                    scanned = true;
+                }
+                foreach (var item in _items)
+                {
+                    if (item is Stimulator) continue; // Do not inject a buff just because a limb is damaged.
+                    var kit = item.MedKitComponent;
+                    double available = kit?.HpResource ?? item.StackObjectsCount;
+                    if (!(available > 0) || double.IsInfinity(available)) continue;
+                    bool isSurgery = item.HealthEffectsComponent.DamageEffects.ContainsKey(EDamageEffectType.DestroyedPart)
+                        && destroyed && part != EBodyPart.Head && part != EBodyPart.Chest;
+                    Need priority = Need.None;
+                    if (isSurgery && now >= med.SurgicalKit._nextPosibleUseTime
+                        && Treats(item, EDamageEffectType.DestroyedPart, available)) priority = Need.Surgery;
+                    if (canUseFirstAid)
+                    {
+                        double hpSpend = destroyed ? 0 : Math.Min(missing, Math.Max(0, kit?.HpResourceRate ?? 0));
+                        if (heavy && Treats(item, EDamageEffectType.HeavyBleeding, available - hpSpend))
+                            priority = Need.HeavyBleed;
+                        else if (light && Treats(item, EDamageEffectType.LightBleeding, available - hpSpend))
+                            priority = Need.LightBleed;
+                        else if (!destroyed && fracture && Treats(item, EDamageEffectType.Fracture, available - hpSpend))
+                            priority = Need.Fracture;
+                        else if (hpSpend >= 1)
+                            priority = part == EBodyPart.Head || part == EBodyPart.Chest ? Need.VitalHp : Need.Hp;
+                    }
+                    if (priority < best || priority == Need.None || priority == best && missing <= bestHp
+                        || !health.CanApplyItem(item, part)) continue;
+                    best = priority;
+                    bestHp = missing;
+                    target = part;
+                    selected = item;
+                }
+            }
+
+            if ((activeBleed && best < (heavyBleed ? Need.HeavyBleed : Need.LightBleed) || best == Need.None && wounded)
+                && now >= _nextStim && med.Stimulators.CanUseNow() && TryStim(agent, now, activeBleed)) return;
+            if (selected == null)
+            {
+                if (activeBleed) ReportBleed(agent, now, "no applicable treatment ready");
+                return;
+            }
+            if (best == Need.Surgery)
+            {
+                med.SurgicalKit.CurUsingMeds = selected;
+                med.SurgicalKit._bodyPartToHeal = target;
+                med.SurgicalKit.ApplyToCurrentPart();
+            }
+            else
+            {
+                med.FirstAid.CurUsingMeds = selected;
+                med.FirstAid._bodyPartToHeal = target;
+                med.FirstAid.TryApplyToCurrentPart();
+            }
+            Log.Debug($"{agent} patrol medicine: {selected.TemplateId} on {target}, need={best}, started={med.Using}");
+        }
+        finally { _items.Clear(); }
+    }
+
+    private bool TryStim(Agent agent, float now, bool bleeding)
+    {
+        foreach (var med in _items)
+        {
+            if (med is not Stimulator stim || (med.MedKitComponent?.HpResource ?? med.StackObjectsCount) <= 0
+                || string.IsNullOrEmpty(med.HealthEffectsComponent.StimulatorBuffs)
+                || !agent.Player.HealthController.CanApplyItem(stim, EBodyPart.Chest)) continue;
+            foreach (var buff in med.HealthEffectsComponent.BuffSettings)
+            {
+                if (buff.Chance < 1 || buff.Duration <= 0) continue;
+                if (bleeding ? buff.BuffType != EStimulatorBuffType.RemoveAllBloodLosses
+                    : buff.BuffType != EStimulatorBuffType.HealthRate || buff.Value <= 0) continue;
+                var stims = agent.Bot.Medecine.Stimulators;
+                stims._stimulator = stim;
+                stims.TryApply();
+                if (stims.Using)
+                {
+                    _nextStim = now + Math.Max(10f, buff.Delay + buff.Duration);
+                    Log.Debug($"{agent} patrol medicine: {stim.TemplateId} on Chest, need={buff.BuffType}, started=True");
+                }
+                return stims.Using;
+            }
+        }
+        return false;
+    }
+
+    private void ReportBleed(Agent agent, float now, string reason)
+    {
+        if (now < _nextBleedReport) return;
+        _nextBleedReport = now + 30f;
+        Log.Debug($"{agent} patrol medicine: active bleeding, {reason}");
+    }
+
+    private static bool Treats(Meds item, EDamageEffectType effect, double available)
+        => item.HealthEffectsComponent.DamageEffects.TryGetValue(effect, out var treatment)
+            && (item.MedKitComponent == null || treatment.Cost <= available);
+}

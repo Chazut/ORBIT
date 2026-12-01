@@ -3,10 +3,10 @@ namespace Orbit.Brain;
 internal static class OrbitControlPolicy
 {
     // A wound / available medical item is a need, not an operation in progress.
-    // Keep the post-combat grace period, but never time out a real treatment.
+    // COMET handles the post-combat transition. An actual treatment always retains the hands.
     internal static bool CanTakeControl(bool dormant, bool sainCombat, bool underFire,
-        float secondsSinceCombat, bool medicineUsing, bool medicalHands)
-        => dormant || !(sainCombat || underFire || secondsSinceCombat < 15f
+        float secondsSinceCombat, bool medicineUsing, bool medicalHands, bool cometLoaded = false)
+        => dormant || !(sainCombat || underFire || (!cometLoaded && secondsSinceCombat < 15f)
             || medicineUsing || medicalHands);
 }
 

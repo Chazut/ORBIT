@@ -13,15 +13,28 @@ using UnityEngine;
 namespace Orbit.Brain;
 
 /// <summary>
-/// Inert no-op BigBrain action. Registered as the layer's "next action" so BSG's brain machinery stays
-/// satisfied — actual movement / look / loot behaviour is driven by our own systems, not by CustomLogic
-/// ticks.
+/// The active patrol layer checks for usable medical supplies. Movement, look and loot are driven by ORBIT's systems.
 /// </summary>
 internal class IdleAction(BotOwner botOwner) : CustomLogic(botOwner)
 {
     public override void Start() { }
     public override void Stop() { }
-    public override void Update(CustomLayer.ActionData data) { }
+    private readonly PatrolMedicalCare _care = new();
+    private float _nextCheck = Time.time + (uint)botOwner.Id * 37u % 100u * .1f;
+
+    public override void Update(CustomLayer.ActionData data)
+    {
+        float now = Time.time;
+        if (now < _nextCheck) return;
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(BotOwner);
+        if (!PatrolMedicalCare.Ready(agent))
+        {
+            _nextCheck = now + 1f;
+            return;
+        }
+        _nextCheck = now + 10f;
+        _care.Check(agent, now);
+    }
 }
 
 /// <summary>
@@ -372,7 +385,7 @@ public class OrbitBrainLayer : CustomLayer
         var medicalHands = BotOwner.GetPlayer?.HandsController is IMedsController;
         var underFire = BotOwner.Memory.IsUnderFire;
         var active = OrbitControlPolicy.CanTakeControl(false, _sainCombatActive, underFire,
-            timeSinceSainCombatEnded, medicineUsing, medicalHands);
+            timeSinceSainCombatEnded, medicineUsing, medicalHands, Plugin.CometLoaded);
 
         if (active != _lastIsActive || !active && Time.time - _lastIsActiveDiagAt > 5f)
         {

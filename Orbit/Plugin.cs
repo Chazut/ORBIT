@@ -43,6 +43,7 @@ public class Plugin : BaseUnityPlugin
     public const string OrbitVersion = "3.4.0";
     public const string ReleaseVersion = "3.4.0";
 
+    internal static bool CometLoaded { get; private set; }
     public static ManualLogSource LogSource;
 
     // ╔══════════════════════════════════════════════════════════════╗
@@ -97,6 +98,7 @@ public class Plugin : BaseUnityPlugin
     {
         // Wait until the chainloader has also registered legacy addons depending
         // on ORBIT, so an upgrade cannot initialize two transports.
+        CometLoaded = Chainloader.PluginInfos.ContainsKey("com.chazut.comet");
         _embeddedFika.Start(Chainloader.PluginInfos.ContainsKey("com.fika.core"),
             Chainloader.PluginInfos.ContainsKey("com.chazut.orbit.fika"),
             () => EmbeddedFika.Load(typeof(Plugin).Assembly, "ORBIT.Fika.Integration.dll", "Orbit.Fika.OrbitFikaPlugin"),

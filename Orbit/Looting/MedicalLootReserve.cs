@@ -11,7 +11,7 @@ internal sealed class MedicalLootReserve
 {
     private const float FirstAidTarget = 400f;
     private const int TreatmentTarget = 3;
-    private static readonly EquipmentSlot[] Carried = {
+    internal static readonly EquipmentSlot[] Carried = {
         EquipmentSlot.Pockets, EquipmentSlot.TacticalVest, EquipmentSlot.Backpack,
         EquipmentSlot.SecuredContainer, EquipmentSlot.ArmBand
     };

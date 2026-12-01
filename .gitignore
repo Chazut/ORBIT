@@ -34,6 +34,7 @@ tests/
 !/tests/QuestScavAttractionRegression/
 !/tests/QuestSelectionRegression/
 !/tests/LoggingSettingsHarness/
+!/tests/PatrolMedicineHarness/
 !/tests/ExtractionHarness/
 /tests/ExtractionHarness/*.Generated.cs
 /tests/ExtractionHarness/check_dashboard.py
