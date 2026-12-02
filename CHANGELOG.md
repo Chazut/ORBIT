@@ -1,3 +1,35 @@
+# ORBIT 3.5.0 | Full loot sweeps and smarter squad routes
+
+## Looting
+
+- **Full loot sweeps.** A regular loot objective has a 20% chance by default to become a full sweep. The squad checks every eligible loose item and container it can reach in the area, with no time limit. Loot filters and blacklists still apply. Adjust "Full area search chance" in the web editor.
+- **Search what you unlock.** After opening a locked door, bots enter and search the area it gave them access to. This includes loose loot inside Voron's hideout, the rooms of the Shoreline cottage and its separately locked safe when the bot can unlock it.
+- **Nearby bodies first.** Each looter picks the nearest eligible body. For kills outside the squad, the usual sight checks also apply when splitting bodies between teammates or moving on to the next one.
+- **Keep the essentials.** When making room for valuables, bots keep compatible magazines and ammo, grenades, medicine, keys, dogtags and quest items.
+- **Bring ammo for a looted weapon.** A bot taking a gun from a body looks for a fitting magazine or loose rounds. It can also clear out magazines left over from its old weapon. Both options are on by default and can be changed separately.
+- **Approach drawers from the opening side.** Bots choose an accessible position when assigned a drawer and can use it for the next drawer in the same cabinet. A failed approach to a crate or loose item is remembered until another approach becomes viable.
+
+## Quests and medicine
+
+- **Quest destinations by level.** Squads favor quests suited to the bot's level. Locations from modded quests are included by default and can be switched off.
+- **Priority for active player quests.** A quest with a reachable step that a player in the raid still needs gets four times its usual selection weight by default. The web editor lets you change the multiplier or turn it off.
+- **Restock medical supplies.** Bots can pick up medicine below their usual loot value threshold when supplies run low. They aim to carry 400 HP of healing and three uses per treatment type, including bleeds, fractures and surgery.
+- **Heal on patrol.** Bots on patrol check their injuries every 10 seconds and can use medicine they just picked up, including when a wound starts bleeding again.
+
+## Movement and combat handoffs
+
+- **Woods lake extractions.** When a direct path to extract fails, bots can route around the lake instead of circling the same stretch of shore.
+- **Customs Old Gas gate.** Bots can cross the pedestrian gate in the railway fence from either side, open it if shut, and take the detour if the passage is blocked.
+- **Squad spacing.** Guards can take separate positions, and squadmates give each other room while moving through tight spaces.
+- **Control after a fight.** With COMET installed, ORBIT can resume as soon as combat control is released. ORBIT-managed bots no longer switch to Tarkov's extraction action in the gap after a kill.
+- **Doors and ledges.** Bots can open a shut door that stalls their route and try a way around an unsafe ledge. A bot that loses ground support can recover to a verified patch of floor.
+- **Weapon swaps.** Reloading uses the weapon now in the slot after a swap. ORBIT also yields an ongoing swap when combat takes priority.
+
+## Performance
+
+- Spread quest reachability checks over multiple frames during objective generation and avoid a second scene scan for late-loading quest triggers.
+- Avoid loading unrelated recorded routes when a squad selects a sniper position, and reduce allocations in frequent inventory checks.
+
 # ORBIT 3.4.0 | Smarter scavenging and smoother extractions
 
 ## Features
