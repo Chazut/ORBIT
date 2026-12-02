@@ -1,5 +1,7 @@
 # ORBIT 3.5.0 | Full loot sweeps and smarter squad routes
 
+Big thanks to **darkarchon** for the door and ledge fixes, smarter magazine handling after weapon swaps, and faster inventory checks! [PR #23](https://github.com/Chazut/ORBIT/pull/23)
+
 ## Looting
 
 - **Full loot sweeps.** A regular loot objective has a 20% chance by default to become a full sweep. The squad checks every eligible loose item and container it can reach in the area, with no time limit. Loot filters and blacklists still apply. Adjust "Full area search chance" in the web editor.
