@@ -7,4 +7,11 @@
     <Compile Include="../../Orbit/Systems/DormancySystem.ExternalControl.cs" Link="ExternalControl.cs" />
     <Compile Include="../../Orbit/Brain/OrbitControlPolicy.cs" Link="OrbitControlPolicy.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Brain.Generated.cs;SleepGuards.Generated.cs" />
+    <Compile Include="Brain.Generated.cs;SleepGuards.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare_brain.py&quot;" />
+  </Target>
 </Project>

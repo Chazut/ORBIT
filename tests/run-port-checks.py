@@ -19,6 +19,16 @@ CASES = {
     "CorpseBeltRegression": [()],
     "WoodsInteractionRegression": [()],
     "ExtractionHarness": [()],
+    "BotExclusionHarness": [()],
+    "DoorNavMeshCleanupHarness": [()],
+    "DoorSelectionHarness": [()],
+    "GhostDetectionHarness": [()],
+    "GhostEncounterHarness": [()],
+    "GhostWeaponVisualHarness": [()],
+    "GroundPlacementHarness": [()],
+    "LootProgressHarness": [()],
+    "MemberAccessHarness": [()],
+    "SpawnContactHarness": [()],
 }
 
 

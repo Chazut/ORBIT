@@ -12,7 +12,7 @@ def method(name):
         depth += (source[end] == '{') - (source[end] == '}')
         end += 1
     return source[match.start():end]
-header = 'using EFT; using Orbit.Entities; using Orbit.Helpers; using UnityEngine;\nnamespace Orbit.Systems; public partial class DormancySystem {\n'
+header = 'using EFT; using Orbit.Brain; using Orbit.Entities; using Orbit.Helpers; using UnityEngine;\nnamespace Orbit.Systems; public partial class DormancySystem {\n'
 for filename, names in {
     'CanSleep.Generated.cs': ['CanSleep', 'IsSquadDormant', 'SquadDormantCount', 'SquadAwakeStandardCount', 'SleepSquad'],
     'AnyAwake.Generated.cs': ['AnyAwakeBotNear', 'FindAwakeBotNear'],

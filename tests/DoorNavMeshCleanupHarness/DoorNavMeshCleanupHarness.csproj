@@ -7,4 +7,11 @@
     <Compile Include="../../Orbit/Helpers/DoorNavMesh.cs" Link="DoorNavMesh.cs" />
     <Compile Include="../../Orbit/Patches/NavMesh.cs" Link="NavMesh.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Dispose.Generated.cs" />
+    <Compile Include="Dispose.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>

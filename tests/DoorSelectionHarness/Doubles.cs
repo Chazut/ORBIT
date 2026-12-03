@@ -49,7 +49,14 @@ namespace Orbit.Systems {
   private HashSet<float> _exhaustedFloorsScratch=new();
   private bool IsLootCooldownActive(Entity e,Vector2Int c)=>false;
   private bool CellHasRuntimeLootPoi(Cell c)=>false;
-  private bool CorpseRequiresSightOrSquadKillForSquad(Squad s)=>false;
+  private class QuestAttractionStub
+  {
+      public bool AppliesTo(Squad squad) => false;
+      public bool InRange(Vector3 position) => false;
+      public float PatrolWeight(Waypoint point) => 1f;
+  }
+  private QuestAttractionStub _questScavs => null;
+  private bool CanDiscoverCorpse(Squad squad, Waypoint point) => true; // All fixture corpses are visible.
   private float? ResolveSquadFloor(Squad s,Vector2Int c,List<Waypoint> w,float t)=>null;
   private bool IsRuntimeWaypoint(Waypoint w)=>false;
   private bool WasCorpseKilledBySquad(int id,int squad)=>false;
@@ -60,7 +67,7 @@ namespace Orbit.Systems {
   private bool HasLineOfSightToCorpse(Squad s,Waypoint w)=>true;
   private bool WithinLootDetourRange(Waypoint w,Squad s)=>Detour;
   private bool AllAliveMembersValueSkipped(Squad s,int id)=>false;
-  private bool RerollFloorIfExhausted(Squad s,Vector2Int xy,List<Waypoint> w,bool? pmc,bool bl,bool lc,bool cg,float tol,HashSet<float> ex,out float y){y=0;return false;}
+  private bool RerollFloorIfExhausted(Squad s,Vector2Int xy,List<Waypoint> w,bool? pmc,bool bl,bool lc,float tol,HashSet<float> ex,out float y){y=0;return false;}
   private static bool IsSquadPmc(Squad s)=>s.Pmc;
   private bool IsWaypointMainAnchorOfSquad(Squad s,Waypoint w)=>s.Main;
   private Vector2Int? PickRandomAdjacentValidCell(Vector2Int c)=>null;

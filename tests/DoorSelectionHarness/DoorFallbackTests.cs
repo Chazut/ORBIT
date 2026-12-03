@@ -40,7 +40,9 @@ static class DoorFallbackTests
             check(!team.CompletedPoiIds.Contains(refused.Id)&&!member.ValueSkippedPoiIds.Contains(refused.Id),"access failure never marks loot consumed or valueless");
             Time.time=15.1f;check(picker.Select(team)==refused,"temporary exclusion expires");
             member.AccessRejectedPoiIds.Reject(refused.Id,member.Position,Time.time);member.Position=new(6,0,0);
-            check(picker.Select(team)==refused,"different physical approach reopens target");
+            check(picker.Select(team)==alternate,"moving cannot retry the failed target in the same tick");
+            Time.time += 3.1f;
+            check(picker.Select(team)==refused,"different physical approach reopens target after the minimum retry delay");
             member.AccessRejectedPoiIds.Reject(refused.Id,member.Position,Time.time);team.Members.Add(new Agent());
             check(picker.Select(team)==refused,"another capable member may still search");
         }

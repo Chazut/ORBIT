@@ -8,6 +8,7 @@ using Comfort.Common;
 using EFT;
 using Orbit.Core;
 using Orbit.Helpers;
+using Orbit.Navigation;
 using SPT.Reflection.Patching;
 namespace Orbit.Patches;
 ''' + source[start:], encoding='utf-8')

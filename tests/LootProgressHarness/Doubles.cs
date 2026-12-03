@@ -53,6 +53,11 @@ namespace Orbit.Looting
     }
     public static class LootActorGuard
     {
+        public static void RequireOrbitOwned(WeaponSwap.BotOwner bot, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (bot.GetPlayer.gameObject.Handler?.HasLiveOwner == false) throw new OperationCanceledException(ct);
+        }
         public static void RequireCurrent(WeaponSwap.BotOwner bot,CancellationToken ct)=>ct.ThrowIfCancellationRequested();
         public static Task<T> TrackTransaction<T>(WeaponSwap.BotOwner bot,Task<T> task)=>task;
         public static Task<T> AwaitTransaction<T>(Task<T> task,CancellationToken ct)=>task.WaitAsync(ct);
@@ -61,7 +66,15 @@ namespace Orbit.Looting
 namespace Orbit.Looting.WeaponSwap
 {
     public interface IOperationResult { }
-    public struct MoveResult : IOperationResult { }
+    public struct MoveResult : IOperationResult { public bool Protected, Secure; }
+    internal static class PackNStrapCompat
+    {
+        public static bool TakesProtectedItem<T>(T op) => op is MoveResult { Protected: true };
+    }
+    internal static class RaidLootPlacement
+    {
+        public static bool GoesIntoSecureSlot<T>(T op, InventoryController inventory) => op is MoveResult { Secure: true };
+    }
     public struct OperationResult<T> where T : IOperationResult { public T Value; }
     public record NetworkResult(bool Succeed, string Error = "failed");
     public class InventoryController

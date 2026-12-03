@@ -37,7 +37,7 @@ namespace EFT
     {
         public Memory Memory=new(); public Medicine Medecine=new(); public EBotState BotState { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] get; [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] set; } = EBotState.Active;
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public void PreActivate() { BotState=EBotState.PreActive; }
-        public bool IsDead; public bool Eligible=true,Scoped,RetainsEnemy; public Player GetPlayer=new(); public Profile Profile=>GetPlayer.Profile;
+        public bool IsDead, SleepBlocked, Excluded, InCombatLayer; public bool Eligible=true,Scoped,RetainsEnemy; public Player GetPlayer=new(); public Profile Profile=>GetPlayer.Profile;
         public string ProfileId=>GetPlayer.ProfileId; public GameObject gameObject=new(); public Vector3 Position=>GetPlayer.Position;
         public Group BotsGroup; public Weapons WeaponManager=new(); public List<object> DecisionQueue=new(); public Patrol PatrollingData=new(); public int Activations;
         public void PostActivate(){BotState=EBotState.Active;Activations++;}
@@ -47,7 +47,7 @@ namespace EFT
 namespace Orbit.Entities
 {
     public class Movement { public float DoorInteractHoldUntil; }
-    public class Agent { public Squad Squad; public BotOwner Bot=new(); public Player Player=>Bot.GetPlayer; public Vector3 Position=>Player.Position; public bool IsDormant, SoloExtractRequested, SoloExtractIsEmergency, NearExfil, BusyInventory, GhostHandsResync; public float LastHpDropTime=-9999,DormantHpBaseline=440; public Movement Movement=new(); public Orbit.Looting.OrbitLootHandler LootHandler; }
+    public class Agent { public Squad Squad; public BotOwner Bot=new(); public Player Player=>Bot.GetPlayer; public Vector3 Position=>Player.Position; public bool LootHandsPending; public bool IsDormant, SoloExtractRequested, SoloExtractIsEmergency, NearExfil, BusyInventory, GhostHandsResync; public float LastHpDropTime=-9999,DormantHpBaseline=440; public Movement Movement=new(); public Orbit.Looting.OrbitLootHandler LootHandler; }
     public class Squad { public List<Agent> Members=new(); public float GhostFightUntil=-9999,DormancySleepAllowedAt=-9999, DormancySleptAt=-9999; public bool ExtractRequested; }
 }
 namespace Orbit.Looting
@@ -85,6 +85,7 @@ namespace Orbit.Systems
     public class Roster { public Dictionary<BotOwner,Agent> Agents=new(); public Agent GetAgent(BotOwner bot)=>Agents.GetValueOrDefault(bot); }
     public partial class DormancySystem
     {
+        private int _farBlockedCombatLayer;
         private void CancelGhostShooter(string id) { }
         internal static long VisionBlocks;
         internal static bool IsDormantProfile(string id)=>Comfort.Common.Singleton<Orbit.Core.OrbitManager>.Instance?.DormancySystem.DormantProfileIds.Contains(id)==true;
@@ -163,3 +164,19 @@ public class EnemyInfo
 }
 
 public static class LayersMaskController { public const int HighPolyWithTerrainMask=1; }
+
+namespace Orbit.Api
+{
+    internal static class OrbitBotControl
+    {
+        internal static bool IsBotSleepBlocked(EFT.BotOwner bot) => bot.SleepBlocked || bot.Excluded;
+        internal static bool IsBotExcluded(EFT.BotOwner bot) => bot.Excluded;
+    }
+}
+namespace Orbit.Brain
+{
+    internal static class OrbitBrainLayer
+    {
+        internal static bool InCombatLayer(EFT.BotOwner bot) => bot.InCombatLayer;
+    }
+}

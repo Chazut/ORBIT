@@ -19,4 +19,11 @@
     <Compile Include="../../Orbit/Looting/LootBodyGate.cs" Link="LootBodyGate.cs" />
   </ItemGroup>
   <ItemGroup><Compile Include="../../Shared/*.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../../Orbit/Looting/LootTransactionGate.cs" /></ItemGroup></Project>
+<ItemGroup><Compile Include="../../Orbit/Looting/LootTransactionGate.cs" /></ItemGroup>  <ItemGroup>
+    <Compile Remove="CanSleep.Generated.cs;AnyAwake.Generated.cs;Lifecycle.Generated.cs;TypeHelpers.Generated.cs" />
+    <Compile Include="CanSleep.Generated.cs;AnyAwake.Generated.cs;Lifecycle.Generated.cs;TypeHelpers.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
+</Project>

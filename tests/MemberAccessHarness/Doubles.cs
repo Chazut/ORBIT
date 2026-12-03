@@ -23,7 +23,12 @@ namespace Orbit.Entities {
  public class Squad:Entity{public Objective Objective=new();public List<Agent> Members=new();public Agent Leader=new();public int Id=1; public bool ExtractRequested;public Waypoint NearestExfilCached;public bool Pmc=true,Main;public PersonalityArchetype Archetype=PersonalityArchetype.Other;public Personality Personality=new();public HashSet<int> FailedDoorUnlockIds=new(),ForceUnlockDoorIds=new(),CompletedPoiIds=new();public List<EFT.Interactive.Door> OpenCarverDoors=new();public Vector2Int? LastLootCell;public Dictionary<Vector2Int,float> LootCellCooldowns=new();public Dictionary<int,float> RecentlyVisitedPoiCooldowns=new();}
  public enum ObjectiveStatus{None,Moving,Looting,Finished,Failed}
  public class Objective{public Waypoint Location;public ObjectiveStatus Status;public bool RepickRequested;}
- public class Agent{public Orbit.Navigation.MemberWaypointRejections AccessRejectedPoiIds=new();public int Id;public bool SoloExtractRequested;public Vector3 Position=>Bot.Position;public EFT.Player Player=new();public bool IsActive=true,IsDormant;public Objective Objective=new();public EFT.BotOwner Bot=new();public Squad Squad;public HashSet<int> ValueSkippedPoiIds=new();}
+ public class TestStuckState { public DetourHistory Recovery = new(); }
+ public class DetourHistory {
+  public Vector3? FailedAt;
+  public bool HasFailedDetour(Vector3 position) => FailedAt is Vector3 failed && (position-failed).sqrMagnitude < 1;
+ }
+ public class Agent{public TestStuckState Stuck=new();public Orbit.Navigation.MemberWaypointRejections AccessRejectedPoiIds=new();public int Id;public bool SoloExtractRequested;public Vector3 Position=>Bot.Position;public EFT.Player Player=new();public bool IsActive=true,IsDormant;public Objective Objective=new();public EFT.BotOwner Bot=new();public Squad Squad;public HashSet<int> ValueSkippedPoiIds=new();}
 }
 namespace Orbit.Sain{public static class PersonalityFallback{public const float LockedDoorUnlockProba=.45f;}}
 namespace Orbit.Tasks{public static class QuestObjectiveRecovery{public static void Retire(Squad s,Waypoint p,string reason){}}}
@@ -49,7 +54,7 @@ namespace Orbit.Systems {
   private HashSet<float> _exhaustedFloorsScratch=new();
   private bool IsLootCooldownActive(Entity e,Vector2Int c)=>false;
   private bool CellHasRuntimeLootPoi(Cell c)=>false;
-  private bool CorpseRequiresSightOrSquadKillForSquad(Squad s)=>false;
+  private bool CanDiscoverCorpse(Squad squad, Waypoint point) => true; // All fixture corpses are visible.
   private float? ResolveSquadFloor(Squad s,Vector2Int c,List<Waypoint> w,float t)=>null;
   private bool IsRuntimeWaypoint(Waypoint w)=>false;
   private bool WasCorpseKilledBySquad(int id,int squad)=>false;
@@ -60,7 +65,7 @@ namespace Orbit.Systems {
   private bool HasLineOfSightToCorpse(Squad s,Waypoint w)=>true;
   private bool WithinLootDetourRange(Waypoint w,Squad s)=>Detour;
 
-  private bool RerollFloorIfExhausted(Squad s,Vector2Int xy,List<Waypoint> w,bool? pmc,bool bl,bool lc,bool cg,float tol,HashSet<float> ex,out float y){y=0;return false;}
+  private bool RerollFloorIfExhausted(Squad s,Vector2Int xy,List<Waypoint> w,bool? pmc,bool bl,bool lc,float tol,HashSet<float> ex,out float y){y=0;return false;}
   private static bool IsSquadPmc(Squad s)=>s.Pmc;
   private bool IsWaypointMainAnchorOfSquad(Squad s,Waypoint w)=>s.Main;
   private Vector2Int? PickRandomAdjacentValidCell(Vector2Int c)=>null;

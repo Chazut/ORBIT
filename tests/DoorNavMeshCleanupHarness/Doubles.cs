@@ -13,6 +13,7 @@ namespace UnityEngine.AI
 }
 namespace EFT.Interactive
 {
+    public class TriggerWithId { }
     public enum EDoorState { Locked, Open }
     public sealed class Door
     {
@@ -74,6 +75,9 @@ namespace Orbit.Core
 {
     public sealed class OrbitManager
     {
+        public TriggerIndex WaypointSystem = new();
+        public class TriggerIndex { public void WorldStartedQuestTriggers() { }
+        public void TrackQuestTrigger(EFT.Interactive.TriggerWithId trigger) { } }
         public bool ThrowOnDispose;
         public void Dispose()
         {
@@ -86,4 +90,14 @@ namespace Orbit.Core
 namespace Orbit.Systems
 {
     public static class DormancySystem { public static void ClearStatics() { } }
+}
+
+// Other scene caches cleared by the same teardown entry point.
+namespace Orbit.Sain { internal static class SainPersonality { internal static void ClearRaid() { } } }
+namespace Orbit.Systems { internal static class MultiStepAccess { internal static void Reset() { } } }
+namespace Orbit.Navigation { internal static class OperationSwitchReach { internal static void Reset() { } } }
+namespace Orbit.Helpers {
+    internal static class CorpseApproach { internal static void ClearRaid() { } }
+    internal static class DoorRoutingDiag { internal static void Clear() { } }
+    internal static class RotationDiagnostics { internal static void Clear() { } }
 }

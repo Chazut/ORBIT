@@ -20,6 +20,12 @@ internal class HandoffAgent {
 }
 internal class HandoffStuck { public OrbitMovementRecovery Recovery=new(); }
 internal class OrbitBrainLayer(HandoffAgent agent) {
+ private EFT.BotOwner BotOwner => agent.Bot;
+ private readonly HandoffOwnership _orbit = new();
+ private readonly object _restoreControl = new();
+ private readonly HandoffBrain _brain = agent.Bot.Brain.BaseBrain;
+ private readonly NativeDangerGrace _nativeDangerGrace = new();
+ private bool _nativeDangerLayer;
  private HandoffAgent _agent=agent;private bool _sainCombatActive;private float _sainCombatEndedAt,_nextHandoffWarningAt;
  internal const string LayerName="OrbitBrainLayer",SainCombatLayerName="SAIN : Combat Layer";
  internal void Handoff(string name=SainCombatLayerName)=>OnLayerChanged(new(name));

@@ -86,6 +86,7 @@ namespace EFT {
  public class Memory {public bool IsUnderFire;public object GoalEnemy;}
  public class Profile {public string Nickname="TestBot";}
  public class BotOwner {
+  internal Orbit.Brain.HandoffBrainOwner Brain=new();
   public Vector3 Position=>GetPlayer.Position;
   public bool IsDead;public Player GetPlayer;public Profile Profile=new();public GameObject gameObject=new();public Memory Memory=new();public BotMover Mover;
   public BotOwner(){GetPlayer=new Player();Mover=new(){_owner=this};}
@@ -105,3 +106,14 @@ namespace Orbit.Systems {
  public static class GhostBodyTransition{public static bool Busy(EFT.Player p)=>p.Busy;}
  public static class Log{public static List<string> Lines=new();public static void Debug(string s)=>Lines.Add(s);public static void Info(string s)=>Lines.Add(s);public static void Warning(string s)=>Lines.Add(s);}
 }
+
+namespace Orbit.Brain {
+ internal sealed class HandoffBrain { internal event System.Action<AICoreLayer<BotLogicDecision>> OnLayerChangedTo; }
+ internal sealed class HandoffBrainOwner { internal readonly HandoffBrain BaseBrain=new(); }
+ internal sealed class HandoffOwnership {
+  internal HandoffOwnership BotExclusions => this;
+  internal bool IsCurrentLayer(EFT.BotOwner bot, object restore) => bot != null && restore != null;
+ }
+}
+namespace Orbit.Api { internal static class OrbitBotControl { internal static bool IsBotExcluded(EFT.BotOwner bot)=>false; } }
+namespace Orbit.Sain { internal static class GrenadeThreatReader { internal static void OnHandoff(Orbit.Brain.HandoffAgent agent,string layer) { } } }

@@ -36,7 +36,7 @@ assert transaction.count('await Task.Delay(PostTransactionSettleMs, ct);') == 1
 transaction = transaction.replace('await Task.Delay(PostTransactionSettleMs, ct);',
                                   'await TestClock.SettleAsync(PostTransactionSettleMs, ct);')
 constants = '\n'.join(line for line in swapper.splitlines() if any(
-    name in line for name in ['private const int NetworkTransactionTimeoutMs', 'private const int PostTransactionSettleMs']))
+    name in line for name in ['const int NetworkTransactionTimeoutMs', 'const int PostTransactionSettleMs']))
 (out / 'Production.Generated.cs').write_text('''using System;
 using System.Threading;
 using System.Threading.Tasks;

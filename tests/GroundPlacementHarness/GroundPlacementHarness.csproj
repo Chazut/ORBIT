@@ -10,4 +10,12 @@
 <PackageReference Include="HarmonyX" Version="2.16.1" />
 <Compile Include="../../Orbit/Systems/GhostWakePose.cs" />
 <Compile Include="../../Orbit/Navigation/GhostPathHeight.cs" />
-</ItemGroup></Project>
+</ItemGroup>  <ItemGroup>
+    <Compile Remove="Handoff.Generated.cs" />
+    <Compile Include="Handoff.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare_handoff.py&quot;" />
+  </Target>
+  <ItemGroup><Compile Include="../../Orbit/Brain/OrbitControlPolicy.cs" /></ItemGroup>
+</Project>

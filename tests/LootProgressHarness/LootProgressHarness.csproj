@@ -6,4 +6,11 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup><Compile Include="../../Orbit/Looting/LootInventoryBusyException.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Production.Generated.cs" />
+    <Compile Include="Production.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>
