@@ -120,7 +120,7 @@ static class AirdropRouteTests
             }
             Check(s.Camp.Active, "fallback reaches crate and completes formation");
         }
-        File.WriteAllLines("work/raid316-fixes/airdrop-events.log", Orbit.Log.Messages);
+        File.WriteAllLines(OrbitTestPaths.Output("work/raid316-fixes/airdrop-events.log"), Orbit.Log.Messages);
         Console.WriteLine($"PASS {checks} raid316 staged airdrop checks");
     }
 }

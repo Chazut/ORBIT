@@ -144,7 +144,7 @@ static class OperationInteractionTests
             Check(door.Interactions == Math.Min(failCount + 1, 3), "ULTRA retry count");
             Check(Time.time < 30, "ULTRA no nine-minute interaction stall");
         }
-        File.WriteAllLines("work/raid316-fixes/operation-events.log", Orbit.Log.Messages);
+        File.WriteAllLines(OrbitTestPaths.Output("work/raid316-fixes/operation-events.log"), Orbit.Log.Messages);
         Console.WriteLine($"PASS {checks} raid316 native interaction recovery checks");
     }
 

@@ -180,7 +180,7 @@ internal static class InitialKillSearchTests
             Check(Jobs(t.dir).Count == 0 && !t.main.Completed && !t.squad.Camp.Active, "removed main cannot acquire stale cover");
         }
         _logs.AddRange(Log.Messages.Where(m => m.StartsWith("KILL AMBUSH SEARCH:")));
-        File.WriteAllLines(OrbitTestPaths.Repo("work/raid311-rengoku-fix/initial-search-messages.log"), _logs);
+        File.WriteAllLines(OrbitTestPaths.Output("work/raid311-rengoku-fix/initial-search-messages.log"), _logs);
         Physics.LinecastQuery = null; PerformanceJournal.Enabled = true;
         Console.WriteLine($"PASS {_checks} initial Kill Ambush search checks");
     }

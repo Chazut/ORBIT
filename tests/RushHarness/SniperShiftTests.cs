@@ -106,7 +106,7 @@ static class SniperShiftTests
             var(s,w,m)=Setup();WaitMove(s,w,m);s.Leader.Bot.IsDead=true;s.Leader.IsActive=false;Tick(s,w);
             Check(m.Completed&&!SniperCombat.HasLease(s.Leader.Bot),"dead actor cleans up optional movement");
         }
-        allLogs.AddRange(Log.Messages);System.IO.File.WriteAllLines(OrbitTestPaths.Repo("work/sniper-reposition-beta7/planner.log"),allLogs);
+        allLogs.AddRange(Log.Messages);System.IO.File.WriteAllLines(OrbitTestPaths.Output("work/sniper-reposition-beta7/planner.log"),allLogs);
         Console.WriteLine($"PASS {checks} sniper reposition checks (actual planner, queued-path guard, floor, timers, Ghost, danger, failure, extraction)");
     }
 }

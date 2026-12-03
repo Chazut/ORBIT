@@ -156,7 +156,7 @@ static class SniperSurveyTests
         }
         Check(!FloorCatalog.Matches("bigmap","2nd-floor",321.36f,1.128f,-90.85997f),"old height is ground floor");
         Check(FloorCatalog.Matches("bigmap","2nd-floor",321.36f,9.46f,-90.85997f),"measured NavMesh height is second floor");
-        evidence.AddRange(Log.Messages);File.WriteAllLines(OrbitTestPaths.Repo("work/sniper-survey-20261110/harness.log"),evidence);
+        evidence.AddRange(Log.Messages);File.WriteAllLines(OrbitTestPaths.Output("work/sniper-survey-20261110/harness.log"),evidence);
         Console.WriteLine($"PASS {checks} sniper survey checks (real planner, ground/wall, stances, shifts, floor diagnostics, budgets, Ghost and quiet logging)");
     }
     internal static void FloorAudit()
@@ -169,6 +169,6 @@ static class SniperSurveyTests
             var map=FloorCatalog.For(pair.Key);var x=(float)p["x"];var y=(float)p["y"];var z=(float)p["z"];var floor=(string)p["floor_id"];
             report.Add(new JObject{["map"]=pair.Key,["id"]=(string)p["id"],["name"]=(string)p["name"],["position"]=new JArray(x,y,z),["floor"]=floor,["resolved"]=map?.Resolve(x,y,z),["elevated"]=(bool)p["elevated"],["mismatch"]=floor!=null&&map!=null&&!map.Matches(floor,x,y,z)});
         }
-        File.WriteAllText(OrbitTestPaths.Repo("work/sniper-survey-20261110/floor-audit.json"),report.ToString());Console.WriteLine(report);
+        File.WriteAllText(OrbitTestPaths.Output("work/sniper-survey-20261110/floor-audit.json"),report.ToString());Console.WriteLine(report);
     }
 }

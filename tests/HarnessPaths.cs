@@ -13,6 +13,13 @@ internal static class OrbitTestPaths
     }
 
     public static string Repo(string path) => Path.Combine(Root, path);
+    public static string Output(string relativePath)
+    {
+        var path = Repo(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        return path;
+    }
+
     public static string Spt(string path) =>
         Path.Combine(Environment.GetEnvironmentVariable("SPT_ROOT") ?? Repo("refs/4.1"), path);
     public static string FikaDll => Environment.GetEnvironmentVariable("FIKA_DLL") ?? Spt("BepInEx/plugins/Fika/Fika.Core.dll");
