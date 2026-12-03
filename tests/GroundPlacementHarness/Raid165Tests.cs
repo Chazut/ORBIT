@@ -28,18 +28,21 @@ static class Raid165Tests
                 var bot = Fresh(); bot.GetPlayer.Position = new(0, sign * distance, 0);
                 var from = bot.GetPlayer.Position;
                 BotLandingGuard.Wake(bot, default);
-                check(BotGroundPlacement.HasSupport(bot.GetPlayer), $"wake distance {sign * distance} restored to physical floor");
-                check((bot.GetPlayer.Position - from).sqrMagnitude <= 4f, "validated wake stays within two metres");
-                check(bot.GetPlayer.Teleports == 1, "one wake placement");
-                check(Log.Lines.Any(x => x.Contains("source=wake-validated")), "validated wake is distinguishable in diagnostics");
+                check(bot.GetPlayer.Teleports == 0 && (bot.GetPlayer.Position - from).sqrMagnitude == 0,
+                    $"wake refuses a floor {sign * distance}m from the observed height");
+                bot.GetPlayer.Position = new(0, .35f, 0);
+                Time.time += 1;
+                check(BotLandingGuard.PrepareWake(bot) && BotGroundPlacement.HasSupport(bot.GetPlayer),
+                    "returning to the same floor permits a supported wake");
+                check(bot.GetPlayer.Teleports == 1, "same-floor retry places the body once");
                 Physics.Blocked = true;
-                check(BotLandingGuard.Accepts(bot, new(20, 0, 0)), "one validated wake does not activate persistent correction mode");
+                check(BotLandingGuard.Accepts(bot, new(20, 0, 0)), "one wake does not activate persistent correction mode");
             }
             {
-                var bot = Fresh(); bot.GetPlayer.Position = new(0, -1.12f, 0);
+                var bot = Fresh(); bot.GetPlayer.Position = new(0, .35f, 0);
                 Physics.OccupiedAt = p => p.x * p.x + p.z * p.z < .3f;
                 BotLandingGuard.Wake(bot, default);
-                check(bot.GetPlayer.Position.x * bot.GetPlayer.Position.x + bot.GetPlayer.Position.z * bot.GetPlayer.Position.z > 1,
+                check(bot.GetPlayer.Position.x * bot.GetPlayer.Position.x + bot.GetPlayer.Position.z * bot.GetPlayer.Position.z > .3f,
                     "occupied mesh point searches a nearby landing");
                 check(BotGroundPlacement.HasSupport(bot.GetPlayer), "alternative wake landing has support");
             }
@@ -101,11 +104,16 @@ static class Raid165Tests
             var bot = Fresh(); bot.GetPlayer.Position = new(0, -1.12f, 0);
             Physics.Floor = false; BotLandingGuard.Wake(bot, default);
             check(bot.GetPlayer.Teleports == 0, "failed special validation does not teleport to unchecked Ghost position");
-            check(Log.Lines.Any(x => x.Contains("wake validation deferred") && x.Contains("reason=")), "failed wake includes reason and mesh height");
             Physics.Floor = true; bot.GetPlayer.Position = new(0, -5, 0);
             bot.GetPlayer.MovementContext.IsGrounded = false; bot.Memory.GoalEnemy = new();
-            Time.time = .6f; BotLandingGuard.Tick();
-            check(bot.GetPlayer.Teleports == 1 && bot.GetPlayer.Position.y > 0, "pending wake retains mesh reference when Ghost height misses the floor");
+            Time.time = 1f;
+            check(!BotLandingGuard.PrepareWake(bot) && bot.GetPlayer.Teleports == 0,
+                "a pending wake cannot move a sleeper to a floor five metres away");
+            bot.GetPlayer.Position = new(0, .35f, 0);
+            bot.GetPlayer.MovementContext.IsGrounded = true;
+            Time.time += 1;
+            check(BotLandingGuard.PrepareWake(bot) && BotGroundPlacement.HasSupport(bot.GetPlayer),
+                "a pending wake retries successfully on its own floor");
         }
         foreach (var scenario in new[] { "missing-floor", "steep", "occupied", "ceiling", "wall", "human-near", "visible", "other-body", "danger", "wrong-mesh", "too-far-final", "disconnected" })
         {

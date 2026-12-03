@@ -45,16 +45,20 @@ internal static class AirdropArrivalTests
             }
             check(test.Bot.Objective.Status != ObjectiveStatus.Looting, blocker + " still prevents arrival");
             test.Run(110, false);
-            check(Log.Messages.Any(m => m.Contains("AIRDROP ARRIVAL:") && m.Contains("clear=False")
-                && m.Contains("collider=" + blocker)), "diagnostic names the actual nearest blocker");
-            check(Log.Messages.Count(m => m.Contains("AIRDROP ARRIVAL:")) <= 2,
+            bool ReportsBlocker(string message) => message.Contains("collider=" + blocker)
+                && ((message.Contains("AIRDROP ARRIVAL:") && message.Contains("clear=False"))
+                    || (message.Contains("LOOT WALL DETOUR:") && message.Contains("reason=line-of-sight")));
+            check(Log.Messages.Any(ReportsBlocker), "arrival or earlier wall detour names the actual blocker");
+            check(Log.Messages.Count(ReportsBlocker) <= 2,
                 "blocked crate does not emit a diagnostic every frame");
         }
 
         var clear = Arrival(new LootableContainer(), .9f);
         clear.Run(3, false);
         check(clear.Bot.Objective.Status == ObjectiveStatus.Looting, "clear air still permits arrival");
-        check(Physics.LastMask == LayersMaskController.HighPolyWithTerrainMask
+        var expectedMask = LayersMaskController.HighPolyWithTerrainMask
+            | LayersMaskController.LowPolyColliderLayerMask | (1 << LayersMaskController.DoorLayer);
+        check(Physics.LastMask == expectedMask
             && Physics.LastTriggers == QueryTriggerInteraction.Ignore, "shared sight preserves world mask and ignores triggers");
 
         var floor = Arrival(new LootableContainer(), .9f);
