@@ -52,48 +52,40 @@ dotnet run --project tests/LootDispatchHarness -c Release -- --corpse-escort
 
 ## Results on the 4.1 baseline
 
-The audit used Windows, .NET SDK 10.0.400 and ORBIT test revision `df0b866`. Each project was tried at its default entry point, with its source generator where applicable. A second checkout supplied local integration inputs. The project rows below overlap with the portable suite.
+Tested on **3 December 2026** using ORBIT 3.5.0, test revision `729a455`, Windows, .NET SDK 10.0.400 and Python 3.12.4. We ran the same revision in two separate checkouts. One contained public files only. The other included matching SPT 4.1 integration inputs. Each project used its normal entry point and any required source generators. Rows overlap.
 
-| What ran | Public checkout alone | With local integration inputs |
+| Check | Public checkout alone | With integration inputs |
 | --- | ---: | ---: |
-| Portable suite | 27/27 cases passed | Local inputs unnecessary |
-| All .NET projects under `tests/` | 47/83 succeeded | 63/83 succeeded |
-| Python diagnostic and raid checks, excluding generators and the portable runner | 1/47 passed | 46/47 passed |
-| Windows managed handoff script | Needs game and mod assemblies | Passed with BigBrain and ORBIT |
+| Portable runner | 27/27 cases passed | Same 27 cases |
+| All .NET projects under `tests/` | 57/83 succeeded | **83/83 succeeded** |
+| Python diagnostics and raid checks | 1/47 passed | **47/47 passed** |
+| Windows managed handoff script | Requires installed assemblies | Passed with ORBIT and BigBrain |
 
-The 83 projects include one build-only fixture (`EmbeddedFikaHarness/Fixture`) and one web preview (`PresetReviewUiHarness`). For the preview, the local run also started the server and checked that `GET /orbit` returned HTTP 200 with the ORBIT page. The Fika extraction case ran against 2.4.2. A 5.0 raid and a multiplayer session remain separate validation steps.
+The standalone Python check is `python tests/BotExclusionHarness/check_wiring.py`. The other 46 read optional integration inputs described below.
 
-All 33 additional command-line scenarios selected across eight projects passed with their required inputs. These include the raid 165 floor and wake regression, the airdrop approach around an obstruction, and native sniper detection with SAIN absent. Some of these scenarios are also in the portable runner.
+Of the 83 projects, 81 ran as tests, one is a build-only fixture (`EmbeddedFikaHarness/Fixture`), and one is a web preview (`PresetReviewUiHarness`). We also started the preview and verified the ORBIT page at `GET /orbit` (HTTP 200). The Fika extraction check used Fika 2.4.2.
 
-The previously failing ghost weapon assertion expected a renderer hidden before sleep to stay hidden after wake. ORBIT deliberately clears `forceRenderingOff` on wake so a stale culling flag cannot leave a held weapon invisible. On return to the prefab pool it restores the captured renderer state. Both paths preserve the original light state. `GhostWeaponVisualHarness` now checks all three outcomes against the production implementation.
+All **75 additional command-line scenarios** across 13 projects passed. We also ran the sniper fallback with SAIN absent and confirmed that the raid 217 harness detects the original failure on the historical revision. Some scenarios overlap with the portable runner. The audit covers the 4.1 harnesses. A live 5.0 raid and Fika host/client replication still need in-game testing.
 
-### Projects that pass when their local inputs are supplied
+### What the repaired tests established
 
-| Checks | Inputs used in the audit |
+- **Death cleanup (`ClearBot`).** Older SAIN registered `SAINEnableClass.ClearBot` for player death or despawn. The installed build registers `RaidBotEligibility.Forget(IPlayer)`. ORBIT already inspects live event subscribers, but its explicit warmup list only knew the old name. It now prepares either callback when present. The harness reads the event subscription in the installed SAIN assembly and checks that warmup prepares both supported forms without executing their cleanup code (87 assertions).
+- **Ghost hearing.** The Python check used to reject unrelated changes elsewhere in `DormancySystem` since an old Git revision. It now checks the hearing diagnostic block itself, dashboard output with and without events, and 28 client/server/UI settings.
+- **Ghost weapon visuals.** A waking bot clears stale renderer culling so the held weapon is visible. Returning it to the prefab pool restores the captured renderer state. The original light state is preserved in both cases.
+- **Doors and waypoint selection.** The marked-door regression covers both a live interaction and a stale last-player reference after the interaction ends. The loading harness compares 900 waypoint cases with the historical implementation. Cache-specific checks run when the checkout actually includes that implementation.
+- **Repeatable runs.** The belt harness generates the current production loot queue during its own build. Running the raid 215 Python check no longer rewrites tracked C# sources. Route, door and sniper harnesses create their diagnostic output directories on first use.
+
+### Inputs for the 26 additional .NET projects
+
+| Projects | What to provide |
 | --- | --- |
-| `DebugArchiveHarness`, `LoggingSettingsHarness`, `StorageHarness` | Matching SPT assemblies, including Newtonsoft.Json or BepInEx as referenced by the project. |
-| `DebugRelayLoggingHarness`, `QuestSelectionRegression` | Matching server sources or assemblies respectively. |
-| `FikaExfilRegression`, `FikaWireHarness`, `GhostAudioWireHarness`, `EmbeddedFikaHarness` | Fika, the game assemblies, or the built ORBIT and integration DLLs, depending on the project. |
-| `GhostSpectatorUiHarness`, `OtherRushUiHarness`, `PresetReviewUiHarness`, `Raid267UiHarness` | Built ORBIT server, SPT server and web assemblies. The running preview also needs the installed web assets and addon directory. |
-| `DoorRecoveryHarness`, `GhostSniperHarness`, `SanitarPatrolHarness` | Game assembly reference and installed assembly for door recovery; historical EFT/SAIN source extracts for the sniper tests; two local native patrol fixtures for Sanitar. |
-
-### Remaining failures on 4.1
-
-These are reproducible before the 5.0 port. Recording the failing stage helps distinguish a broken fixture from a change in game behavior.
-
-| Project(s) | First observed blocker with local inputs |
-| --- | --- |
-| `AmbushHarness`, `VerticalOperationHarness` | Route and quest-pool doubles need the current vector API or constructor. |
-| `BeltHarness`, `FactionTakeoverHarness`, `IcebreakerNativeFloorHarness` | Missing Comfort types, bot brain members or the current waypoint-config constructor. |
-| `DebugRelayHarness`, `GhostAudioHarness` | Missing diagnostic dependency or duplicate `Random` alias. |
-| `GhostHearingHarness`, `GhostSpectatorHarness`, `NativeGhostHarness` | Missing configuration, loot-hands or quest types in the harness builds. |
-| `LootPatrolHarness`, `MovementRecoveryHarness` | Missing `HasLiveOwner` or the expected movement recovery type. |
-| `PreparedExtractionHarness`, `Raid217Harness`, `Raid231Harness` | Missing operation interaction or main-objective definitions. |
-| `RushHarness`, `StutterHarness`, `ZoneScopeHarness` | Missing unlocked-door, door-refusal or server-config definitions. |
-| `LoadingHarness` | Its Python generator fails to locate the expected source fragment. |
-| `DeathPreparationHarness` | Builds and runs, then fails the installed SAIN callback assertion for `SAIN.SAINEnableClass.ClearBot`. Check the SAIN build when reproducing. |
-
-The remaining Python failure is `tests/GhostHearingHarness/check_integration.py`. With its dependencies present, its comparison to Git revision `1126368` still reports changes outside hearing logs. This is a separate check from the C# build failure above.
+| `DebugArchiveHarness`, `FactionTakeoverHarness`, `GhostSpectatorHarness`, `IcebreakerNativeFloorHarness`, `LoggingSettingsHarness`, `PreparedExtractionHarness`, `RushHarness`, `StorageHarness` | Matching SPT assemblies, including Newtonsoft.Json or BepInEx as referenced by each project. |
+| `DeathPreparationHarness`, `DoorRecoveryHarness` | Installed game and mod assemblies. Death preparation inspects the installed SAIN event subscription. Door recovery also compares the 4.1 reference assembly. |
+| `DebugRelayHarness`, `DebugRelayLoggingHarness`, `QuestSelectionRegression` | Matching SPT server source or assemblies used by each project. |
+| `FikaExfilRegression`, `FikaWireHarness`, `GhostAudioWireHarness`, `EmbeddedFikaHarness` | Fika, game assemblies, or the built ORBIT client and embedded integration DLLs, depending on the project. |
+| `GhostSpectatorUiHarness`, `OtherRushUiHarness`, `PresetReviewUiHarness`, `Raid267UiHarness` | Built ORBIT server and matching SPT web/server assemblies. The running preview also uses installed web assets and the addon directory. |
+| `GhostHearingHarness`, `LootPatrolHarness` | The Raid Review client source and the EFT source containing `PatrollingData.cs`, respectively. |
+| `GhostSniperHarness`, `NativeGhostHarness`, `SanitarPatrolHarness` | Historical EFT/SAIN source extracts, native ghost fixtures or the two native Sanitar patrol fixtures, depending on the project. |
 
 ## What "local inputs" means
 
@@ -107,9 +99,16 @@ Only the integration or historical check that reads a missing input is affected.
 | Native test fixtures | For example, the Sanitar harness expects locally prepared `DropItemAndHealReservWay.cs` and `UseSurgeKitReservWay.cs` beside its project. Historical native ghost cases also use adapted `*.Decompiled.cs` fixtures. The public repo does not distribute extracted game source. |
 | ORBIT developer dashboard and recorded inputs | Most Python checks import `dashboard/parse_log.py` and `dashboard/performance_journal.py`. Put `dashboard` on `PYTHONPATH` for these checks. Some also read a specific file under `work/` or accept a harness log argument. They do not require a complete raid archive. |
 
+Use a full Git checkout for historical comparisons. Run the default C# harness before a dashboard check that reads its output. For example, the default sniper harness writes the log used by its Python check.
+
 Examples from the repository root in PowerShell, after setting the relevant paths:
 
 ```powershell
+dotnet run --project tests/DeathPreparationHarness -c Release
+$env:PYTHONPATH = (Resolve-Path dashboard).Path
+python tests/GhostHearingHarness/check_integration.py
+dotnet run --project tests/GhostSniperHarness -c Release
+python tests/GhostSniperHarness/check_dashboard.py
 dotnet run --project tests/FikaExfilRegression -c Release -f net48 -- "$env:SPT_ROOT" "<path-to-ORBIT.dll>" "$env:FIKA_DLL" 2.4.2
 dotnet run --project tests/EmbeddedFikaHarness -c Release -- "<path-to-ORBIT.dll>" "<path-to-ORBIT.Fika.Integration.dll>"
 .\tests\ManagedHandoffRegression\run.ps1 -SptRoot $env:SPT_ROOT
