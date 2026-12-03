@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NativeGhostSystemSource Condition="'$(NativeGhostSystemSource)' == ''">../../Orbit/Systems/NativeGhostSystem.cs</NativeGhostSystemSource>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="../../Shared/SquadLootWaitStyle.cs" Link="SquadLootWaitStyle.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../Orbit/Patches/BotHealingFixesCompat.cs" Link="BotHealingFixesCompat.cs" /></ItemGroup>
+  <ItemGroup>
+    <Using Include="Orbit.Systems" />
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <Compile Include="../../Orbit/Systems/NativeGhostPolicy.cs" Link="NativeGhostPolicy.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostWarning.cs" Link="NativeGhostWarning.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostFollowers.cs" Link="NativeGhostFollowers.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostCorpse.cs" Link="NativeGhostCorpse.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostLoot.cs" Link="NativeGhostLoot.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostAdapters.cs" Link="NativeGhostAdapters.cs" />
+    <Compile Include="../../Orbit/Helpers/HuntFactionPolicy.cs" Link="HuntFactionPolicy.cs" />
+    <Compile Include="$(NativeGhostSystemSource)" Link="NativeGhostSystem.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostSystem.Hearing.cs" Link="NativeGhostSystem.Hearing.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostSystem.Healing.cs" Link="NativeGhostSystem.Healing.cs" Condition="'$(NativeGhostHealingSource)' == ''" />
+    <Compile Include="$(NativeGhostHealingSource)" Link="NativeGhostSystem.Healing.cs" Condition="'$(NativeGhostHealingSource)' != ''" />
+    <Compile Include="../../Orbit/Systems/GhostHearingPolicy.cs" Link="GhostHearingPolicy.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostPatrol.cs" Link="NativeGhostPatrol.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostNavigation.cs" Link="NativeGhostNavigation.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostPatrolRecovery.cs" Link="NativeGhostPatrolRecovery.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostRegroup.cs" Link="NativeGhostRegroup.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostHuntProgress.cs" Link="NativeGhostHuntProgress.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostOrders.cs" Link="NativeGhostOrders.cs" />
+    <Compile Include="../../Orbit/Patches/NativePatrolDiagnosticPatch.cs" Link="NativePatrolDiagnosticPatch.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostRelocation.cs" Link="NativeGhostRelocation.cs" />
+    <Compile Include="../../Orbit/Patches/NativeGhostMoveOrderPatch.cs" Link="NativeGhostMoveOrderPatch.cs" />
+    <Compile Include="../../Orbit/Systems/NativePatrolDiagnostics.cs" Link="NativePatrolDiagnostics.cs" />
+    <Compile Include="../../Orbit/Patches/NativeGhostSainCleanupPatch.cs" Link="NativeGhostSainCleanupPatch.cs" />
+    <Compile Include="../../Orbit.Server/Config/OrbitServerConfig.cs" Link="OrbitServerConfig.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Systems/NativeGhostPartisan.cs" Link="NativeGhostPartisan.cs" />
+    <Compile Include="../../Orbit/Api/OrbitDoorEvents.cs" Link="OrbitDoorEvents.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostDoors.cs" Link="NativeGhostDoors.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostZryachiy.cs" Link="NativeGhostZryachiy.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostMarksman.cs" Link="NativeGhostMarksman.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostCover.cs" Link="NativeGhostCover.cs" Condition="'$(CoverSource)' == ''" />
+    <Compile Include="$(CoverSource)" Link="NativeGhostCover.cs" Condition="'$(CoverSource)' != ''" />
+    <Compile Include="../../Orbit/Systems/NativeGhostIsb.cs" Link="NativeGhostIsb.cs" />
+    <Compile Include="../../Orbit/Patches/NativeGhostBodyPatches.cs" Link="NativeGhostBodyPatches.cs" Condition="'$(NativeGhostBodySource)' == ''" />
+    <Compile Include="$(NativeGhostBodySource)" Link="NativeGhostBodyPatches.cs" Condition="'$(NativeGhostBodySource)' != ''" />
+    <Compile Include="../../Orbit/Patches/SanitarPatrolMedicinePatch.cs" Link="SanitarPatrolMedicinePatch.cs" />
+    <Compile Include="../../Orbit/Systems/NativeGhostDiagnostics.cs" Link="NativeGhostDiagnostics.cs" />
+    <Compile Include="../../Orbit/Systems/NativeReloadRecovery.cs" Link="NativeReloadRecovery.cs" />
+    <Compile Include="../../Orbit/Helpers/OptionalModTypes.cs" Link="OptionalModTypes.cs" />
+    <Compile Include="../../Orbit/Systems/NativeMedicalDiagnostics.cs" Link="NativeMedicalDiagnostics.cs" />
+    <Compile Include="../../Orbit/Systems/NativeAwakeGrenadeDiagnostics.cs" Link="NativeAwakeGrenadeDiagnostics.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Systems/DoorSpatialIndex.cs" Link="DoorSpatialIndex.cs" />
+    <Compile Include="../../Orbit/Systems/NearbyDoorCache.cs" Link="NearbyDoorCache.cs" />
+    <Compile Include="../../Orbit/Systems/GhostSleepPlan.cs" Link="GhostSleepPlan.cs" />
+    <Compile Include="../../Orbit/Looting/LootBodyGate.cs" Link="LootBodyGate.cs" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../../Shared/BehaviorSettings.cs" Link="BehaviorSettings.cs" /><Compile Include="../../Shared/ZoneScope.cs" Link="ZoneScope.cs" /><Compile Include="../../Shared/NativeFloorResolver.cs" Link="NativeFloorResolver.cs" /><Compile Include="../../Shared/FloorCatalog.cs" Link="FloorCatalog.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../Shared/AmbushSettings.cs" Link="AmbushSettings.cs" /><Compile Include="../../Shared/MultiStepSettings.cs" Link="MultiStepSettings.cs" /><Compile Include="../../Shared/RushSettings.cs" Link="RushSettings.cs" /><Compile Include="../../Shared/RushDefaults.cs" Link="RushDefaults.cs" /><Compile Include="../../Shared/SniperDefaults.cs" Link="SniperDefaults.cs" /><Compile Include="../../Shared/TravelStyle.cs" Link="TravelStyle.cs" /></ItemGroup><ItemGroup><Compile Include="../../Orbit/Api/OrbitDoorPose.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../Shared/CustomsBackport.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../Orbit/Helpers/InventoryEvents.cs" /></ItemGroup>
+</Project>

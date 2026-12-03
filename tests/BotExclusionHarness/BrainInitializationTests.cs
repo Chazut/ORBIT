@@ -1,0 +1,103 @@
+using Comfort.Common;
+using EFT;
+using Orbit.Api;
+using Orbit.Brain;
+using Orbit.Core;
+using UnityEngine;
+
+static class BrainInitializationTests
+{
+    internal static void Run(Action<bool, string> check)
+    {
+        Time.time = 100;
+        var manager = Singleton<OrbitManager>.Instance = new();
+        void Tick() { Time.time += .3f; manager.BotExclusions.Tick(); }
+
+        // Same order as EFT AICoreAgent's constructor: BigBrain runs before Brain.Agent is assigned.
+        var bot = new BotOwner();
+        bool threw = false;
+        try { bot.Brain.ActiveLayerName(); } catch (NullReferenceException) { threw = true; }
+        check(threw, "native name accessor reproduces Harmony's missing Agent failure");
+        var layer = new OrbitBrainLayer(bot, 19);
+        var agent = manager.Roster.GetAgent(bot);
+        check(agent != null && !agent.IsActive, "spawn attaches without prematurely claiming movement");
+        check(bot.Brain.Agent == null && bot.Brain.BaseBrain.CurLayerInfo == null,
+            "constructor does not invent or activate native brain state");
+        check(bot.Brain.BaseBrain.Subscribers == 1, "spawn keeps its layer-change subscription");
+        check(manager.DoorSystem.Registered.Contains(bot.GetPlayer.CharacterController.GetCollider()),
+            "door registration completes before native agent assignment");
+        check(layer.IsActive(), "layer can participate in initial brain selection");
+        bot.Brain.Agent = new();
+        bot.Brain.BaseBrain.Select("OrbitBrainLayer");
+        check(agent.IsActive && bot.Mover.Stops == 1, "first ORBIT selection claims movement normally");
+        bot.Brain.BaseBrain.Select("SAIN : Combat Layer");
+        check(!agent.IsActive && !layer.IsActive(), "combat immediately retains control after spawn");
+
+        // Runtime enable reads the actual selected strategy, not AICoreAgent's cached display name.
+        bot.Brain.Agent.UsingLayer = "OrbitBrainLayer";
+        OrbitBotControl.ExcludeBot(bot); Tick();
+        OrbitBotControl.EnableBot(bot); Tick();
+        check(!manager.Roster.GetAgent(bot).IsActive && !layer.IsActive(),
+            "enable cannot steal combat control using a stale native display name");
+        bot.Brain.BaseBrain.Select("OrbitBrainLayer");
+        bot.Brain.Agent.UsingLayer = "Patrol";
+        OrbitBotControl.ExcludeBot(bot); Tick();
+        OrbitBotControl.EnableBot(bot); Tick();
+        check(manager.Roster.GetAgent(bot).IsActive,
+            "enable restores an already selected ORBIT layer without waiting for another event");
+
+        var early = new BotOwner();
+        OrbitBotControl.ExcludeBot(early, "PBT");
+        var excludedLayer = new OrbitBrainLayer(early, 19);
+        check(manager.Roster.GetAgent(early) == null && !excludedLayer.IsActive(),
+            "PBT exclusion before construction keeps the layer inert");
+        early.Brain.BaseBrain.Select("PbtCheater");
+        early.Brain.Agent = new() { UsingLayer = "PbtCheater" };
+        Tick();
+        check(manager.Roster.GetAgent(early) == null, "cheater selection never reattaches an excluded bot");
+        OrbitBotControl.EnableBot(early); Tick();
+        check(manager.Roster.GetAgent(early) != null && !manager.Roster.GetAgent(early).IsActive,
+            "enable does not override PBT's selected layer");
+        early.Brain.BaseBrain.Select("OrbitBrainLayer");
+        check(manager.Roster.GetAgent(early).IsActive, "enabled bot responds to a later normal handoff");
+
+        var awake = new BotOwner();
+        OrbitBotControl.SetBotSleepAllowed(awake, false, "Deep");
+        var awakeLayer = new OrbitBrainLayer(awake, 19);
+        check(manager.Roster.GetAgent(awake) != null && OrbitBotControl.IsBotSleepBlocked(awake),
+            "sleep-only policy before construction preserves ORBIT admission");
+        awake.Brain.Agent = new();
+        awake.Brain.BaseBrain.Select("OrbitBrainLayer"); Tick();
+        check(manager.Roster.GetAgent(awake).IsActive && awakeLayer.IsActive(),
+            "sleep-only bot receives normal ORBIT control after initialization");
+
+        var danger = new BotOwner();
+        danger.Brain.BaseBrain.Select("AvoidDanger");
+        danger.Brain.Agent = new() { UsingLayer = "Patrol" };
+        var dangerLayer = new OrbitBrainLayer(danger, 19);
+        check(!dangerLayer.IsActive() && !manager.Roster.GetAgent(danger).IsActive,
+            "attachment preserves active native emergency despite stale display name");
+        danger.Brain.BaseBrain.Select("Patrol");
+        check(!dangerLayer.IsActive(), "danger grace survives initial attachment");
+        Time.time += 4;
+        check(dangerLayer.IsActive(), "normal eligibility resumes after danger grace");
+
+        // A replaced brain is also constructed before its new native Agent is assigned.
+        var oldBrain = bot.Brain.BaseBrain;
+        bot.Brain.BaseBrain = new();
+        bot.Brain.Agent = null;
+        var replacement = new OrbitBrainLayer(bot, 19);
+        check(!manager.Roster.GetAgent(bot).IsActive && !layer.IsActive(),
+            "replacement during initialization does not retain stale ORBIT ownership");
+        oldBrain.Select("OrbitBrainLayer");
+        check(!manager.Roster.GetAgent(bot).IsActive, "obsolete brain cannot claim movement");
+        bot.Brain.Agent = new();
+        bot.Brain.BaseBrain.Select("OrbitBrainLayer");
+        check(manager.Roster.GetAgent(bot).IsActive && replacement.IsActive(),
+            "replacement layer regains control only after selection");
+        bot.IsDead = true; bot.GetPlayer.Die();
+        check(manager.Roster.GetAgent(bot) == null && bot.Brain.BaseBrain.Subscribers == 0,
+            "successful initialization still cleans up on death");
+        manager.BotExclusions.Dispose();
+    }
+}

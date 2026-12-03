@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Helpers/DoorNavMesh.cs" Link="DoorNavMesh.cs" />
+    <Compile Include="../../Orbit/Patches/NavMesh.cs" Link="NavMesh.cs" />
+  </ItemGroup>
+</Project>

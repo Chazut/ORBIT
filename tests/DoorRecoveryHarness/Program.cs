@@ -1,0 +1,115 @@
+using Comfort.Common;
+using EFT;
+using EFT.Interactive;
+using Orbit;
+using Orbit.Core;
+using Orbit.Entities;
+using Orbit.Patches;
+using Orbit.Systems;
+using UnityEngine;
+
+var checks=0;
+void Check(bool ok,string name){checks++;if(!ok)throw new Exception(name);}
+Door MakeDoor(EDoorState state,Vector3 p=default){var d=new Door{DoorState=state};d.transform.position=p;d.Collider.bounds=new(){center=p+Vector3.up,extents=new(.5f,1f,.1f)};return d;}
+DoorSystem Scene(params Door[] doors){UnityEngine.Object.Scene=doors;var s=new DoorSystem();Singleton<OrbitManager>.Instance=new(){DoorSystem=s};return s;}
+void Pair(Player p,Door d,bool ignored,string context){Check(Physics.GetIgnoreCollision(p.CharacterController.Collider,d.Collider)==ignored,context+" body");Check(Physics.GetIgnoreCollision(p.POM.Collider,d.Collider)==ignored,context+" POM");Check(PhysicsExtensions.GetIgnoreCollision(p.CharacterController.Collider,d.Collider)==ignored,context+" native cache");}
+void Register(DoorSystem s,Player p)=>s.RegisterBot(p.CharacterController.Collider,p.POM.Collider);
+
+var leaf=MakeDoor(EDoorState.Shut);
+var retryWorld=Scene(leaf);
+var retryMovement=new MovementSystem(retryWorld);
+var retryBot=new Agent {Id=3};
+Time.time=250;Door.PermitOpen=false;int countBefore=Door.NativeCalls;
+for(int j=0;j<30;j++){Time.time=250+j/60f;Check(!retryMovement.Open(retryBot,leaf),"native refusal");}
+Check(Door.NativeCalls==countBefore+1,"one native request across 30 unchanged frames");
+Door.PermitOpen=true;
+leaf.DoorState=EDoorState.Interacting;leaf.DoorState=EDoorState.Shut;
+Check(retryMovement.Open(retryBot,leaf),"changed leaf retries before timer");
+Check(Door.NativeCalls==countBefore+2,"exactly one new native interaction");
+retryWorld.Dispose();
+// First reproduce the actual contract failure with the native stub and production DoorSystem.
+var door=MakeDoor(EDoorState.Interacting);var system=Scene(door);var player=new Player();Register(system,player);
+player.MovementContext.IgnoreInteractionCollision(door.Collider,true);
+player.MovementContext.IgnoreInteractionCollision(null,false);
+var routine=player.MovementContext.Pending;routine.MoveNext();door.DoorState=EDoorState.Open;routine.MoveNext();
+Pair(player,door,false,"baseline: native end undoes open-door policy");system.Dispose();
+new DoorInteractionCollisionPatch().Enable();new DoorInteractionCollisionEndPatch().Enable();
+
+foreach(var state in Enum.GetValues<EDoorState>()){
+ door=MakeDoor(EDoorState.Interacting);system=Scene(door);player=new();Register(system,player);
+ var furniture=new Collider();player.MovementContext.IgnoreInteractionCollision(door.Collider,true);player.MovementContext.IgnoreInteractionCollision(furniture,true);
+ player.MovementContext.IgnoreInteractionCollision(null,false);routine=player.MovementContext.Pending;
+ Check(routine.MoveNext()&&Equals(routine.Current,"half second"),"original coroutine yield preserved");
+ door.DoorState=state;Check(!routine.MoveNext(),"original coroutine completes");
+ Pair(player,door,state is EDoorState.Interacting or EDoorState.Open,"current state after native end "+state);
+ Check(!Physics.GetIgnoreCollision(player.CharacterController.Collider,furniture)&&!Physics.GetIgnoreCollision(player.POM.Collider,furniture),"other colliders remain native");
+ system.Dispose();Check(door.Subscribers==0,"raid disposal removes subscriptions");
+}
+
+// Overlap: synchronous cleanup restores the old array; deferred cleanup reads the new array.
+var d1=MakeDoor(EDoorState.Open);var d2=MakeDoor(EDoorState.Open,new(4,0,0));system=Scene(d1,d2);player=new();Register(system,player);
+player.MovementContext.IgnoreInteractionCollision(d1.Collider,true);player.MovementContext.IgnoreInteractionCollision(null,false);var first=player.MovementContext.Pending;first.MoveNext();
+player.MovementContext.IgnoreInteractionCollision(d2.Collider,true);player.MovementContext.IgnoreInteractionCollision(null,false);var second=player.MovementContext.Pending;
+Pair(player,d1,true,"synchronous previous-array cleanup repaired");second.MoveNext();first.MoveNext();Pair(player,d2,true,"older routine repairs the actual current array");
+d2.DoorState=EDoorState.Shut;second.MoveNext();Pair(player,d2,false,"closed during overlapped wait stays solid");
+
+// Do not reclaim excluded/dead/remote/unregistered bodies, even with a pending coroutine.
+player.MovementContext.IgnoreInteractionCollision(d1.Collider,true);player.MovementContext.IgnoreInteractionCollision(null,false);routine=player.MovementContext.Pending;routine.MoveNext();
+system.UnregisterBot(player.CharacterController.Collider);routine.MoveNext();Pair(player,d1,false,"unregistered during wait remains native");
+var human=new Player();human.MovementContext.IgnoreInteractionCollision(d1.Collider,true);human.MovementContext.IgnoreInteractionCollision(null,false);routine=human.MovementContext.Pending;routine.MoveNext();routine.MoveNext();Pair(human,d1,false,"human unaffected");
+Register(system,player);Register(system,player);Log.Lines.Clear();Physics.IgnoreCollision(player.POM.Collider,d1.Collider,false);system.ReconcileInteraction(player.CharacterController.Collider,[d1.Collider],"test");Check(Log.Lines.Count==1,"duplicate registration yields one repair");
+var writes=Physics.Writes;system.ReconcileInteraction(player.CharacterController.Collider,[d1.Collider],"test");Check(Physics.Writes==writes,"already correct pair has no physics writes");
+player.MovementContext.IgnoreInteractionCollision(d1.Collider,true);player.MovementContext.IgnoreInteractionCollision(null,false);routine=player.MovementContext.Pending;routine.MoveNext();system.Dispose();Singleton<OrbitManager>.Instance=null;routine.MoveNext();Pair(player,d1,false,"raid ended during cleanup");
+
+// The normal ORBIT open no longer adds a door to native temporary cleanup.
+door=MakeDoor(EDoorState.Shut);system=Scene(door);var agent=new Agent();Register(system,agent.Player);var movement=new MovementSystem(system);Time.time=0;
+Check(movement.Open(agent,door),"owned open starts");Pair(agent.Player,door,true,"opening state policy");Check(agent.Player.MovementContext.Added==0,"owned open uses only DoorSystem collision owner");
+agent.Player.MovementContext.IgnoreInteractionCollision(null,false);routine=agent.Player.MovementContext.Pending;routine.MoveNext();door.DoorState=EDoorState.Open;routine.MoveNext();Pair(agent.Player,door,true,"owned animation cleanup cannot undo policy");
+
+// Holds protect every recovery family but have one bounded continuous lifetime.
+foreach(var state in new[]{EPlayerState.DoorInteraction,EPlayerState.BreachDoor}){
+ system=Scene();agent=new();agent.Player.CurrentManagedState.Name=state;movement=new(system);Time.time=10;
+ agent.Stuck.Soft.Timer=4;agent.Stuck.Hard.Timer=9;agent.Stuck.IdleRescueSince=0;agent.Stuck.SpawnIslandDisconnectedSince=0;
+ Check(movement.Guard(agent),"guard "+state);Check(agent.Stuck.Soft.Timer==0&&agent.Stuck.Hard.Timer==0&&agent.Stuck.IdleRescueSince<0&&agent.Stuck.SpawnIslandDisconnectedSince<0,"all counters reset");
+ Time.time=15.99f;Check(movement.Guard(agent),"wait has not expired");Time.time=16;Check(!movement.Guard(agent),"bounded timeout resumes recovery");
+ Time.time=50;agent.Movement.DoorInteractHoldUntil=100;Check(!movement.Guard(agent),"renewed native/hold request cannot renew exhausted lease");
+ agent.Player.CurrentManagedState.Name=EPlayerState.None;agent.Movement.DoorInteractHoldUntil=-1;Time.time=51;Check(!movement.Guard(agent),"clear once");
+ Time.time=51.1f;agent.Player.CurrentManagedState.Name=state;Check(!movement.Guard(agent),"one transient clear does not rearm stalled state");
+ agent.Player.CurrentManagedState.Name=EPlayerState.None;Time.time=52;movement.Guard(agent);Time.time=52.6f;movement.Guard(agent);agent.Player.CurrentManagedState.Name=state;Time.time=53;Check(movement.Guard(agent),"later separate interaction rearms");
+ agent.IsActive=false;Check(!movement.Guard(agent)&&!agent.Movement.DoorRecovery.Expired,"combat handoff clears lease");
+ agent.IsActive=true;agent.IsDormant=true;Check(!movement.Guard(agent),"Ghost is not held by body recovery");
+}
+door=MakeDoor(EDoorState.Interacting);system=Scene(door);agent=new();movement=new(system);Time.time=0;Check(movement.Guard(agent),"near interacting door pauses without body state");
+door.DoorState=EDoorState.Open;Time.time=.1f;Check(!movement.Guard(agent),"cached reference sees open immediately");
+door.DoorState=EDoorState.Interacting;agent.Player.Position=new(0,3,0);Time.time=.2f;Check(!movement.Guard(agent),"different floor never pauses");
+agent.Player.Position=new(8,0,0);Time.time=.3f;Check(!movement.Guard(agent),"far animation never pauses");
+
+// Real production close method, including its includeNear hard-recovery path.
+foreach(var near in new[]{false,true}){
+ door=MakeDoor(EDoorState.Open);system=Scene(door);agent=new();agent.RecentOpenedDoors.Add(door);movement=new(system);Time.time=100;
+ movement.CloseRecentDoorsBehindAgent(agent,near);Check(door.DoorState==EDoorState.Open&&agent.RecentOpenedDoors.Contains(door),"self in doorway protected "+near);
+ agent.Player.Position=new(5,0,0);movement.CloseRecentDoorsBehindAgent(agent,near);Check(door.DoorState==EDoorState.Shut&&!agent.RecentOpenedDoors.Contains(door),"door closes after occupant leaves "+near);
+}
+foreach(var kind in new[]{"bot","player"}){
+ door=MakeDoor(EDoorState.Open);system=Scene(door);agent=new();agent.Player.Position=new(5,0,0);agent.RecentOpenedDoors.Add(door);var other=new Agent();human=new();
+ movement=new(system,kind=="bot"?[agent,other]:[agent],kind=="player"?[human]:[]);movement.CloseRecentDoorsBehindAgent(agent,true);
+ Check(door.DoorState==EDoorState.Open,"other occupant protected "+kind);other.Player.Position=new(0,3,0);human.Position=new(0,3,0);movement.CloseRecentDoorsBehindAgent(agent,true);Check(door.DoorState==EDoorState.Shut,"other floor does not block "+kind);
+}
+foreach(var state in new[]{EDoorState.Locked,EDoorState.Shut,EDoorState.Interacting}){
+ door=MakeDoor(state);system=Scene(door);agent=new();agent.Player.Position=new(5,0,0);agent.RecentOpenedDoors.Add(door);movement=new(system);var events=Orbit.Api.OrbitDoorEvents.Count;movement.CloseRecentDoorsBehindAgent(agent,true);Check(door.DoorState==state&&events==Orbit.Api.OrbitDoorEvents.Count,"never reopens or forces non-open state "+state);
+}
+door=MakeDoor(EDoorState.Open);system=Scene(door);agent=new();agent.Player.Position=new(3,0,0);agent.RecentOpenedDoors.Add(door);movement=new(system);movement.CloseRecentDoorsBehindAgent(agent,false);Check(door.DoorState==EDoorState.Open,"normal 4m min preserved");movement.CloseRecentDoorsBehindAgent(agent,true);Check(door.DoorState==EDoorState.Shut,"hard recovery can still close unoccupied near door");
+Check(Log.Lines.Any(x=>x.Contains("action=timeout")),"timeout diagnostic exists");Check(Log.Lines.Any(x=>x.Contains("action=deferred")),"occupied diagnostic exists");
+Console.WriteLine($"PASS {checks} issue22 production collision, Harmony, bounded recovery and occupied-door checks");
+
+foreach(var file in new[]{OrbitTestPaths.Repo("refs/4.1/EscapeFromTarkov_Data/Managed/Assembly-CSharp.dll"),OrbitTestPaths.Spt("EscapeFromTarkov_Data/Managed/Assembly-CSharp.dll")}){
+ using var stream=File.OpenRead(file);using var pe=new System.Reflection.PortableExecutable.PEReader(stream);
+ var metadata=System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+ var type=metadata.TypeDefinitions.Select(h=>metadata.GetTypeDefinition(h)).Single(t=>metadata.GetString(t.Name)=="MovementContext"&&metadata.GetString(t.Namespace)=="EFT");
+ Check(type.GetFields().Select(h=>metadata.GetString(metadata.GetFieldDefinition(h).Name)).Contains("_coroutineColliders"),"real target field exists: "+file);
+ var methods=type.GetMethods().Select(h=>metadata.GetMethodDefinition(h)).ToArray();
+ var cleanup=methods.Single(m=>metadata.GetString(m.Name)=="IgnoreInteractionCollision");
+ Check(cleanup.GetParameters().Select(h=>metadata.GetString(metadata.GetParameter(h).Name)).Contains("ignore"),"actual Harmony named parameter matches: "+file);
+ Check(methods.Any(m=>metadata.GetString(m.Name)=="UnignoreCollision"),"actual coroutine exists: "+file);
+}
+Console.WriteLine("PASS 6 frozen/live client hook contract checks");

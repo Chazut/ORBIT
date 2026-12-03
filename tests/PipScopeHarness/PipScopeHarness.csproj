@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><Optimize>false</Optimize></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <Compile Include="../../Orbit/Interop/PipDisablerCompat.cs" Link="PipDisablerCompat.cs" />
+    <Compile Include="../../Orbit/Api/OrbitScopeViews.cs" Link="OrbitScopeViews.cs" />
+    <Compile Include="../../Orbit/Api/OrbitDoorEvents.cs" Link="OrbitDoorEvents.cs" />
+    <Compile Include="../../Orbit/Api/OrbitInteractionEvents.cs" Link="OrbitInteractionEvents.cs" />
+    <Compile Include="../../Orbit.Fika/ScopeSyncBridge.cs" Link="ScopeSyncBridge.cs" />
+    <Compile Include="../../Orbit.Fika/OrbitScopePacket.cs" Link="OrbitScopePacket.cs" />
+    <Compile Include="../../Orbit.Fika/DoorSyncBridge.cs" Link="DoorSyncBridge.cs" />
+    <Compile Include="../../Orbit.Fika/FikaPatchCleanup.cs" />
+    <Compile Include="../FikaDoorHarness/WorldDouble.cs" />
+    <Compile Include="../../Orbit/Api/OrbitDoorPose.cs" />
+    <Compile Include="../../Orbit.Fika/OrbitDoorPacket.cs" Link="OrbitDoorPacket.cs" />
+    <Compile Include="../../Orbit.Fika/DoorSyncOrder.cs" Link="DoorSyncOrder.cs" />
+    <Compile Include="../../Orbit.Fika/DoorStateReceiver.cs" Link="DoorStateReceiver.cs" />
+  </ItemGroup>
+</Project>

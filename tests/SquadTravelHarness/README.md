@@ -1,6 +1,6 @@
 # Moving squad watch
 
-Run `dotnet run --project tests/SquadTravelHarness -c Release` from C:/Dev/ORBIT.
+Run `dotnet run --project tests/SquadTravelHarness -c Release` from the repository root.
 
 The harness compiles the production SquadTravel, SquadTravelMotion and LookSystem sources. It extracts the actual native input transform from MovementSystem.cs. Geometry, time and bot objects are engine doubles. Coverage includes opposite lanes, both flanks/rear, world movement while facing backwards, a moving body around a corner through arrival, obstacles/disconnected mesh/wrong floor, combat/interaction/ghost/sprint handoff, path changes, missing teammates, bounded probes, logging and hot-path allocation.
 

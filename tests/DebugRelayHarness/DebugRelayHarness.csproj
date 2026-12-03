@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><NoWarn>CS8632;CS0649</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Shared/DebugRelayProtocol.cs" />
+    <Compile Include="../../Orbit.Server/Debugging/DebugRelayStore.cs" />
+    <Compile Include="../../Orbit/Helpers/DebugRelayTransfer.cs" />
+    <Compile Include="../../Orbit/Helpers/DebugArchive.cs" />
+    <Compile Include="../../Orbit/Helpers/RaidReviewDebug.cs" />
+    <Compile Include="../../Orbit/Helpers/DebugExport.cs" />
+    <Compile Include="../../Orbit/Helpers/DebugRelayListener.cs" />
+    <Compile Include="../../Orbit.Server/Debugging/DebugRelaySocket.cs" />
+    <Compile Include="../../Orbit.Server/Routers/DebugRelayRouter.cs" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="SPTarkov.Server.Core"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/SPTarkov.Server.Core.dll</HintPath></Reference>
+    <Reference Include="SPTarkov.DI"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/SPTarkov.DI.dll</HintPath></Reference>
+    <Reference Include="SPTarkov.Common"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/SPTarkov.Common.dll</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath></Reference>
+    <Reference Include="websocket-sharp"><HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/websocket-sharp.dll</HintPath></Reference>
+    <Reference Include="Spectre.Console.Ansi"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/Spectre.Console.Ansi.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

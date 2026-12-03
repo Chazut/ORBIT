@@ -1,0 +1,138 @@
+using EFT;
+using EFT.Interactive;
+using Orbit.Entities;
+using Orbit.Helpers;
+using Orbit.Navigation;
+using Orbit.Settings;
+using Orbit.Systems;
+using UnityEngine;
+using UnityEngine.AI;
+
+internal static class RecordedRouteTests
+{
+ static int checks;
+ static void Check(bool ok,string why) {checks++;if(!ok)throw new Exception(why);}
+ static void Reset()
+ {
+  Time.time=1;Time.frameCount=0;ServerConfig.MultiStep=new();ServerConfig.Rush=new();
+  Physics.Blocked=false;Physics.Roof=false;Physics.BlockQuery=null;Physics.DetailedQuery=null;Physics.HitCollider=null;
+  NavMesh.SampleQuery=(p,r)=>(true,p);NavMesh.SampleOffset=default;NavMesh.PathQuery=null;NavMesh.Route=null;NavMesh.Result=null;
+  NavMesh.SampleOk=true;NavMesh.Reachable=true;Orbit.Log.Messages.Clear();UnityEngine.Object.Scene=[];MultiStepAccess.Reset();
+ }
+ static (Squad,WaypointSystem) Team(Vector3 start)
+ {var s=new Squad();s.Members.Add(new(){Squad=s,Position=start});var w=new WaypointSystem();w.Setup([]);return(s,w);}
+ static void Tick(OperationPlan p,Squad s,WaypointSystem w,bool move=true)
+ {
+  Time.time+=.25f;Time.frameCount++;var before=NavMesh.Calls;p.Tick(s,w,false);w.PumpWork();
+  Check(NavMesh.Calls-before<=3,"operation spends at most three path queries per frame");
+  if(move&&s.Leader.Objective.Location is {} point){s.Leader.Position=point.Position;s.Leader.Objective.Status=ObjectiveStatus.Finished;}
+ }
+ internal static void Run()
+ {
+  Reset();
+  Check(!RecordedRouteLibrary.Has("Interchange","mall-urinal"),"relocated map variants cannot borrow recorded routes");
+  foreach(var key in new[]{"interchange-roof","west","east","customs-roof"})
+   Check(RecordedRouteLibrary.Routes.Any(r=>r.Key==key+":roof"),"walked roof perimeter retained: "+key);
+  var route=RecordedRouteLibrary.Routes.Single(r=>r.Key=="warehouse-power");
+  var search=new RecordedRouteSearch();var middle=route.Points.Length/2;var origin=route.Points[middle];
+  Check(search.Enable("bigmap",route.Key,origin)&&search.Cursor==middle,"join at nearest middle point, never restart at entrance");
+  int last=search.Cursor;
+  for(var i=0;i<50&&search.Cursor<route.Points.Length-1;i++)
+  {var n=NavMesh.Calls;if(search.Find(origin,out var point))origin=point;Check(search.Cursor>=last&&NavMesh.Calls-n<=3,"forward cursor and bounded route search");last=search.Cursor;search.ResetSearch();}
+  Check(search.Cursor==route.Points.Length-1,"following walking hints reaches last recorded point");
+  search.Reset();search.Enable("bigmap",route.Key,route.Points[middle]);NavMesh.Reachable=false;
+  NavMesh.PathQuery=(a,b,p)=>{p.status=NavMeshPathStatus.PathInvalid;p.corners=[];return false;};
+  for(var i=0;i<1000;i++) {var n=NavMesh.Calls;search.Find(route.Points[middle],out _);Check(search.Active&&NavMesh.Calls-n<=3,"repeated failures keep rescue alive and bounded");}
+  NavMesh.PathQuery=null;NavMesh.Reachable=true;search.ResetSearch();Check(search.Find(route.Points[middle],out _),"route can recover after connectivity returns");
+  // A reachable mesh endpoint may be almost three metres beside the recorded foot position.
+  Reset();search.Reset();origin=route.Points[middle];search.Enable("bigmap",route.Key,origin);
+  NavMesh.SampleQuery=(p,r)=>(true,p+new Vector3(2.9f,0,0));
+  Check(search.Find(origin,out var sampled),"offset native mesh endpoint can be reached");var beforeCursor=search.Cursor;
+  origin=sampled;search.ResetSearch();search.Find(origin,out _);
+  Check(search.Cursor>beforeCursor,"reaching the sampled endpoint advances the route despite footstep offset");
+  // Infinite navigation retries are scoped to requested steps, without touching a remote switch.
+  Reset();ServerConfig.MultiStep.StepTimeout=30;
+  var sw=new Switch{Id=MultiStepCatalog.Mall+"00064",transform=new(){position=new(-51.269f,37.6f,-124.153f)}};
+  var def=new OperationDefinition{Id="saferoom-loot",MapKey="interchange@rework",Power=new(){DoorState=EDoorState.Open}};
+  def.Steps.Add(new(){Label="Move urinal",Kind=OperationStepKind.Switch,Object=sw,RetryNavigation=true});
+  var(s,w)=Team(new(-30,25,-100));var plan=new OperationPlan(def,false);s.Operation=plan;plan.Begin(s);
+  NavMesh.PathQuery=(a,b,p)=>{p.status=NavMeshPathStatus.PathInvalid;p.corners=[];return false;};
+  for(int i=0;i<1600;i++)Tick(plan,s,w,false);
+  Check(plan.Active&&sw.Interactions==0&&Time.time>300,"upper-floor approach persists through many timeouts without remote use");
+  NavMesh.PathQuery=null;
+  for(int i=0;i<600&&plan.Active;i++)Tick(plan,s,w);
+  Check(!plan.Active&&plan.Status=="completed"&&sw.Interactions==1,"persistent urinal step completes when navigation becomes possible");
+  // Test the real catalog and real operation together. Inventory has no keys/card model.
+  foreach(var (closeWorks,missing) in new[]{(false,false),(true,false),(false,true)})
+  {
+   Reset();
+   var power=new Switch{Id=MultiStepCatalog.Mall+"00055",DoorState=EDoorState.Open};
+   var alarm=new Switch{Id=MultiStepCatalog.Mall+"00058",DoorState=EDoorState.Open};
+   var urinal=new Switch{Id=MultiStepCatalog.Mall+"00064",transform=new(){position=new(0,1,0)}};
+   var reader=new InteractiveProxy{transform=new(){position=new(0,0,0)}};
+   var card=new KeycardDoor{Id=MultiStepCatalog.Mall+"00051",DoorState=EDoorState.Locked,Proxies=[reader],transform=new(){position=new(100,0,0)}};
+   reader.Link=card;
+   var close=new Switch{Id=MultiStepCatalog.Mall+"00060",Operatable=closeWorks,transform=new(){position=new(100,1,0)}};
+   var exit=new ExfiltrationPoint{name="Saferoom Exfil",Status=EExfiltrationStatus.AwaitsManualActivation,Trigger=new(){bounds=new(new(100,0,0),new(6,3,6))}};
+   var point=new Waypoint(1,WaypointCategory.Exfil,"Saferoom",new(100,0,0),1,new(),new(),exit){ExfilInteriorPosition=new(100,0,0)};
+   UnityEngine.Object.Scene=missing?[power,alarm,urinal,card]:[power,alarm,urinal,card,close];
+   var catalog=new MultiStepCatalog("interchange",[point],"interchange@rework");
+   var operation=catalog.Operations.Single(o=>o.Id=="saferoom-extract");
+   Check(operation.Steps.Any(x=>x.BestEffort&&(missing?x.Object==null:x.Object==close)),"close command is present and best effort");
+   Check(operation.Steps.Any(x=>x.Object==alarm)&&!operation.Steps.Any(x=>x.Object?.Id==MultiStepCatalog.Mall+"00061"),"general alarm recorded; no Object 14 detour");
+   (s,w)=Team(new(0,-8,0));plan=new(operation,false);s.Operation=plan;plan.Begin(s);
+   for(int i=0;i<8;i++)Tick(plan,s,w,false);
+   Check(card.UnlockCalls==0,"cannot scan upstairs reader from lower floor");
+   for(int i=0;i<1000&&plan.Status!="extracting";i++)
+   {
+    Tick(plan,s,w);
+    if(card.UnlockCalls>0)Check(urinal.DoorState==EDoorState.Open,"urinal opens before native card scan");
+    if(close.Interactions>0)card.DoorState=EDoorState.Shut;
+   }
+   Check(card.UnlockCalls==1&&card.ScanPrepared,"successful native scan requires LockForInteraction and no inventory card");
+   Check(plan.Status=="extracting"&&plan.Active,"closing failure or success both lead to extraction");
+   Check(closeWorks?close.Interactions==1:close.Interactions==0,"only operatable close command is used");
+   Check(MultiStepAccess.ExitActive(exit,s.Leader),"this bot can finish inside Saferoom after verified access");
+   s.Leader.Position=new(110,0,0);Check(!MultiStepAccess.ExitActive(exit,s.Leader),"outside room cannot force extraction");
+   s.Leader.Position=new(100,3,0);Check(!MultiStepAccess.ExitActive(exit,s.Leader),"different floor cannot force extraction");
+   s.Leader.Position=new(100,0,0);power.DoorState=EDoorState.Shut;Check(!MultiStepAccess.ExitActive(exit,s.Leader),"unpowered saferoom not bypassed");power.DoorState=EDoorState.Open;
+   var outsider=new Agent{Squad=new(),Position=s.Leader.Position};Check(!MultiStepAccess.ExitActive(exit,outsider),"other bots do not inherit relaxed exfil condition");
+   Check(!MultiStepAccess.ExitActive(exit),"shared native exfil availability is unchanged");
+   exit.Status=EExfiltrationStatus.NotPresent;Check(!MultiStepAccess.ExitActive(exit,s.Leader),"unavailable exit is never reopened");
+  }
+  // Optional close may fail, but settings cancellation must still end the operation.
+  Reset();(s,w)=Team(default);def=new(){Id="saferoom-extract",Extraction=true,Power=new(){DoorState=EDoorState.Open}};
+  def.Steps.Add(new(){Label="Close Saferoom",Kind=OperationStepKind.Switch,Object=new Switch(),BestEffort=true});
+  def.Steps.Add(new(){Label="Extract",Kind=OperationStepKind.Extract,Object=new Switch()});
+  plan=new(def,false);plan.Begin(s);ServerConfig.MultiStep.Enabled=false;Tick(plan,s,w,false);
+  Check(!plan.Active&&plan.Status=="cancelled","optional failure handling cannot bypass disabling the feature");
+  // Recorded sniper roof: temporary blockage recovers within its budget, then holds and descends.
+  foreach(var blockedInitially in new[]{false,true})
+  {
+   Reset();ServerConfig.Rush.TravelTimeout=30;
+   var path=RecordedRouteLibrary.Routes.Single(r=>r.Key=="customs-roof:up");
+   (s,w)=Team(path.Points[0]);w.RecordedMap="bigmap";s.Leader.Player.HandsController.Item=new();
+   var site=new RushPoint{Id="2f4305d88fee4c2995594b8cef3633ee",Name="recorded roof",Kind="Sniper",X=190,Y=0,Z=175,Elevated=true,WatchDistance=100,WatchArc=360};
+   var style=new RushStyle{SniperHoldMin=1,SniperHoldMax=1};var sniper=new SniperPlan(site,style);var main=new MainObjective();
+   if(blockedInitially)NavMesh.PathQuery=(a,b,p)=>{p.status=NavMeshPathStatus.PathInvalid;p.corners=[];return false;};
+   for(int i=0;i<(blockedInitially?160:0);i++)
+   {
+    Time.time+=.25f;Time.frameCount++;var n=NavMesh.Calls;sniper.Tick(s,w,main,false);w.PumpWork();
+    Check(!main.Completed&&NavMesh.Calls-n<=3,"temporary blockage keeps bounded work before deadline");
+   }
+   if(blockedInitially)Check(Orbit.Log.Messages.Any(x=>x.StartsWith("SNIPER FALLBACK:")),"failed autonomous route actually enables recorded rescue");
+   NavMesh.PathQuery=null;bool held=false,departed=false;
+   for(int i=0;i<1500&&!main.Completed;i++)
+   {
+    Time.time+=.25f;Time.frameCount++;var n=NavMesh.Calls;sniper.Tick(s,w,main,false);w.PumpWork();
+    Check(NavMesh.Calls-n<=3,"sniper resumed routing stays bounded");
+    held|=sniper.Status=="holding";departed|=sniper.Status=="leaving post";
+    if(s.Leader.Objective.Location is {} leg){s.Leader.Position=leg.Position;s.Leader.Objective.Status=ObjectiveStatus.Finished;}
+   }
+   Check(main.Completed&&sniper.Status=="completed"&&held&&departed,"recorded roof reaches hold then returns to ground");
+   Check(s.Leader.Position.y<2,"sniper completes after descent, not while stranded on roof");
+   if(!blockedInitially)Check(!Orbit.Log.Messages.Any(x=>x.StartsWith("SNIPER FALLBACK:")),"connected native navigation never enables recorded rescue");
+  }
+  Console.WriteLine($"PASS {checks} recorded navigation, urinal/card and optional Saferoom closure checks");
+ }
+}

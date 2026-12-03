@@ -1,0 +1,28 @@
+from pathlib import Path
+import sys
+
+root = Path(__file__).resolve().parents[2]
+path = Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'Orbit/Brain/OrbitBrainLayer.cs'
+source = path.read_text(encoding='utf-8-sig')
+start = source.index('    private void OnLayerChanged(')
+end = source.index('{', start) + 1
+depth = 1
+while depth:
+    depth += (source[end] == '{') - (source[end] == '}')
+    end += 1
+header = '''using UnityEngine;using Orbit.Systems;
+public enum BotLogicDecision { Idle }
+public class AICoreLayer<T>(string name) { public int Priority=20; public string Name()=>name; }
+namespace Orbit.Brain {
+internal class HandoffAgent {
+ public bool IsActive=true,IsDormant=false;public EFT.BotOwner Bot=new();public UnityEngine.Vector3 Position=>Bot.GetPlayer.Position;
+ public HandoffStuck Stuck=new();
+}
+internal class HandoffStuck { public OrbitMovementRecovery Recovery=new(); }
+internal class OrbitBrainLayer(HandoffAgent agent) {
+ private HandoffAgent _agent=agent;private bool _sainCombatActive;private float _sainCombatEndedAt,_nextHandoffWarningAt;
+ internal const string LayerName="OrbitBrainLayer",SainCombatLayerName="SAIN : Combat Layer";
+ internal void Handoff(string name=SainCombatLayerName)=>OnLayerChanged(new(name));
+'''
+(Path(__file__).parent/'Handoff.Generated.cs').write_text(header+source[start:end]+'\n}}\n',encoding='utf-8')
+print('Prepared real OnLayerChanged from', path)

@@ -120,7 +120,8 @@ namespace Orbit.Navigation
         public void Reset() { }
         public bool Find(Vector3 from, Vector3 target, out Vector3 point, out bool final, int retries,
             List<Vector3> history, bool floorAware, Func<Vector3, bool> allowedPoint,
-            Func<Vector3, bool> finalPoint, bool localAccess, Vector3? onwardDestination = null)
+            Func<Vector3, bool> finalPoint, bool localAccess, Vector3? onwardDestination = null,
+            Vector3? entranceShortcut = null, bool avoidRetracing = false)
         {
             point = target; RouteCorners = [from, target]; final = true;
             return finalPoint?.Invoke(target) ?? true;

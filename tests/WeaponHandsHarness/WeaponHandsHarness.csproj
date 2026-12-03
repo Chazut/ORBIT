@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup><ItemGroup><Compile Include="../../Orbit/Looting/WeaponSwap/WeaponSwapper.Hands.cs" Link="WeaponSwapper.Hands.cs" /></ItemGroup></Project>

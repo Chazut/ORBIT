@@ -1,0 +1,37 @@
+from pathlib import Path
+root=Path(__file__).resolve().parents[2]
+source=(root/'Orbit/Systems/MovementSystem.cs').read_text(encoding='utf-8-sig')
+import sys
+if '--source' in sys.argv: source=Path(sys.argv[sys.argv.index('--source')+1]).read_text(encoding='utf-8-sig')
+start=source.index('    private void TryReturnToValidatedAnchor(')
+end=source.index('{',start)+1
+depth=1
+while depth:
+    depth+=(source[end]=='{')-(source[end]=='}');end+=1
+end=source.index('    private bool RescueTeleportToConnectedPoint(',end)
+(Path(__file__).parent/'Return.Generated.cs').write_text('using Orbit.Entities; using UnityEngine;\nnamespace Orbit.Systems; public partial class MovementSystem {\n'+source[start:end]+'\n}',encoding='utf-8')
+
+import subprocess,sys
+baseline='--baseline-idle' in sys.argv
+head=subprocess.check_output(['git','show','HEAD:Orbit/Systems/MovementSystem.cs'],cwd=root).decode('utf-8-sig') if baseline else source
+def extract(text,signature):
+    start=text.index(signature)
+    if signature == '    private bool IsPathComplete(':return text[start:text.index(';',start)+1]
+    end=text.index('{',start)+1;depth=1
+    while depth:
+        depth+=(text[end]=='{')-(text[end]=='}');end+=1
+    return text[start:end]
+parts=[extract(head,'    private void TryIdleIslandRescue(')]
+(Path(__file__).parent/'Soft.Generated.cs').write_text('using Orbit.Entities;using UnityEngine;namespace Orbit.Systems;public partial class MovementSystem {\n'+extract(source,'    private class SoftStuckRemediation(')+'\ninternal static void SoftTick(Agent agent)=>new SoftStuckRemediation(new MovementSystem(),.2f).Update(agent);\n}',encoding='utf-8')
+for signature in ['    private bool TryLocalRescuePoint(', '    private bool IsRescueDestinationHidden(', '    internal void ResumeGroundPlacement(', '    private void ResetAfterRescue(', '    private void ResumeAfterRescue(', '    private bool CompleteLocalRescue(', '    private bool RescueTeleportToConnectedPoint(', '    private bool RescueTeleportNearSquadmate(']:
+    parts.append(extract(source,signature))
+(Path(__file__).parent/'Idle.Generated.cs').write_text('using Orbit.Entities;using Orbit.Helpers;using Orbit.Navigation;using UnityEngine;using UnityEngine.AI;namespace Orbit.Systems;public partial class MovementSystem {\n'+'\n'.join(parts)+'\n}',encoding='utf-8')
+
+(Path(__file__).parent/'Hard.Generated.cs').write_text('using Orbit.Entities;using Orbit.Helpers;using Orbit.Navigation;using UnityEngine;namespace Orbit.Systems;public partial class MovementSystem { internal class HardStuckRemediation(MovementSystem movementSystem,List<EFT.Player> humanPlayers) {\n'+extract(source,'        private void AttemptTeleport(')+'\nprivate static void ReportRescueLoop(Agent a,int count){} internal void Attempt(Agent a)=>AttemptTeleport(a); }}',encoding='utf-8')
+
+signatures=['    private void ProcessMoveJobs(', '    public void MoveToByPath(', '    public static void ResetGait(', '    private void ScheduleMoveJob(', '    private static void ResetPath(', '    private static void AssignPath(', '    private static void StartMovement(', '    private bool TryFindReachableWaypoint(', '    private bool IsClearOfPlayersAndBots(', '    private void TrySpawnIslandRescue(', '    private void RefreshSquadAfterIslandRescue(', '    private bool IsPathComplete(']
+signatures.append('    private void TrackGhostPathInvalid(')
+if '    private bool ContinueSpawnEscape(' in source: signatures.append('    private bool ContinueSpawnEscape(')
+(Path(__file__).parent/'Navigation.Generated.cs').write_text('using Orbit.Entities;using Orbit.Helpers;using Orbit.Navigation;using UnityEngine;using UnityEngine.AI;namespace Orbit.Systems;public partial class MovementSystem {\n'+'\n'.join(extract(source,s) for s in signatures)+'\n}',encoding='utf-8')
+
+(Path(__file__).parent/'Awake.Generated.cs').write_text('using Orbit.Navigation;using Orbit.Entities;using Orbit.Helpers;using UnityEngine;using UnityEngine.AI;namespace Orbit.Systems;public partial class MovementSystem {\n'+'\n'.join(extract(source,s) for s in ['    private void UpdateMovement(', '    private static void HoldForDoorInteraction(', '    private static Vector2 CalcMoveDirection(', '    private void MoveRetry('])+'\n}',encoding='utf-8')

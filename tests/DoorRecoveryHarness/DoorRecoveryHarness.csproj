@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><Optimize>false</Optimize></PropertyGroup>
+<ItemGroup>
+<PackageReference Include="HarmonyX" Version="2.16.1" />
+<Compile Include="../../Orbit/Systems/DoorSystem.cs" />
+<Compile Include="../../Orbit/Systems/DoorOpenRefusals.cs" />
+<Compile Include="../../Orbit/Systems/DoorSpatialIndex.cs" />
+<Compile Include="../../Orbit/Systems/NearbyDoorCache.cs" />
+<Compile Include="../../Orbit/Systems/DoorRecoveryWindow.cs" />
+<Compile Include="../../Orbit/Systems/MovementSystem.DoorRecovery.cs" />
+<Compile Include="../../Orbit/Patches/DoorInteractionCollisionPatch.cs" />
+</ItemGroup>
+</Project>

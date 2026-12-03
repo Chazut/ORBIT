@@ -46,6 +46,14 @@ tests/
 !/tests/NavigationHarness/Doubles.cs
 !/tests/NavigationHarness/ArrivalPorts.cs
 
+# Public harness sources are tracked individually. Keep locally generated
+# fixtures, reference assemblies and raid captures out of new commits.
+!/tests/run-port-checks.py
+!/tests/Directory.Build.props
+!/tests/HarnessPaths.cs
+/tests/LootLifecycleHarness/WaypointMethods.cs
+/tests/LootDispatchHarness/StrategyMethods.cs
+
 # Local working files
 /PR_DESCRIPTION_v1.1.0.md
 /PR_DESCRIPTION_v1.2.0.md

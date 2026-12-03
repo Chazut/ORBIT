@@ -1,0 +1,122 @@
+using Comfort.Common;
+using Orbit.Core;
+using Orbit.Entities;
+using Orbit.Patches;
+using Orbit.Systems;
+using UnityEngine;
+using UnityEngine.AI;
+int checks=0;
+if(args.Contains("--raid401")){RetryTests.Run(Check);Console.WriteLine($"Raid401 retry: {checks} checks passed.");return;}
+if(args.Contains("--raid399")){TravelProgressTests.Run(Check);Console.WriteLine($"Raid399 travel progress: {checks} checks passed.");return;}
+if(args.Contains("--jump")){JumpDiagnosticsTests.Run(Check);Console.WriteLine($"Passive jump diagnostics: {checks} checks passed.");return;}
+if(args.Contains("--raid299")){Raid299Tests.Run(Check);Console.WriteLine($"Raid299 rescue verification: {checks} checks passed.");return;}
+if(args.Contains("--sniper-shift")){SniperShiftMovementTests.Run(Check);Console.WriteLine($"PASS {checks} actual movement queue/recovery sniper checks");return;}
+void Check(bool yes,string why){if(!yes)throw new Exception(why);checks++;}
+if(args.Contains("--stutter")){StutterTests.Run(Check);Console.WriteLine($"Sprint stutter protection: {checks} checks passed.");return;}
+if(args.Contains("--airborne")){AirborneTests.Run(Check,args.Contains("--baseline"));Console.WriteLine($"Airborne sprint: {checks} checks passed.");return;}
+if(args.Contains("--sprint")){SprintTests.Run(Check,args.Contains("--baseline"));Console.WriteLine($"Sprint movement: {checks} checks passed.");return;}
+if(args.Contains("--raid246")){Raid246Tests.Run(Check);Console.WriteLine($"Raid246 spawn recovery: {checks} checks passed.");return;}
+if(args.Contains("--raid233")){Raid233Tests.Run(Check);Console.WriteLine($"Raid233 movement regression: {checks} checks passed.");return;}
+if(args.Contains("--raid156")){Raid156Tests.Run(Check);Console.WriteLine($"Raid156 recovery: {checks} checks passed.");return;}
+if(args.Contains("--upstairs")){Raid156Tests.Run(Check,true);Console.WriteLine($"Raid156 upstairs: {checks} checks passed.");return;}
+var owner=new EFT.BotOwner{Position=new(10,5,10)};
+var mover=new BotMoverImpostor{_owner=owner};
+for(int frame=0;frame<100;frame++)
+{
+    mover._prevSuccessLinkedFrom=owner.Position;
+    mover.OnMotionApplied();
+}
+Check(owner.Position.y>42 && mover.Calls==100,"baseline reproduces the ascending anchor feedback");
+Console.WriteLine($"Baseline: {owner.Position.y:F2}m vertical after 100 native repair callbacks.");
+new OrbitMoverMotionPatch().Enable();
+var agent=new Agent{Bot=owner,IsActive=true};
+Singleton<BotRoster>.Instance=new();Singleton<BotRoster>.Instance.Agents[owner.Id]=agent;
+var recovery=new OrbitMovementRecovery();
+Time.time=0; owner.Position=new(10,.25f,10);recovery.Observe(owner.Position,mover);Time.time=.6f;recovery.Observe(owner.Position,mover);
+Check(recovery.HasAnchor && recovery.Anchor.y==0,"anchor is the sampled surface, not airborne body position");
+Time.time=1;owner.Position=new(10,5,10);
+var originalCalls=mover.Calls;
+for(int frame=0;frame<100;frame++)
+{
+    Time.time=1+frame/60f;
+    recovery.Observe(owner.Position,mover);
+    mover.OnMotionApplied();
+}
+Check(owner.Position.y==5 && mover.Calls==originalCalls,"real Harmony prefix blocks competing native callbacks");
+mover._isImpostorWorks=true;mover.OnMotionApplied(CollisionFlags.Sides);
+Check(!mover._isImpostorWorks && mover._lastFlags==CollisionFlags.Sides,"ORBIT callback retains collision bookkeeping without native path ownership");
+Check(mover._prevSuccessLinkedFrom.y==0 && mover._lastGoodCastPointTime==.6f,"offmesh observations never contaminate the last validated anchor");
+Check(!recovery.StandingOffMesh,"short jump does not trigger a return");
+Time.time=3.1f;
+Check(recovery.StandingOffMesh && recovery.TryReturnPoint(out var point) == null && point.y==0,"prolonged offmesh state can return to a recent validated point");
+Time.time=31;
+Check(recovery.TryReturnPoint(out _) != null,"stale spawn cannot be reused as a recovery target");
+agent.IsActive=false;mover.OnMotionApplied();
+Check(mover.Calls==originalCalls+1,"SAIN/native handoff retains native movement");
+agent.IsActive=true;agent.Bot=new(){Id=owner.Id};mover.OnMotionApplied();
+Check(mover.Calls==originalCalls+2,"recycled ID never grants ownership of another bot");
+Singleton<BotRoster>.Instance=null;mover.OnMotionApplied();
+Check(mover.Calls==originalCalls+3,"native bot without an ORBIT roster remains untouched");
+
+foreach(var bad in new[]{new Vector3(0,2,0),new(float.NaN,0,0),new(float.PositiveInfinity,0,0)})
+    Check(!OrbitMovementRecovery.TrySample(bad,out _),"reject offmesh/nonfinite position");
+NavMesh.Sample=(p,r)=>new(p.x,10,p.z);
+Check(!OrbitMovementRecovery.TrySample(new(0,0,0),out _),"sample from a different floor cannot become an anchor");
+NavMesh.Sample=(p,r)=>new(p.x,0,p.z);
+recovery=new();NavMesh.Calls=0;
+for(int frame=0;frame<60;frame++){Time.time=frame/60f;recovery.Observe(new(1,0,1),mover);}
+Check(NavMesh.Calls<=4,"anchor validation is capped at four samples per second");
+recovery.Suspend();
+Check(!recovery.HasAnchor && recovery.OffMeshSince<0,"combat/Ghost suspends old body anchor");
+recovery=new();var probes=0;
+for(int tick=0;tick<1200;tick++)
+{
+    Time.time=tick*.5f;
+    if(!recovery.BeginProbe(new(10,132,10)))continue;
+    probes++;recovery.ProbeFailed();
+    Check(!recovery.BeginProbe(new(10,132,10)),"multiple failure callers share one probe budget");
+}
+Check(probes<=13 && probes>=10,"persistent offmesh state stays bounded but retries after world changes");
+Check(recovery.BeginProbe(new(14,132,10)),"meaningful physical movement permits a fresh rescue probe");
+{
+ var (system,bot)=SprintTests.Create(new Vector3(0,0,30));
+ SquadTravel.Override = new Vector3(1,0,0);
+ BotGroundPlacement.Supported=p=>p.x<.1f;
+ MovementSystem.SourceSafe=true;
+ var before=bot.Movement.PathRevision;
+ system.Awake(bot);
+ Check(BotGroundPlacement.LastProbe.x>.9f && bot.Movement.PathRevision!=before,"ledge veto checks squad-steered direction");
+ SquadTravel.Override=null;BotGroundPlacement.Supported=p=>true;
+}
+{
+    var start = new Vector3(0,0,0);
+    var target = new Vector3(0,0,25);
+    var ledge = new Vector3(0,0,10);
+    var (_,bot) = SprintTests.Create(target);
+    bot.Squad.Rush = new();
+    bot.GrenadeInterruptions = new(){ Active=true };
+    var avoid = new AvoidPoints();
+    avoid.Add(ledge);
+    NavMesh.Sample = (p,r)=>p;
+    var path = new[]{ start,target };
+    var job = new Orbit.Navigation.NavJob(start,target){ Path=path, Status=NavMeshPathStatus.PathComplete };
+    bot.Squad.Rush.Sniper.Allow=false;
+    Check(!MovementSystem.ChooseDetour(bot,job,avoid,ledge) && job.Path==path, "sniper cannot leave approved roof on a replacement route");
+    bot.Squad.Rush.Sniper.Allow=true;
+    Orbit.Navigation.GrenadeDetourPlan.Accept = route=>false;
+    Check(!MovementSystem.ChooseDetour(bot,job,avoid,ledge) && job.Path==path, "replacement route keeps grenade exclusion");
+    Orbit.Navigation.GrenadeDetourPlan.Accept = route=>true;
+    DirectionalMineSafety.Block = route=>true;
+    Check(!MovementSystem.ChooseDetour(bot,job,avoid,ledge) && job.Path==path, "mines veto replacement route");
+    var candidates = 0;
+    DirectionalMineSafety.Block = route=>++candidates==1;
+    Check(MovementSystem.ChooseDetour(bot,job,avoid,ledge) && candidates>1 && job.Path!=path && !avoid.Touches(job.Path,out _), "a later safe route wins when the first candidate is unsafe");
+    DirectionalMineSafety.Block = route=>false;
+    NavMesh.Sample=(p,r)=>new(p.x,0,p.z);
+}
+ReturnTests.Run(Check);
+IdleTests.Run(Check, args.Contains("--baseline-idle"));
+Raid150Tests.Run(Check);
+Raid154Tests.Run(Check);
+Raid156Tests.Run(Check);
+Console.WriteLine($"Movement recovery: {checks} checks passed; {probes} failed probes over ten simulated minutes.");

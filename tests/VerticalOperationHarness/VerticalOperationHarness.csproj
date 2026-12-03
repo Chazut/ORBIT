@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><MainApproachSource Condition="'$(MainApproachSource)'==''">$(MSBuildProjectDirectory)/../../Orbit/Systems/MainObjectiveApproach.cs</MainApproachSource></PropertyGroup>
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><NoWarn>CS0649;CS9113</NoWarn></PropertyGroup>
+  <PropertyGroup><RushPlanSource Condition="'$(RushPlanSource)'==''">$(MSBuildProjectDirectory)/../../Orbit/Systems/RushPlan.cs</RushPlanSource></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/HermeticSwitchRecovery.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/MarkedRoomScope.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Shared/*.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit.Server/Web/RushPointPlacement.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/CampPlan.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/CampPlan.Airdrop.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperPlan.Survey.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/SniperSightline.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/AmbushDirector.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointAmbush.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/Waypoint.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/CoverPoint.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Entities/ObjectiveComponents.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Entities/MainObjective.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Tasks/RaidTimeExtraction.cs" />
+    <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Sain/MainObjectiveBuilder.cs" />
+  <Compile Include="$(RushPlanSource)" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointRush.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/OperationRouteSearch.cs" /><Reference Include="Newtonsoft.Json"><HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath></Reference><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperPlan.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperEquipment.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperCombat.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/ObjectiveWorkQueue.cs" />
+<Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointObjectiveWork.cs" />
+<Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/ExtractCampApproach.cs" />
+<Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/RushRouteEstimate.cs" />
+<Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/FrameSearchQueue.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/CampFormationSearch.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/AmbushSearchBudget.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../Orbit/Systems/OperationPlan.cs" /><Compile Include="../RushHarness/RoomSelection.Generated.cs" /><Compile Include="../RushHarness/RoomDoubles.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/OperationRoutePolicy.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/OperationProgress.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/OperationSwitchReach.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/AmbushCoverProbe.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/RecordedApproach.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/D2TransitHints.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/RecordedRouteLibrary.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/RecordedRouteData.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/RecordedRouteSearch.cs" /></ItemGroup><ItemGroup><Compile Remove="Definitions.Generated.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/MultiStepCatalog.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/ExfilArrival.cs" /></ItemGroup><ItemGroup><Using Include="EFT" /></ItemGroup><ItemGroup><Compile Include="$(MainApproachSource)" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointMainApproach.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/QuestWaypointPlacement.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/RecordedSniperRoute.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointMainGeneration.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/AmbushDirector.KillSearch.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/AirdropApproach.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/OperationInteraction.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/RushPlan.Custom.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperPlan.Reposition.cs" /></ItemGroup><ItemGroup></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointCustomCamp.cs" /></ItemGroup><ItemGroup><Compile Include="../../Orbit/Api/OrbitDoorPose.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Navigation/AuthoredPointSearch.cs" />
+    <Compile Include="../../Orbit/Systems/WaypointPointRepair.cs" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../../Orbit/Navigation/ExtractAmbushWatch.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Sain/QuestMainPool.cs" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../../Orbit/Systems/VoronEntranceRoute.cs" /><Compile Include="../../Orbit/Systems/RushPlan.VoronEntrance.cs" /></ItemGroup>
+</Project>

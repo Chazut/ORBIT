@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Helpers/HuntFactionPolicy.cs" Link="HuntFactionPolicy.cs" />
+    <Compile Include="../../Orbit/Helpers/IsbRolePolicy.cs" Link="IsbRolePolicy.cs" />
+    <Reference Include="Newtonsoft.Json"><HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

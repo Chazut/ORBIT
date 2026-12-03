@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup><ItemGroup>
+<Compile Include="../../Orbit/Systems/BotGroundPlacement.cs" Link="BotGroundPlacement.cs" Condition="'$(PlacementSource)' == ''" />
+<Compile Include="$(PlacementSource)" Link="BotGroundPlacement.cs" Condition="'$(PlacementSource)' != ''" />
+<Compile Include="../../Orbit/Systems/BotLandingGuard.cs" Link="BotLandingGuard.cs" Condition="'$(GuardSource)' == ''" />
+<Compile Include="$(GuardSource)" Link="BotLandingGuard.cs" Condition="'$(GuardSource)' != ''" />
+<Compile Include="../../Orbit/Systems/AvoidPoints.cs" />
+    <Compile Include="../../Orbit/Systems/OrbitMovementRecovery.cs" Link="OrbitMovementRecovery.cs" />
+<Compile Include="../../Orbit/Systems/RescueProgress.cs" Link="RescueProgress.cs" />
+<Compile Include="../../Orbit/Patches/OrbitMoverHandoffPatch.cs" Link="OrbitMoverHandoffPatch.cs" />
+<PackageReference Include="HarmonyX" Version="2.16.1" />
+<Compile Include="../../Orbit/Systems/GhostWakePose.cs" />
+<Compile Include="../../Orbit/Navigation/GhostPathHeight.cs" />
+</ItemGroup></Project>

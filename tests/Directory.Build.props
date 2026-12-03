@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <OrbitTestSptRoot Condition="'$(SPT_ROOT)' != ''">$(SPT_ROOT)</OrbitTestSptRoot>
+    <OrbitTestSptRoot Condition="'$(OrbitTestSptRoot)' == ''">$(MSBuildThisFileDirectory)../refs/4.1</OrbitTestSptRoot>
+    <OrbitTestFikaDll Condition="'$(FIKA_DLL)' != ''">$(FIKA_DLL)</OrbitTestFikaDll>
+    <OrbitTestFikaDll Condition="'$(OrbitTestFikaDll)' == ''">$(OrbitTestSptRoot)/BepInEx/plugins/Fika/Fika.Core.dll</OrbitTestFikaDll>
+    <OrbitTestServerDll Condition="'$(ORBIT_SERVER_DLL)' != ''">$(ORBIT_SERVER_DLL)</OrbitTestServerDll>
+    <OrbitTestServerDll Condition="'$(OrbitTestServerDll)' == ''">$(OrbitTestSptRoot)/SPT_Runtime/user/mods/ORBIT/Orbit.Server.dll</OrbitTestServerDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)HarnessPaths.cs" Link="HarnessPaths.cs" />
+  </ItemGroup>
+</Project>

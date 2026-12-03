@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Systems/BossRushLoot.cs" />
+    <Compile Include="../../Orbit/Systems/AmbushSearchBudget.cs" />
+    <Compile Include="../../Shared/SquadLootWaitStyle.cs" Link="SquadLootWaitStyle.cs" />
+    <Compile Include="../../Orbit/Sain/PersonalityArchetype.cs" Link="PersonalityArchetype.cs" />
+    <Compile Include="../../Orbit/Entities/ObjectiveComponents.cs" Link="ObjectiveComponents.cs" />
+    <Compile Include="../../Orbit/Entities/MainObjective.cs" Link="MainObjective.cs" />
+    <Compile Include="../../Orbit/Navigation/Waypoint.cs" Link="Waypoint.cs" />
+    <Compile Include="../../Orbit/Tasks/LootExtractSweep.cs" Link="LootExtractSweep.cs" />
+    <Compile Include="../../Orbit/Systems/CorpseEscort.cs" Link="CorpseEscort.cs" />
+    <Compile Include="../../Orbit/Systems/WaypointCorpseEscort.cs" Link="WaypointCorpseEscort.cs" />
+    <Compile Include="../../Orbit/Navigation/CoverPoint.cs" Link="CoverPoint.cs" />
+    <Compile Include="../../Orbit/Navigation/ArrivalFailureHistory.cs" Link="ArrivalFailureHistory.cs" />
+    <Compile Include="../../Orbit/Navigation/MemberWaypointRejections.cs" />
+    <Compile Include="../../Orbit/Systems/WaypointFullLootSweep.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <DispatchSources Include="StrategyMethods.cs;OwnKill.Generated.cs;Abandon.Generated.cs;StalledWatchdog.Generated.cs" />
+    <Compile Remove="@(DispatchSources)" />
+    <Compile Include="@(DispatchSources)" />
+  </ItemGroup>
+  <Target Name="PrepareDispatchSources" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
+</Project>

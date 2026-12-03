@@ -1,6 +1,7 @@
-param([string]$SptRoot = 'C:\Games\SPT-4.1')
+param([string]$SptRoot = $env:SPT_ROOT)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
+if (-not $SptRoot) { $SptRoot = Join-Path $repo 'refs/4.1' }
 $managed = "$SptRoot/EscapeFromTarkov_Data/Managed"
 $core = "$SptRoot/BepInEx/core"
 $plugins = "$SptRoot/BepInEx/plugins"

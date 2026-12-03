@@ -208,6 +208,8 @@ Future plans: [Roadmap](ROADMAP.md).
 
 ## About ORBIT
 
+Developers porting ORBIT can run the [test harnesses and in-raid checks](TESTING.md).
+
 ### AI usage
 
 **I'm a C# developer with over 10 years of experience, and I use AI to generate ORBIT's code.**

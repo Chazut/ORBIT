@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><Optimize>true</Optimize></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <Compile Include="../../Orbit/Helpers/RuntimeCodePreparation.cs" />
+    <Compile Include="../../Orbit/Helpers/DeathCodePreparation.cs" />
+    <Compile Include="../../Orbit/Helpers/OptionalModTypes.cs" />
+  </ItemGroup>
+</Project>

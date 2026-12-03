@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <ActionSourceRoot Condition="'$(ActionSourceRoot)' == ''">../../Orbit/Tasks/Actions</ActionSourceRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Navigation/LootVisibility.cs" Link="LootVisibility.cs" />
+    <Compile Include="../../Orbit/Navigation/CorpseApproach.cs" />
+    <Compile Include="../../Orbit/Navigation/WallLootApproach.cs" />
+    <Compile Include="../../Orbit/Navigation/AirdropVisibility.cs" Link="AirdropVisibility.cs" />
+    <Compile Include="../../Orbit/Navigation/ArrivalFailureHistory.cs" Link="ArrivalFailureHistory.cs" />
+    <Compile Include="../../Orbit/Navigation/ExfilArrival.cs" Link="ExfilArrival.cs" />
+    <Compile Include="$(ActionSourceRoot)/GotoObjectiveAction.cs" Link="GotoObjectiveAction.cs" />
+    <Compile Include="$(ActionSourceRoot)/ExtractAction.cs" Link="ExtractAction.cs" />
+    <Compile Include="$(ActionSourceRoot)/GuardAction.cs" Link="GuardAction.cs" />
+    <Compile Include="../../Orbit/Tasks/Task.cs" Link="Task.cs" />
+    <Compile Include="../../Orbit/Core/TaskInfrastructure.cs" Link="TaskInfrastructure.cs" />
+    <Compile Include="../../Orbit/Entities/ObjectiveComponents.cs" Link="ObjectiveComponents.cs" />
+    <Compile Include="../../Orbit/Navigation/Waypoint.cs" Link="Waypoint.cs" />
+    <Compile Include="../../Orbit/Navigation/CoverPoint.cs" Link="CoverPoint.cs" />
+    <Compile Include="../../Orbit/Navigation/DangerZoneCarver.cs" Link="DangerZoneCarver.cs" />
+  </ItemGroup>
+  <ItemGroup><Compile Include='../../Orbit/Api/OrbitExtractionEvents.cs' /></ItemGroup>
+  <ItemGroup><Compile Include="../../Orbit/Navigation/ExtractAmbushWatch.cs" /></ItemGroup>
+</Project>

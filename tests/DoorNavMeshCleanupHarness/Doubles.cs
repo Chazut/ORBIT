@@ -1,0 +1,89 @@
+namespace UnityEngine
+{
+    public class Object
+    {
+        public static object SceneController;
+        public static T FindObjectOfType<T>() where T : class => SceneController as T;
+        public static T[] FindObjectsOfType<T>() => Array.Empty<T>();
+    }
+}
+namespace UnityEngine.AI
+{
+    public sealed class NavMeshObstacle { public bool carving = true; public float size = 8; }
+}
+namespace EFT.Interactive
+{
+    public enum EDoorState { Locked, Open }
+    public sealed class Door
+    {
+        public string Id;
+        public int InstanceId;
+        public EDoorState DoorState;
+        public int GetInstanceID() => InstanceId;
+    }
+}
+public sealed class NavMeshDoorLink
+{
+    public EFT.Interactive.Door Door;
+    public string DoorId;
+    public UnityEngine.AI.NavMeshObstacle Carver_Closed = new();
+    public UnityEngine.AI.NavMeshObstacle Carver_Opened = new();
+    public UnityEngine.AI.NavMeshObstacle Carver_Breached = new();
+}
+namespace EFT
+{
+    public sealed class GameWorld { public void Dispose() { } public void OnGameStarted() { } }
+    public sealed class BotDoorsController { public List<NavMeshDoorLink> _navMeshDoorLinks = new(); }
+}
+namespace Comfort.Common
+{
+    public static class Singleton<T>
+    {
+        public static T Instance;
+        public static void Release(T value) => Instance = default;
+    }
+}
+namespace SPT.Reflection.Patching
+{
+    public abstract class ModulePatch { protected abstract System.Reflection.MethodBase GetTargetMethod(); }
+    public sealed class PatchPostfixAttribute : Attribute { }
+}
+namespace Orbit
+{
+    public static class Log { public static void Info(string text) { } public static void Debug(string text) { } }
+    public static class Plugin { public static readonly TestLog LogSource = new(); }
+    public sealed class TestLog
+    {
+        public List<string> Warnings = new();
+        public void LogInfo(string text) { }
+        public void LogWarning(string text) => Warnings.Add(text);
+    }
+}
+namespace Orbit.Helpers
+{
+    public static class DebugExport
+    {
+        public static bool ThrowOnEnd;
+        public static int Ends;
+        public static void WorldStarted() { }
+        public static void WorldEnded() { Ends++; if (ThrowOnEnd) throw new Exception("snapshot failure"); }
+    }
+    public static class PerformanceJournal { public static void RaidStarted() { } }
+}
+namespace Orbit.Core
+{
+    public sealed class OrbitManager
+    {
+        public bool ThrowOnDispose;
+        public void Dispose()
+        {
+            if (ThrowOnDispose) throw new Exception("earlier subsystem cleanup failure");
+            Orbit.Helpers.DoorNavMesh.Clear();
+        }
+    }
+    public sealed class BotRoster { }
+}
+namespace Orbit.Systems
+{
+    public static class DormancySystem { public static void ClearStatics() { } }
+}

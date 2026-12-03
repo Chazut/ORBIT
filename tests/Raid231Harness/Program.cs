@@ -1,0 +1,83 @@
+using EFT.Interactive;
+using Orbit;
+using Orbit.Entities;
+using Orbit.Navigation;
+using Orbit.Systems;
+using UnityEngine;
+using UnityEngine.AI;
+var checks=0;
+void Check(bool ok,string message){checks++;if(!ok)throw new Exception(message);}
+var exit=new ExfiltrationPoint();var a=new Agent();var b=new Agent();
+Activation.ActivateExfilForBot(exit,a);exit.Despawn(a.Bot.GetPlayer.ProfileId);
+Check(exit.Status==EExfiltrationStatus.RegularMode,"first ordinary exit leaves trigger open");
+Activation.ActivateExfilForBot(exit,b);exit.Despawn(b.Bot.GetPlayer.ProfileId);
+Check(exit.Status==EExfiltrationStatus.RegularMode&&exit.Queue.Count==0,"second ordinary extraction does not close trigger");
+exit.Settings.ExfiltrationType=EExfiltrationType.SharedTimer;exit.Status=EExfiltrationStatus.UncompleteRequirements;
+Activation.ActivateExfilForBot(exit,a);
+Check(exit.Queue.Contains(a.Bot.GetPlayer.ProfileId)&&exit.Status==EExfiltrationStatus.Countdown,"car payment and countdown preserved");
+Activation.DepartCar(exit);
+Check(exit.Status==EExfiltrationStatus.NotPresent,"actual car departure closes the exit");
+Activation.ActivateExfilForBot(exit,b);
+Check(exit.Status==EExfiltrationStatus.NotPresent,"another bot cannot reopen departed car");
+exit=new(){Conditional=true};Activation.ActivateExfilForBot(exit,a);Check(exit.Queue.Count==0,"conditional extraction retains own access logic");
+exit=new(){NoBackpack=true};Activation.ActivateExfilForBot(exit,a);Check(exit.Queue.Count==0,"no-backpack logic not bypassed");
+foreach(var kind in new[]{EExfiltrationType.Individual,EExfiltrationType.Manual})
+{
+    var gated=new ExfiltrationPoint{Requirements=[new object()]};gated.Settings.ExfiltrationType=kind;
+    Activation.ActivateExfilForBot(gated,a);gated.Despawn(a.Bot.GetPlayer.ProfileId);
+    Activation.ActivateExfilForBot(gated,b);gated.Despawn(b.Bot.GetPlayer.ProfileId);
+    Check(gated.Status==EExfiltrationStatus.RegularMode&&gated.Queue.Count==0,"non-car with requirements remains reusable: "+kind);
+    gated.Status=EExfiltrationStatus.UncompleteRequirements;Activation.ActivateExfilForBot(gated,a);
+    Check(gated.Status==EExfiltrationStatus.UncompleteRequirements&&gated.Queue.Count==0,"non-car conditions never forced or queued: "+kind);
+    if(kind==EExfiltrationType.Manual)Check(a.Objective.Status==ObjectiveStatus.Failed,"unsupported manual condition still fails the approach");
+}
+NavMesh.Sampler=(p,r)=>new Vector3(12,0,0);NavMesh.Queries=0;
+Check(ExfilNavigation.TryApproachPoint(exit,out var point)&&point.x==12,"mesh outside volume supplies approach");
+Check(NavMesh.Queries==25,"approach probe count bounded at loading");
+NavMesh.Sampler=(p,r)=>new Vector3(0,8,0);Check(!ExfilNavigation.TryApproachPoint(exit,out _),"roof rejected");
+NavMesh.Sampler=(p,r)=>new Vector3(100,0,0);Check(!ExfilNavigation.TryApproachPoint(exit,out _),"distant mesh rejected");
+NavMesh.Sampler=(p,r)=>new Vector3(12,0,0);DangerZones.Dangerous=true;Check(!ExfilNavigation.TryApproachPoint(exit,out _),"minefield rejected");DangerZones.Dangerous=false;
+exit.Collider=null;var before=NavMesh.Queries;Check(!ExfilNavigation.TryApproachPoint(exit,out _)&&before==NavMesh.Queries,"missing collider does no probe");
+var wp=new WaypointSystem();var squad=new Squad();
+for(int x=0,id=1;x<3;x++)for(int y=0;y<3;y++)for(int n=0;n<12;n++)wp.Add(id++,new(x,y));
+var frames=0;
+do {
+ Time.frameCount++;Time.time+=.02f;var previous=wp.Queries;
+ var result=wp.RequestForInvestigation(squad,new(1,0,1));
+ // Other callers pump in the same frame, sharing the original budget.
+ wp.PumpFrameSearches();wp.PumpFrameSearches();
+ Check(wp.Queries-previous<=4,"at most four path queries per frame, including repeated pumps");
+ Check(result==null,"unreachable investigation has no false result");
+ if(++frames>200)throw new Exception("investigation did not finish");
+} while(wp.DispatchPending(squad));
+Check(wp.Queries==108&&frames>26,"all 108 paths spread across frames");
+wp=new(){Reachable=true};wp.Add(1,new(1,1));squad=new();
+Time.frameCount++;wp.RequestForInvestigation(squad,new(1,0,1));
+wp.Claim(1);Waypoint picked=null;
+for(int i=0;i<10;i++){Time.frameCount++;picked=wp.RequestForInvestigation(squad,new(1,0,1));if(!wp.DispatchPending(squad))break;}
+Check(picked==null,"live claim prevents returning stale async result");
+Console.WriteLine($"PASS {checks} raid231 extraction/navigation/dispatch checks; 108 paths took {frames} frames");
+var observer=new EFT.BotOwner();var enemy=new EnemyInfo{Owner=observer,Person=new(){Position=new(0,0,1)}};observer.Memory.GoalEnemy=enemy;
+var manager=new VisionManager();var sain=new VisionBot{BotOwner=observer};sain.EnemyController.Enemies["enemy"]=new VisionEnemy();manager.Bots["observer"]=sain;
+Comfort.Common.Singleton<EFT.GameWorld>.Instance=new(){Manager=manager};
+Log.Messages.Clear();Orbit.Helpers.PerformanceJournal.Events.Clear();Time.time=0;
+AwakeVisionDiagnostics.Observe(observer);Time.time=10;AwakeVisionDiagnostics.Observe(observer);
+Check(Log.Messages.Count==0,"diagnostic disabled without debug or perf");
+Orbit.Helpers.PerformanceJournal.Enabled=true;Time.time=20;AwakeVisionDiagnostics.Observe(observer);
+Time.time=24;AwakeVisionDiagnostics.Checked(enemy,"pass");AwakeVisionDiagnostics.Observe(observer);
+Check(Log.Messages.Count==0,"no report before five seconds");
+Time.time=25;AwakeVisionDiagnostics.Observe(observer);
+Check(Log.Messages.Count==1&&Log.Messages[0].Contains("checkAgo=1.00 filter=pass"),"records native filter age");
+Check(Log.Messages[0].Contains("sain=ready")&&Log.Messages[0].Contains("VisionAge=23.00 hit=LighthouseRework:wall"),"records existing SAIN ray age and collider without casting");
+Check(Orbit.Helpers.PerformanceJournal.Events.Count==1,"perf-enabled capture works with debug off");
+Time.time=30;AwakeVisionDiagnostics.Observe(observer);Check(Log.Messages.Count==1,"same observer throttled thirty seconds");
+Time.time=55;AwakeVisionDiagnostics.Observe(observer);Check(Log.Messages.Count==2,"stale vision gets next bounded report");
+enemy.IsVisible=true;Time.time=90;AwakeVisionDiagnostics.Observe(observer);Check(Log.Messages.Count==2,"visible enemy clears observation");
+enemy.IsVisible=false;DormancySystem.Dormant.Add("enemy");AwakeVisionDiagnostics.Observe(observer);Time.time=100;AwakeVisionDiagnostics.Observe(observer);Check(Log.Messages.Count==2,"Ghost targets excluded");
+DormancySystem.Dormant.Clear();Time.time=110;AwakeVisionDiagnostics.Observe(observer);AwakeVisionDiagnostics.Forget(observer);Time.time=116;AwakeVisionDiagnostics.Observe(observer);Check(Log.Messages.Count==2,"removed owner starts a fresh delay");
+AwakeVisionDiagnostics.Clear();Time.time=120;AwakeVisionDiagnostics.Observe(observer);Time.time=125;AwakeVisionDiagnostics.Observe(observer);Check(Log.Messages.Count==3,"raid reset clears throttles and observations");
+Check(!enemy.IsVisible&&!enemy.CanShoot,"diagnostics never force native visibility/shooting");
+((VisionEnemy)sain.EnemyController.Enemies["enemy"]).Vision.EnemyParts.PartsArray=[new CompactPart()];
+Time.time=155;AwakeVisionDiagnostics.Observe(observer);
+Check(Log.Messages.Last().Contains("LineofSightAge=153.00")&&Log.Messages.Last().Contains("VisionAge=153.00"),"installed SAIN compact private array also exposes ray results");
+Console.WriteLine($"PASS {checks} including bounded read-only awake vision diagnostics");

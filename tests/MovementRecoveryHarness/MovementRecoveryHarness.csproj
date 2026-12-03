@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup><Compile Include="../../Orbit/Systems/TravelProgressWatch.cs"/><Compile Include="../../Orbit/Systems/MovementSystem.TravelProgress.cs"/>
+    <Compile Include="../../Orbit/Systems/RescueProgress.cs" Link="RescueProgress.cs" />
+    <Compile Include="../../Orbit/Systems/MovementFailureHistory.cs" Link="MovementFailureHistory.cs" />
+    <Compile Include="../../Orbit/Systems/MovementSystem.Safety.cs" Link="MovementSystem.Safety.cs" />
+    <Compile Include="../../Orbit/Systems/SprintControl.cs" Link="SprintControl.cs" />
+    <Compile Include="../../Orbit/Systems/SprintStutterGuard.cs" Link="SprintStutterGuard.cs" />
+    <Compile Include="../../Orbit/Systems/AwakeMotion.cs" Link="AwakeMotion.cs" />
+    <Compile Include="../../Orbit/Systems/JumpDiagnostics.cs" Link="JumpDiagnostics.cs" />
+<Compile Include="../../Orbit/Systems/MovementSystem.LocalEscape.cs" Link="MovementSystem.LocalEscape.cs" />
+<Compile Include="../../Orbit/Systems/MovementSystem.SpawnEscape.cs" Link="MovementSystem.SpawnEscape.cs" />
+<Compile Include="../../Orbit/Systems/FrameSearchQueue.cs" Link="FrameSearchQueue.cs" />
+<Compile Include="../../Orbit/Systems/SpawnRescueProgress.cs" Link="SpawnRescueProgress.cs" />
+<Compile Include="../../Orbit/Navigation/NavJobExecutor.cs" Link="NavJobExecutor.cs" />
+<Compile Include="../../Orbit/Navigation/ArrivalFailureHistory.cs" Link="ArrivalFailureHistory.cs" />
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <Compile Include="../../Orbit/Systems/MovementSystem.Avoid.cs" />
+    <Compile Include="../../Orbit/Systems/AvoidPoints.cs" />
+    <Compile Include="../../Orbit/Systems/OrbitMovementRecovery.cs" Link="OrbitMovementRecovery.cs" />
+    <Compile Include="../../Orbit/Patches/OrbitMoverMotionPatch.cs" Link="OrbitMoverMotionPatch.cs" />
+      <Compile Include="../../Orbit/Systems/StuckEscape.cs" />
+  </ItemGroup>
+  <Target Name="PrepareMovementSources" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
+</Project>

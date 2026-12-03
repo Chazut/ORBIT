@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><EncounterSource Condition="'$(EncounterSource)' == ''">../../Orbit/Systems/DormancySystem.Encounters.cs</EncounterSource></PropertyGroup>
+  <ItemGroup><Compile Include="../../Orbit/Systems/GhostTargetingThreat.cs" />
+    <Compile Include="../../Orbit/Systems/GhostWakeBudget.cs" Link="GhostWakeBudget.cs" /><Compile Include="../../Orbit/Systems/DormancySystem.Waking.cs" Link="Waking.cs" />
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <Compile Include="../../Orbit/Patches/GhostSpawnContactPatch.cs" Link="SpawnPatches.cs" />
+    <Compile Include="../../Orbit/Patches/GhostSpawnSainContactPatch.cs" Link="SainSpawnPatch.cs" Condition="'$(SainSpawnSource)' == ''" />
+    <Compile Include="$(SainSpawnSource)" Link="SainSpawnPatch.cs" Condition="'$(SainSpawnSource)' != ''" />
+    <Compile Include="../../Orbit/Patches/DormantVisionPatch.cs" Link="VisionPatch.cs" />
+    <Compile Include="../../Orbit/Systems/GhostWakeReason.cs" Link="GhostWakeReason.cs" />
+    <Compile Include="../../Orbit/Systems/DormancySystem.NativePolicy.cs" Link="NativePolicy.cs" />
+    <Compile Include="../../Orbit/Systems/DormancySystem.Spawn.cs" Link="Spawn.cs" Condition="'$(SpawnSource)' == ''" />
+    <Compile Include="$(SpawnSource)" Link="Spawn.cs" Condition="'$(SpawnSource)' != ''" />
+    <Compile Include="../../Orbit.Server/Config/OrbitServerConfig.cs" Link="OrbitServerConfig.cs" />
+    <Compile Include="$(EncounterSource)" Link="Encounters.cs" />
+    <Compile Include="../../Orbit/Systems/GhostSleepPlan.cs" Link="GhostSleepPlan.cs" />
+    <Compile Include="../../Orbit/Systems/GhostBodyTransition.cs" Link="GhostBodyTransition.cs" />
+    <Compile Include="../../Orbit/Looting/OrbitLootHandler.Ghost.cs" Link="LootHandoff.cs" />
+    <Compile Include="../../Orbit/Looting/LootBodyGate.cs" Link="LootBodyGate.cs" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../../Shared/*.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../../Orbit/Looting/LootTransactionGate.cs" /></ItemGroup></Project>
