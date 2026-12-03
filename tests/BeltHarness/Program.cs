@@ -27,6 +27,17 @@ var cash=new Item{Name="cash"};var med=new Item{Name="med"};var pouch=new Compou
 var weapon=new Weapon{Name="nested weapon"};var mod=new Mod{Name="optic",RaidModdable=true};
 weapon.Slots=[new(){ContainedItem=mod}];mod.CurrentAddress=new(){Container=new(){ParentItem=weapon}};
 belt.Grids=[new(){Items=[pouch,weapon]}];
+var world = new EFT.GameWorld();
+Comfort.Common.Singleton<EFT.GameWorld>.Instance = world;
+var owner = new CorpseItemController { KilledProfileID="fixture", RootItem=corpse.Item };
+corpse.Item.Owner = owner;
+var player = new EFT.Player();
+world.Players.Add(owner.KilledProfileID, player);
+Check(Build(corpse).queue.Count == 0, "human player belt contents protected by default");
+Orbit.Helpers.ServerConfig.Loot.LootPlayerBeltContents=true;
+Check(Build(corpse).queue.Count == 3, "explicit player belt setting allows searching contents");
+Orbit.Helpers.ServerConfig.Loot.LootPlayerBeltContents=false;
+player.IsAI=true;
 var result=Build(corpse);
 Check(result.queue.Select(x=>x.entry.Item).SequenceEqual(new Item[]{cash,med,pouch}),"pouch children searched before pouch; belt and weapon excluded");
 Check(result.queue.All(x=>x.slot==EquipmentSlot.ArmBand&&x.entry.Path.StartsWith("Belt/")),"belt path and search track retained");

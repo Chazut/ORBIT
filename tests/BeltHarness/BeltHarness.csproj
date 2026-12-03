@@ -1,1 +1,17 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Looting/PackNStrapCompat.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Looting/LootWorkBudget.cs" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Looting/PackNStrapCompat.cs" />
+    <Compile Include="../../Orbit/Looting/LootWorkBudget.cs" />
+    <Compile Remove="Queue.Generated.cs" />
+    <Compile Include="Queue.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
+</Project>
