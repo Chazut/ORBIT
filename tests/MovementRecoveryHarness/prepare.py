@@ -35,3 +35,17 @@ if '    private bool ContinueSpawnEscape(' in source: signatures.append('    pri
 (Path(__file__).parent/'Navigation.Generated.cs').write_text('using Orbit.Entities;using Orbit.Helpers;using Orbit.Navigation;using UnityEngine;using UnityEngine.AI;namespace Orbit.Systems;public partial class MovementSystem {\n'+'\n'.join(extract(source,s) for s in signatures)+'\n}',encoding='utf-8')
 
 (Path(__file__).parent/'Awake.Generated.cs').write_text('using Orbit.Navigation;using Orbit.Entities;using Orbit.Helpers;using UnityEngine;using UnityEngine.AI;namespace Orbit.Systems;public partial class MovementSystem {\n'+'\n'.join(extract(source,s) for s in ['    private void UpdateMovement(', '    private static void HoldForDoorInteraction(', '    private static Vector2 CalcMoveDirection(', '    private void MoveRetry('])+'\n}',encoding='utf-8')
+
+def historical(revision, file):
+    return subprocess.check_output(['git', 'show', revision+':Orbit/Systems/'+file], cwd=root).decode('utf-8-sig')
+
+old_sprint = historical('53af373^', 'SprintControl.cs')
+out_dir = Path(__file__).parent
+(out_dir/'BaselineSprint.Generated.cs').write_text(
+    old_sprint.replace('SprintReason', 'BaselineSprintReason').replace('class SprintControl', 'class BaselineSprintControl'), encoding='utf-8')
+
+old_move = historical('4ff3abf^', 'MovementSystem.cs')
+legacy = extract(old_move, '    private bool TryFindReachableWaypoint(').replace('TryFindReachableWaypoint(', 'LegacyFindFrom(')
+with (out_dir/'Navigation.Generated.cs').open('a', encoding='utf-8') as file:
+    file.write('\npublic partial class MovementSystem {\n'+legacy+
+               '\ninternal bool LegacyFind(Agent agent,List<Agent> agents,Vector3 anchor,out Vector3 dest) => LegacyFindFrom(agent,agents,agent.Position,anchor,80f,out dest);\n}\n')

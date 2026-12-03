@@ -5,4 +5,11 @@
     <Compile Include="../../Orbit/Helpers/IsbRolePolicy.cs" Link="IsbRolePolicy.cs" />
     <Reference Include="Newtonsoft.Json"><HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath></Reference>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Config.Generated.cs;Policy.Generated.cs;Types.Generated.cs" />
+    <Compile Include="Config.Generated.cs;Policy.Generated.cs;Types.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>

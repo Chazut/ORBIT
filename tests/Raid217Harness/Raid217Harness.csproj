@@ -2,6 +2,14 @@
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Orbit/Entities/ObjectiveComponents.cs" />
+    <Compile Include="../../Orbit/Systems/DoorOpenRefusals.cs" />
     <Compile Include="../../Orbit/Tasks/LootMainEntry.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Production.Generated.cs" />
+    <Compile Include="Production.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile" Condition="'$(PrepareHarnessSources)' != 'false'">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>

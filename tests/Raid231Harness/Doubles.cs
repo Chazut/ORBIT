@@ -37,8 +37,8 @@ namespace Orbit.Entities {
  public class Objective {public Waypoint Location;public SquadObjectiveState Status;}
  public class Agent:Entity {public Vector3 Position;public Bot Bot=new();public AgentObjective Objective=new();}
  public class AgentObjective {public ObjectiveStatus Status;}
- public class Main {public bool Completed;}
- public class Squad:Entity {public int Id;public Agent Leader=new();public List<Agent> Members=[];public List<Main> MainObjectives=[];public Objective Objective=new();public bool ExtractRequested,PendingDispatchCompletedCurrent,Combat;public HashSet<int> CompletedPoiIds=new();}
+ public class MainObjective {public bool Completed, AreaReturnDeferred; public float AreaStartedAt; public Vector2Int CellCoords;}
+ public class Squad:Entity {public int Id;public Agent Leader=new();public List<Agent> Members=[];public List<MainObjective> MainObjectives=[];public Objective Objective=new();public bool ExtractRequested,PendingDispatchCompletedCurrent,Combat;public HashSet<int> CompletedPoiIds=new();}
 }
 namespace Orbit.Navigation {
  public enum WaypointCategory {Quest,LooseLoot}
@@ -67,6 +67,16 @@ namespace Orbit.Systems {
   private Waypoint TryPickOwnKillCorpse(Squad s)=>null;
   private static bool ObjectiveCombat(Squad s)=>s.Combat;
   private void ClearSquadUnreachabilityForCell(Squad s,Vector2Int c){}private void PruneExfilSearches(){}
+  private QuestScavs _questScavs;
+  private class QuestScavs
+  {
+      public bool AppliesTo(Squad squad)=>false;
+      public Vector2 Pull(Vector3 pos,out bool inside){inside=false;return default;}
+      public float PatrolWeight(Waypoint point)=>1f;
+  }
+  private MainObjective EngagedLootSweep(Squad squad)=>null;
+  private Waypoint FindSweepPoint(Squad squad,Vector2Int coords)=>null;
+  private bool SweepPointOutstanding(Squad squad,Waypoint point)=>false;
   private void PruneMemberAccess(){}
   public Vector2Int WorldToCell(Vector3 p)=>new((int)p.x,(int)p.z);
   private bool IsValidCell(Vector2Int c)=>c.x>=0&&c.y>=0&&c.x<3&&c.y<3;

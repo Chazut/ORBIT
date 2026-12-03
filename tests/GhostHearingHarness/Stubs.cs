@@ -9,7 +9,7 @@ namespace UnityEngine {
   public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);
   public static float Distance(Vector3 a,Vector3 b)=>(float)Math.Sqrt((a-b).sqrMagnitude);
  }
- public static class Mathf {public static float Clamp(float x,float a,float b)=>Math.Clamp(x,a,b);public static float Sqrt(float x)=>MathF.Sqrt(x);public static float Max(float a,float b)=>Math.Max(a,b);public static float Lerp(float a,float b,float t)=>a+(b-a)*Math.Clamp(t,0,1);}
+ public static class Mathf {public static float Min(float a,float b)=>Math.Min(a,b);public static float Clamp(float x,float a,float b)=>Math.Clamp(x,a,b);public static float Sqrt(float x)=>MathF.Sqrt(x);public static float Max(float a,float b)=>Math.Max(a,b);public static float Lerp(float a,float b,float t)=>a+(b-a)*Math.Clamp(t,0,1);}
 }
 namespace Orbit.Systems {
  public static class Log {public static void Debug(string s){} public static void Info(string s){}}
@@ -25,7 +25,18 @@ namespace Orbit.Systems {
  public class Squad {
  public int Id=12;public object Personality=new();public PersonalityArchetype Archetype=PersonalityArchetype.Aggressive;
  public List<Agent> Members=new(){new Agent{Player=new Player{ProfileId="leader"},Position=new UnityEngine.Vector3(100)},new Agent{Player=new Player{ProfileId="follower"},Position=new UnityEngine.Vector3(101)}};
+ public float InvestigateNoiseExpiresAt;
+ public List<MainObjective> MainObjectives=new();
+ public Activity Operation, Camp=new(), CorpseEscort=new();
  public bool Dormant=true,ExtractRequested; public UnityEngine.Vector3? InvestigateNoisePosition;
  public float GhostFightUntil,LastNoiseReactionAt=-999;
  }
 }
+
+namespace Orbit.Systems {
+ public class Activity { public bool Active; }
+ public class MainObjective { public bool ActiveRush; public static bool HasPendingRush(List<MainObjective> objectives) => objectives.Exists(m=>m.ActiveRush); }
+ internal enum TransitionPhase { HearingSource,HearingTelemetry,HearingNative,HearingAvailability,HearingInvestigate }
+ internal static class TransitionPerformance { internal static IDisposable Measure(TransitionPhase phase) => null; }
+}
+namespace Orbit.Helpers { internal static class DiagnosticCapture { internal static void Wake(Orbit.Api.OrbitGhostWake wake) { } } }

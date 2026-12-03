@@ -4,4 +4,12 @@
     <PackageReference Include="HarmonyX" Version="2.16.1" />
     <Compile Include="../../Orbit/Patches/LootPatrolResumePatch.cs" Link="LootPatrolResumePatch.cs" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../../Orbit/Looting/LootKind.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Cleanup.Generated.cs;Native.Generated.cs" />
+    <Compile Include="Cleanup.Generated.cs;Native.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>

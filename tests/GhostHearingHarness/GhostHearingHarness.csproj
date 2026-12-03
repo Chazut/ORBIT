@@ -6,5 +6,13 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup><Compile Include="../../Orbit.Server/Config/OrbitServerConfig.cs" Link="OrbitServerConfig.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../../Shared/BehaviorSettings.cs" Link="BehaviorSettings.cs" /><Compile Include="../../Shared/ZoneScope.cs" Link="ZoneScope.cs" /><Compile Include="../../Shared/NativeFloorResolver.cs" Link="NativeFloorResolver.cs" /><Compile Include="../../Shared/FloorCatalog.cs" Link="FloorCatalog.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../Shared/*.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../Orbit/Api/OrbitGhostWake.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Api.Generated.cs;Client.Generated.cs;Hearing.Generated.cs" />
+    <Compile Include="Api.Generated.cs;Client.Generated.cs;Hearing.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>

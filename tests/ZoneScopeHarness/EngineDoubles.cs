@@ -53,11 +53,13 @@ namespace Orbit.Entities
 {
     public class CorpseEscortPlan { public Waypoint Target; public bool IsEscortWaypoint(Waypoint target)=>Target!=null&&ReferenceEquals(target,Target); }
     public class Squad { public CorpseEscortPlan CorpseEscort=new(); internal Orbit.Systems.MainApproach MainApproach=new(); internal Orbit.Systems.CampPlan Camp; internal Orbit.Systems.RushPlan Rush; internal Orbit.Systems.OperationPlan Operation; public List<Agent> Members=new();public int Size=>Members.Count; public Agent Leader=new(); public bool ExtractRequested; public List<MainObjective> MainObjectives=[]; }
-    public class Agent { public Squad Squad; public EFT.BotOwner Bot=new(); public Vector3 Position; }
+    public class Agent { public string BotCategory; public Squad Squad; public EFT.BotOwner Bot=new(); public Vector3 Position; }
 }
 namespace Orbit.Helpers
 {
-    public static class ServerConfig { public static ZoneConfig Zones=new(); }
+    public static class ServerConfig { public static ZoneConfig Zones=new(); public static AmbushConfig Ambush=new(); }
+    public class AmbushConfig { public bool Allows(string category) => category != null; public HotspotConfig Hotspots=new(); }
+    public class HotspotConfig { public bool Enabled; }
     public class ZoneConfig { public float ZoneRadiusScale=1, ZoneForceScale=1, ZoneFalloffScale=1; }
 }
 namespace Orbit.Navigation

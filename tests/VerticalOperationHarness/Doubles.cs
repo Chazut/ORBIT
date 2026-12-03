@@ -30,6 +30,7 @@ namespace UnityEngine
         public float x=x,y=y,z=z;
         public float magnitude=>MathF.Sqrt(sqrMagnitude);
         public static Vector3 down=>new(0,-1,0);
+        public static float Dot(Vector3 a, Vector3 b) => a.x*b.x + a.y*b.y + a.z*b.z;
         public static float Distance(Vector3 a,Vector3 b)=>(a-b).magnitude;
         public static Vector3 MoveTowards(Vector3 a,Vector3 b,float v)=>a+(b-a).normalized*MathF.Min(v,(b-a).magnitude);
         public float sqrMagnitude=>x*x+y*y+z*z;
@@ -230,7 +231,7 @@ namespace Orbit.Systems
         internal void RegisterUnlockedRoom(Agent agent, EFT.Interactive.Door door) { }
         internal Orbit.Sain.QuestMainPool BuildQuestDraw(Squad squad, List<Waypoint> points, ISet<int> reachable)
         {
-            var pool = new Orbit.Sain.QuestMainPool();
+            var pool = new Orbit.Sain.QuestMainPool(activeMultiplier: 4f);
             foreach (var point in points)
                 if (reachable != null ? reachable.Contains(point.Id) : squad.SpawnPosition == Vector3.zero || IsReachableFromPosition(squad.SpawnPosition, point.Position))
                     pool.Add(point, null, false);

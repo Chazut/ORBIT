@@ -13,7 +13,9 @@ def block(text,pattern):
 source=(root/'Orbit/Brain/OrbitBrainLayer.cs').read_text(encoding='utf-8-sig')
 start=source.index('    private static readonly HashSet<string> _excludedRoleSubstrings')
 end=source.index('    public OrbitBrainLayer(')
-(out/'Policy.Generated.cs').write_text('using EFT; using Orbit.Helpers;\nnamespace Orbit.Brain; public partial class OrbitBrainLayer {\n'+source[start:end]+'\n}',encoding='utf-8')
+fields = source[start:source.index('\n', source.index('internal static bool LegacyUntarHunts', start))]
+policy = source[source.index('    public static void AddExcludedRoleSubstring', start):end]
+(out/'Policy.Generated.cs').write_text('using EFT; using Orbit.Helpers;\nnamespace Orbit.Brain; public partial class OrbitBrainLayer {\n'+fields + policy+'\n}',encoding='utf-8')
 source=(root/'Orbit/Helpers/ServerConfig.cs').read_text(encoding='utf-8-sig')
 (out/'Config.Generated.cs').write_text('using Newtonsoft.Json;\nnamespace Orbit.Helpers; public static class ServerConfig {\n'+block(source,r'^    public sealed class FactionsSection')+'\n}',encoding='utf-8')
 source=(root/'Orbit/Helpers/BotTypeUtils.cs').read_text(encoding='utf-8-sig')

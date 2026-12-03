@@ -9,4 +9,14 @@
     <Compile Include="$(SourceRoot)/Orbit/Helpers/TransitionPerformance.cs" />
   </ItemGroup>
   <ItemGroup><Compile Include="../../Orbit/Navigation/ExtractAmbushWatch.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Systems/DoorOpenRefusals.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Components.Generated.cs" />
+    <Compile Include="Components.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile" Condition="'$(PrepareHarnessSources)' != 'false'">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>

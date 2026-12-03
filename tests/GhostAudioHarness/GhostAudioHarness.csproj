@@ -1,13 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><NoWarn>CS9113;CS0649</NoWarn><SchedulerSource Condition="'$(SchedulerSource)' == ''">../../Orbit/Api/GhostShotScheduler.cs</SchedulerSource></PropertyGroup>
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable><NoWarn>CS9113;CS0649</NoWarn><SchedulerSource Condition="'$(SchedulerSource)' == ''">../../Orbit/Api/GhostShotScheduler.cs</SchedulerSource></PropertyGroup>
 <ItemGroup>
-<Compile Remove="Host.Generated.cs" Condition="'$(HostSource)' != ''" />
 <Compile Include="$(HostSource)" Condition="'$(HostSource)' != ''" />
-<Compile Include="$(SchedulerSource)" />
+
 <Compile Include="../../Orbit/Api/GhostShotPlayback.cs" />
 <Compile Include="../../Orbit/Api/OrbitEvents.cs" />
 <Compile Include="../../Orbit/Systems/DormancySystem.GhostAudio.cs" />
 <Compile Include="../../Orbit.Fika/OrbitGhostFightPacket.cs" />
 <Compile Include="../../Orbit.Fika/OrbitFikaPlugin.cs" />
 </ItemGroup>
+<ItemGroup>
+  <Compile Include="$(SchedulerSource)" />
+  <Compile Remove="Host.Generated.cs" />
+  <Compile Include="Host.Generated.cs" Condition="'$(HostSource)' == ''" />
+  <Using Include="System.Collections.Generic" />
+  <Using Include="System.IO" />
+  <Using Include="System.Linq" />
+</ItemGroup>
+<Target Name="PrepareHost" BeforeTargets="CoreCompile" Condition="'$(HostSource)' == ''">
+  <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+</Target>
 </Project>

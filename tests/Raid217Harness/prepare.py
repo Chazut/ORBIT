@@ -7,7 +7,7 @@ root = out.parents[1]
 baseline = '--baseline' in sys.argv
 def source(name):
     if baseline:
-        return subprocess.check_output(['git', 'show', 'HEAD:' + name], cwd=root).decode('utf-8-sig')
+        return subprocess.check_output(['git', 'show', 'c28184f^:' + name], cwd=root).decode('utf-8-sig')
     return (root / name).read_text(encoding='utf-8-sig')
 def method(text, signature):
     start = text.index(signature)
@@ -22,6 +22,7 @@ s = source('Orbit/Tasks/Strategies/GotoObjectiveStrategy.cs')
 start = s.index('            case MainObjectiveType.LootValue:', s.index('    private void CheckMainCompletion('))
 end = s.index('            case MainObjectiveType.Quest:', start)
 clean = method(s, '    private bool IsLootCellCleaned(')
+clean_argument = 'new MainObjective { CellCoords=cell }' if 'MainObjective main)' in clean.split('{',1)[0] else 'cell'
 repick = ''
 if not baseline:
     start_repick = s.index('            if (squadObjective.RepickRequested)')
@@ -32,7 +33,7 @@ namespace Orbit.Tasks.Strategies {
 internal sealed class LootProbe(WaypointSystem waypointSystem) {
 public void Tick(Squad squad, MainObjective main) { var now=Time.time;switch(main.Type) {
 ''' + s[start:end] + '''} }
-public bool Clean(Squad squad,Vector2Int cell)=>IsLootCellCleaned(squad,cell);
+public bool Clean(Squad squad,Vector2Int cell)=>IsLootCellCleaned(squad,''' + clean_argument + ''');
 ''' + clean + '''
 public bool? LastCompleted;
 private void AssignNewObjective(Squad squad,bool completedCurrent){LastCompleted=completedCurrent;}
@@ -49,4 +50,4 @@ if not baseline:
 else:
     code += 'namespace Orbit.Systems { internal partial class DoorProbe { internal bool OpenObjectiveDoor(Agent a,EFT.Interactive.Door d)=>false; } }\n'
 (out/'Production.Generated.cs').write_text(code,encoding='utf8')
-print('Prepared real LootValue entry/completion, cache refresh and door methods:', 'HEAD baseline' if baseline else 'working tree')
+print('Prepared real LootValue entry/completion, cache refresh and door methods:', 'pre-c28184f baseline' if baseline else 'working tree')

@@ -50,7 +50,7 @@ namespace Orbit.Entities
 namespace Orbit.Systems
 {
     public class GhostUnit { public string Key = Guid.NewGuid().ToString(); public List<BotOwner> VanillaBots = new(); public Squad Squad; }
-    public class ActiveGhostFight { public GhostUnit Winner = new(), Loser = new(); }
+    public class ActiveGhostFight { public string AudioId; public GhostUnit Winner = new(), Loser = new(); }
     public class NativeGhosts
     {
         public int Moves, Pins; public bool ThrowPinOnce;
@@ -73,6 +73,9 @@ namespace Orbit.Systems
         private readonly Pacing _pollPacing = new();
         private int _pollErrors;
         internal int ShotsPumped, FightsPumped, Polls;
+        private void ClearSniperContacts() { }
+        private void PumpSniperContacts(List<Squad> squads) { }
+        private void StopFightSounds(string id) { }
         internal int WakePumps,QueueClears; private void PumpStagedWakes()=>WakePumps++; private void ClearStagedWakes()=>QueueClears++;
         internal bool Suspended => _spectatorSuspended;
         internal void Tick(float t) { Time.time=t; Update(new(), new()); }
@@ -90,4 +93,13 @@ namespace Orbit.Systems
         }
         private bool WakeVanillaBot(BotOwner b) { b.Sleeping=false; return _vanillaDormant.Remove(b); }
     }
+}
+
+namespace Orbit.Helpers
+{
+    internal enum TransitionPhase { GhostWeaponVisuals, GhostSpectator, GhostNativeMove }
+    internal static class TransitionPerformance { internal static IDisposable Measure(TransitionPhase phase) => null; }
+    internal static class GhostWeaponVisuals { internal static void Tick() { } }
+    internal static class GhostHandsRecovery { internal static void Tick(Agent agent) { } }
+    internal static class LootHandsRecovery { internal static void Tick(Agent agent) { } }
 }

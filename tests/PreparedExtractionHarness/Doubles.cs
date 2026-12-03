@@ -9,7 +9,7 @@ namespace UnityEngine {
   public static float Distance(Vector3 a,Vector3 b)=>MathF.Sqrt((a-b).sqrMagnitude);
  }
  public static class Time { public static float time; public static int frameCount; }
- public static class Mathf { public static float Sqrt(float v)=>MathF.Sqrt(v); public static float Abs(float v)=>Math.Abs(v); public static float DeltaAngle(float a,float b)=>b-a; }
+ public static class Mathf { public static float Sqrt(float v)=>MathF.Sqrt(v); public static float Abs(float v)=>Math.Abs(v); public static float Min(float a, float b)=>Math.Min(a,b); public static float DeltaAngle(float a,float b)=>b-a; }
  public static class Random { public static int Reads; public static float Next; public static float value { get { Reads++;return Next; } } }
 }
 namespace UnityEngine.AI {
@@ -25,8 +25,8 @@ namespace EFT {
  public class Bot { public bool IsDead; public Profile Profile=new(); }
 }
 namespace EFT.Interactive {
- public enum EDoorState { Shut,Open,Locked }
- public class WorldInteractiveObject { public EDoorState DoorState; }
+ public enum EDoorState { Shut,Open,Locked,Breaching }
+ public class WorldInteractiveObject { public EDoorState DoorState; public bool IsBroken; private InteractionState _interaction; public class InteractionState { public bool Break; public float Duration, ResultAngle; public EDoorState ResultState; } }
  public class Door:WorldInteractiveObject { public float CurrentAngle;public float GetAngle(EDoorState s)=>90; }
  public class ExfiltrationPoint { public object Settings=new();public EFT.EExfiltrationStatus Status;public bool Entry=true; }
 }

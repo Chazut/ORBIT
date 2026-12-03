@@ -30,10 +30,14 @@ partial class Program {
   Check(ignored.Count==1 && !ignored[0].Investigate && ignored[0].Simulated,"ignored simulated fight recorded");
   Check(!s.InvestigateNoisePosition.HasValue && s.LastNoiseReactionAt==-999,"ignore preserves original state");
   Time.time+=2;h.Tick(s);Check(OrbitTelemetry.DrainGhostHearing()==null && UnityEngine.Random.Calls==1,"no repeat roll per noise");
-  foreach(var mode in new[]{"awake","extract","fighting","cooldown","busy","incurious","near","far","height","own","disabled"}){
+  foreach(var mode in new[]{"awake","extract","rush","operation","camp","corpse-escort","fighting","cooldown","busy","incurious","near","far","height","own","disabled"}){
    h=Start();s=new Squad();
    switch(mode){
     case "awake":s.Dormant=false;break;case "extract":s.ExtractRequested=true;break;
+    case "rush":s.MainObjectives.Add(new MainObjective { ActiveRush=true });break;
+    case "operation":s.Operation=new Activity { Active=true };break;
+    case "camp":s.Camp.Active=true;break;
+    case "corpse-escort":s.CorpseEscort.Active=true;break;
     case "fighting":s.GhostFightUntil=300;break;case "cooldown":s.LastNoiseReactionAt=199;break;
     case "busy":s.InvestigateNoisePosition=new Vector3(55);break;case "incurious":s.Members[0].Bot.Category=GhostHearingCategory.None;break;
     case "near":s.Members[0].Position=new Vector3(39);break;case "far":s.Members[0].Position=new Vector3(351);break;

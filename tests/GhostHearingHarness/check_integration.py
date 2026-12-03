@@ -1,5 +1,4 @@
 import importlib.util
-import subprocess
 import re
 import sys
 from pathlib import Path
@@ -37,12 +36,14 @@ for label, line, status in [
     assert checks_for(None)[label]['status'] == 'grey'
 
 current = (root / 'Orbit/Systems/DormancySystem.cs').read_text(encoding='utf-8-sig')
-before = subprocess.check_output(['git', 'show', '1126368:Orbit/Systems/DormancySystem.cs'], cwd=root).decode('utf-8-sig')
-def without_hearing_logs(text):
-    start = text.index('        if (_hearingEnabled)')
-    end = text.index('        _scopedWakeMax =', start)
-    return text[:start] + text[end:]
-assert without_hearing_logs(current) == without_hearing_logs(before), 'Wake, fights and audio outside hearing logs must remain identical'
+# Verify the diagnostic block itself. Movement and combat evolve independently.
+block = re.search(r'if \(_hearingEnabled\)\s*\{([^{}]*(?:(?:\{[^{}]*\})[^{}]*)*)\n        \}', current)
+assert block, 'missing hearing diagnostic block'
+statements = [line.strip() for line in block[1].splitlines() if line.strip()]
+assert [line.split('(')[0] for line in statements] == [
+    'Log.Always', 'var players = HearingRanges', 'var vanilla = HearingRanges',
+    'var factions = HearingRanges', 'Log.Always', 'Log.Always',
+], 'hearing diagnostics should only read ranges and write logs'
 for label, line in [
     ('Ghost hearing: configured ranges', 'Ghost hearing ranges: players=350/120m vanilla=200/80m factions=350/120m (unsuppressed/suppressed)'),
     ('Ghost hearing: configured investigation rules', 'Ghost hearing rules: minShots=4 cooldown=150s memory=45s cluster=60m'),
@@ -70,4 +71,4 @@ for key, type_, prop, default, suffix in controls:
 assert 'GhostHearingOtherVanillaPct' not in client+server+ui
 assert 'GhostHearingUntarHuntersPct' not in client+server+ui
 assert 'GhostHearingRuafHuntersPct' not in client+server+ui
-print('PASS: hearing dashboard (including no false success when absent), unchanged wake/combat/audio, and 28 client/server/UI configuration contracts.')
+print('PASS: hearing dashboard (including no false success when absent), side-effect-free hearing diagnostics, and 28 client/server/UI configuration contracts.')

@@ -64,4 +64,14 @@
 <ItemGroup><Compile Include="../../Shared/AmbushSettings.cs" Link="AmbushSettings.cs" /><Compile Include="../../Shared/MultiStepSettings.cs" Link="MultiStepSettings.cs" /><Compile Include="../../Shared/RushSettings.cs" Link="RushSettings.cs" /><Compile Include="../../Shared/RushDefaults.cs" Link="RushDefaults.cs" /><Compile Include="../../Shared/SniperDefaults.cs" Link="SniperDefaults.cs" /><Compile Include="../../Shared/TravelStyle.cs" Link="TravelStyle.cs" /></ItemGroup><ItemGroup><Compile Include="../../Orbit/Api/OrbitDoorPose.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../Shared/CustomsBackport.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../Orbit/Helpers/InventoryEvents.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Shared/QuestSelectionSettings.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="GhostHealingDriver.Generated.cs" />
+    <Compile Include="GhostHealingDriver.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/generate_healing_driver.py&quot;" />
+  </Target>
 </Project>

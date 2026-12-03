@@ -19,6 +19,8 @@ namespace Orbit.Systems {
   private const float TargetEpsSqr=2.25f,CornerWalkEpsSqr=.35f*.35f,CornerSprintEpsSqr=.6f*.6f,DoorHoldMoveSpeed=.33f;private const int RetryLimit=10;
   internal class Remediation {internal int Calls;internal Action<Agent> Action;internal void Update(Agent a){Calls++;Action?.Invoke(a);}}
   internal Remediation Recovery=new();private Remediation _stuckRemediation=>Recovery;
+  // These recovery scenarios run away from the Customs rail gate.
+  private bool HoldAtRailGate(Agent agent, ref float step) => false;
   internal static bool DoorsNearby, SprintAllowed=true;
   private static bool HandleDoors(Agent a)=>DoorsNearby;private static bool WantsTravelSprint(Agent a,bool want)=>want;private static bool CanSprint(Agent a)=>SprintAllowed;
   internal static bool ChooseDetour(Agent a, Orbit.Navigation.NavJob job, AvoidPoints avoid, Vector3 edge) => TryDetour(a,job,avoid,edge);

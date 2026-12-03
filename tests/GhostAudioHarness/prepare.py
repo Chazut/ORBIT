@@ -7,4 +7,4 @@ def extract(marker):
         depth+=(s[e]=='{')-(s[e]=='}');e+=1
     return s[a:e]
 parts=[extract(x) for x in ['private struct PendingShot','private void QueueShooterShots(', 'private void PumpGhostFightShots()']]
-(Path(__file__).parent/'Host.Generated.cs').write_text('using System.Collections.Generic; using UnityEngine; using Orbit.Helpers; using Comfort.Common;\nnamespace Orbit.Systems { public partial class DormancySystem {\n'+'\n'.join(parts)+'\n}}\n')
+(Path(__file__).parent/'Host.Generated.cs').write_text('using Random=UnityEngine.Random; using System.Collections.Generic; using UnityEngine; using Orbit.Helpers; using Comfort.Common;\nnamespace Orbit.Systems { public partial class DormancySystem {\n'+'\n'.join(parts)+'\n}}\n')

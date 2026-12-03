@@ -7,4 +7,11 @@
     <Compile Include="../../Orbit/Systems/FrameSearchQueue.cs" Link="FrameSearchQueue.cs" />
     <Compile Include="../../Orbit/Systems/AwakeVisionDiagnostics.cs" Link="AwakeVisionDiagnostics.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Activation.Generated.cs;Investigation.Generated.cs" />
+    <Compile Include="Activation.Generated.cs;Investigation.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>

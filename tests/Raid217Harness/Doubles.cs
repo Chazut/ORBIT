@@ -6,7 +6,11 @@ namespace Orbit.Helpers { }
 namespace UnityEngine {
  public static class Time { public static float time; }
  public readonly record struct Vector2Int(int x,int y);
- public readonly record struct Vector3(float x,float y,float z);
+ public readonly record struct Vector3(float x,float y,float z)
+ {
+     public float sqrMagnitude => x*x+y*y+z*z;
+     public static Vector3 operator -(Vector3 a,Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
+ }
 }
 namespace Orbit.Navigation {
  public enum WaypointCategory { Synthetic,ContainerLoot,LooseLoot,Corpse,Quest,Exfil }
@@ -28,6 +32,8 @@ namespace Orbit.Entities {
  }
  public enum MainObjectiveType { LootValue }
  public class MainObjective {
+  public bool FullLootSweep, AreaReturnDeferred;
+  public bool LootTimeoutReached(float timeout) => !FullLootSweep && LootValueElapsedEngaged >= timeout;
   public MainObjectiveType Type;public Vector2Int CellCoords;public bool Completed,LootValueInterrupted,LootValueLocalValidation;
   public float LootValueStartedAt,LootValueEnteredAt,LootValueElapsedEngaged,LootValueLastEngagedAt;
  }
@@ -45,6 +51,7 @@ namespace Orbit.Systems {
   private readonly Dictionary<int,HashSet<int>> _squadUnreachable=new();
   private readonly Dictionary<Entity,Search> _dispatchSearches=new();
   private readonly QueueProbe _dispatchQueue=new();
+  public bool SweepPointOutstanding(Squad squad, Waypoint point) => !squad.CompletedPoiIds.Contains(point.Id);
   public Cell[,] Cells=>_cells;public Vector2Int GridSize=>_gridSize;public int Cancelled=>_dispatchQueue.Removed;
   public WaypointSystem(){for(var x=0;x<20;x++)for(var y=0;y<20;y++)_cells[x,y]=new();}
   public Vector2Int WorldToCell(Vector3 p)=>new((int)(p.x/10),(int)(p.z/10));
@@ -62,6 +69,18 @@ namespace Orbit.Systems {
   private const float DoorInteractCooldownSeconds=1.5f,DoorInteractHoldSeconds=1.8f;
   private const int MaxRecentOpenedDoors=10;
   private readonly HashSet<EFT.Interactive.Door> _pending=new();
+  private readonly Refusals _doorSystem=new();
+  private sealed class Refusals
+  {
+      private readonly Dictionary<int,DoorOpenRefusals> refused=new();
+      public void RecordOpenRefusal(int door,int actor,Vector3 pos)
+      {
+          if (!refused.TryGetValue(door,out var entries)) refused.Add(door,entries=new());
+          entries.Record(actor,pos,Time.time);
+      }
+      public bool OpenRecentlyRefused(int door,int actor,Vector3 pos) =>
+          refused.TryGetValue(door,out var entries) && entries.Contains(actor,pos,Time.time);
+  }
   public int Watches,GhostOpens;
   private void StartDoorWatch(Agent a,EFT.Interactive.Door d,string why)=>Watches++;
   private bool IsGhostDoorPending(EFT.Interactive.Door d)=>_pending.Contains(d);
@@ -71,7 +90,7 @@ namespace Orbit.Systems {
 namespace EFT {
  public enum EInteractionType { Open }
  public class InteractionResult {public bool Validated;}
- public class Result {public bool Succeeded;public InteractionResult Value;}
+ public class Result {public string Error;public bool Succeeded;public InteractionResult Value;}
  public class MovementContext { public int ResetCalls;public void ResetCanUsePropState()=>ResetCalls++; public void IgnoreInteractionCollision(object o,bool b){} }
  public class Player {
   public bool Accept=true;public int Executions;public MovementContext MovementContext=new();
@@ -91,3 +110,7 @@ namespace EFT.Interactive {
 namespace Orbit.Api {
  public static class OrbitDoorEvents {public enum Operation{Open}public static int Raised;public static void Raise(EFT.Interactive.Door d,Operation o)=>Raised++;}
 }
+
+namespace Orbit.Api { public static class OrbitTelemetry { public static int MainObjectivesRevision; } }
+namespace Orbit.Tasks { public static class LootContainerAction { public static void ReevaluateLootDeparture(Squad squad) { } } }
+namespace Orbit.Systems { public static class OperationInteraction { public static bool IsOwned(EFT.Interactive.Door door)=>false; } }

@@ -243,7 +243,7 @@ namespace Orbit.Systems
     {
         internal Orbit.Sain.QuestMainPool BuildQuestDraw(Squad squad, List<Waypoint> points, ISet<int> reachable)
         {
-            var pool = new Orbit.Sain.QuestMainPool();
+            var pool = new Orbit.Sain.QuestMainPool(activeMultiplier: 4f);
             foreach (var point in points)
                 if (reachable != null ? reachable.Contains(point.Id) : squad.SpawnPosition == Vector3.zero || IsReachableFromPosition(squad.SpawnPosition, point.Position))
                     pool.Add(point, null, false);

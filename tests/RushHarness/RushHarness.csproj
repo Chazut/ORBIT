@@ -36,4 +36,14 @@
   <ItemGroup>
     <Compile Include="../../Orbit/Sain/QuestMainPool.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Systems/UnlockedDoorEntry.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="RoomSelection.Generated.cs" />
+    <Compile Include="RoomSelection.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare_raid218.py&quot;" />
+  </Target>
 </Project>

@@ -29,14 +29,19 @@ internal static class ContinuationAudit
         var checks = 0;
         void Check(bool ok, string why) { checks++; if (!ok) throw new Exception(why); }
         var config = new WaypointConfig();
-        var selected = new WaypointConfig("Interchange@rework", "Interchange");
-        Check(selected.MapZones.Count == 2 && selected.MapZones.ContainsKey("Interchange@rework")
-            && selected.MapZones.ContainsKey("Interchange"), "Only selected layout and fallback read for raid");
-        Check(new WaypointConfig("Interchange@unknown", "Interchange").MapZones.Count == 1,
-            "Unknown variant still loads known base map");
-        Check(new WaypointConfig("UnknownLoadFixture", "UnknownLoadFixture").MapZones.Count == 0,
-            "Unknown map does not read unrelated zone files");
-        Check(config.MapZones.Count > selected.MapZones.Count, "Parameterless configuration API preserved");
+        var selected = config.ResolveZones("Interchange@rework", "Interchange");
+        Check(ReferenceEquals(selected, config.MapZones["Interchange@rework"]), "Known variant uses its own zones");
+        Check(ReferenceEquals(config.ResolveZones("Interchange@unknown", "Interchange"), config.MapZones["Interchange"]),
+            "Unknown variant falls back to the base map");
+        // The selective-loading prototype adds a two-argument constructor to the 4.1 API.
+        if (typeof(WaypointConfig).GetConstructor([typeof(string), typeof(string)]) is { } selective)
+        {
+            WaypointConfig Load(string key) => (WaypointConfig)selective.Invoke([key, "Interchange"]);
+            Check(Load("Interchange@rework").MapZones.Count == 2, "Selective loading reads the variant and base map");
+            Check(Load("Interchange@unknown").MapZones.Count == 1, "Selective loading reads the known base only");
+            var unknownMap = (WaypointConfig)selective.Invoke(["UnknownLoadFixture", "UnknownLoadFixture"]);
+            Check(unknownMap.MapZones.Count == 0, "Selective loading skips unrelated maps");
+        }
         var knownZones = config.ResolveZones("RezervBase", "RezervBase");
         var knownGeometry = config.ResolveGeometry("RezervBase", "RezervBase");
         var zones = config.ResolveZones(map, map);

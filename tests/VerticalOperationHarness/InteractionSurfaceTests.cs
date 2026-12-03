@@ -188,7 +188,7 @@ internal static class InteractionSurfaceTests
             Check(testedEarlyArrival,"marked approach uses a precise interaction arrival radius");
         }
         foreach (var status in new[] { ObjectiveStatus.Finished, ObjectiveStatus.Failed })
-            foreach (var obstacle in new[] { "none", "wall", "wrong-side", "distance", "busy", "already-open", "rejected" })
+            foreach (var obstacle in new[] { "none", "wall", "wrong-side", "distance", "busy", "stale-user", "already-open", "rejected" })
                 MarkedDoorWake(status, obstacle);
         Reset();Physics.DetailedQuery=null;
         Console.WriteLine($"PASS {checks} interaction surface regressions (beta3 cabinet failure, all controls, proxies, blockers, look and budgets)");
@@ -244,7 +244,8 @@ internal static class InteractionSurfaceTests
         if (obstacle == "wall") Walls.Add(Box("blocking wall", new(.75f, 1f, .5f), new(.25f, 4f, 2f), 0));
         if (obstacle == "wrong-side") door.DirectionAllowed = direction => direction.x > -.4f;
         if (obstacle == "already-open") door.DoorState = EDoorState.Open;
-        if (obstacle == "busy") door.InteractingPlayer = new();
+        if (obstacle is "busy" or "stale-user") door.InteractingPlayer = new();
+        if (obstacle == "busy") door.DoorState = EDoorState.Interacting;
         Advance();
         if (obstacle == "already-open")
         {
@@ -254,7 +255,8 @@ internal static class InteractionSurfaceTests
         if (obstacle == "busy")
         {
             Check(calls == 0 && rush.Status == "unlocking door", "respect another user's native interaction");
-            door.InteractingPlayer = null;
+            door.DoorState = EDoorState.Shut;
+            // EFT may retain InteractingPlayer after the animation finishes.
             Advance();
         }
         if (obstacle is "wall" or "distance" or "wrong-side")

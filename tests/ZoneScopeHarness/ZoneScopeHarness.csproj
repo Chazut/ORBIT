@@ -20,4 +20,11 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
     <EmbeddedResource Include="../../Orbit.Server/Resources/Zones/*.json" LogicalName="Orbit.Server.Resources.Zones.%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Kills.Generated.cs" />
+    <Compile Include="Kills.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare_raid150.py&quot;" />
+  </Target>
 </Project>

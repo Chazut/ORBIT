@@ -21,6 +21,10 @@
     <Compile Include="../../Orbit/Patches/OrbitMoverMotionPatch.cs" Link="OrbitMoverMotionPatch.cs" />
       <Compile Include="../../Orbit/Systems/StuckEscape.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Awake.Generated.cs;Hard.Generated.cs;Idle.Generated.cs;Navigation.Generated.cs;Return.Generated.cs;Soft.Generated.cs;BaselineSprint.Generated.cs" />
+    <Compile Include="Awake.Generated.cs;Hard.Generated.cs;Idle.Generated.cs;Navigation.Generated.cs;Return.Generated.cs;Soft.Generated.cs;BaselineSprint.Generated.cs" />
+  </ItemGroup>
   <Target Name="PrepareMovementSources" BeforeTargets="CoreCompile">
     <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
   </Target>

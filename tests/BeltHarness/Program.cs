@@ -47,7 +47,7 @@ namespace Orbit { public static class Log { public static void Debug(string s){}
 namespace EFT.InventoryLogic {
  public enum EPlayerSide {Bear,Usec,Savage}
  public enum EquipmentSlot {FirstPrimaryWeapon,SecondPrimaryWeapon,Holster,Headwear,Earpiece,FaceCover,Eyewear,ArmorVest,TacticalVest,Backpack,Pockets,Dogtag,Scabbard,ArmBand}
- public class Item { public string Id=Guid.NewGuid().ToString(),Name; public Address CurrentAddress;public string LocalizedName()=>Name; }
+ public class Item {public CorpseItemController Owner; public bool IsChildOf(Item ancestor) { for(var parent=CurrentAddress?.Container?.ParentItem; parent!=null; parent=parent.CurrentAddress?.Container?.ParentItem) if(ReferenceEquals(parent,ancestor)) return true; return false; } public string Id=Guid.NewGuid().ToString(),Name; public Address CurrentAddress;public string LocalizedName()=>Name; }
  public class Address {public Container Container;}
  public class Container {public Item ParentItem;}
  public class CompoundItem:Item {public Slot[] Slots=[];public Grid[] Grids=[];}
@@ -61,3 +61,18 @@ namespace EFT.InventoryLogic {
 namespace PackNStrap.Core.Items {public class CustomBeltItemClass:CompoundItem{}}
 
 namespace Orbit.Helpers {public enum TransitionPhase{LootPrepare}public static class TransitionPerformance {public static IDisposable Measure(TransitionPhase phase)=>new Scope();class Scope:IDisposable{public void Dispose(){}}}}
+
+namespace Comfort.Common { public static class Singleton<T> { public static T Instance; } }
+namespace EFT
+{
+    public class Player { public bool IsAI; }
+    public class GameWorld { public Dictionary<string,Player> Players=new(); public Player GetEverExistedPlayerByID(string id)=>Players.GetValueOrDefault(id); }
+}
+namespace EFT.InventoryLogic
+{
+    public class CorpseItemController { public string KilledProfileID; public Item RootItem; }
+    public interface IOperationResult { }
+    public interface IItemOperationResult : IOperationResult { Item Item { get; } }
+    public class SwapResult : IOperationResult { public Item Item, Item2; }
+}
+namespace Orbit.Helpers { public static class ServerConfig { public static LootConfig Loot=new(); } public class LootConfig { public bool LootPlayerBeltContents; } }

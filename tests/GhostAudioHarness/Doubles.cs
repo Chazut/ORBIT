@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 namespace UnityEngine {
  public struct Vector3(float x,float y,float z) {public float x=x,y=y,z=z; public float sqrMagnitude=>x*x+y*y+z*z; public static Vector3 operator+(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z);public static Vector3 operator-(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);public static float Distance(Vector3 a,Vector3 b)=>MathF.Sqrt((a-b).sqrMagnitude);}
@@ -41,10 +42,11 @@ namespace Fika.Core.Networking {
  public interface IFikaNetworkManager {void RegisterPacket<T>(Action<T> a);void SendData<T>(ref T p,LiteNetLib.DeliveryMethod m,bool all);}
  public class FikaServer:IFikaNetworkManager {public List<object> Sent=new();public List<LiteNetLib.DeliveryMethod> Methods=new();public void RegisterPacket<T>(Action<T> a){}public void SendData<T>(ref T p,LiteNetLib.DeliveryMethod m,bool all){Sent.Add(p);Methods.Add(m);}}
 }
-namespace Fika.Core.Modding.Events {public class FikaNetworkManagerCreatedEvent {public Networking.IFikaNetworkManager Manager;}public class FikaNetworkManagerDestroyedEvent {}}
-namespace Fika.Core.Modding {public static class FikaEventDispatcher {public static void SubscribeEvent<T>(Action<T> a){}}}
+namespace Fika.Core.Modding.Events {public abstract class FikaEvent { }
+ public class FikaNetworkManagerCreatedEvent : FikaEvent {public Networking.IFikaNetworkManager Manager;}public class FikaNetworkManagerDestroyedEvent : FikaEvent { public Networking.IFikaNetworkManager Manager; }}
+namespace Fika.Core.Modding {public static class FikaEventDispatcher {public static event Action<Events.FikaEvent> OnFikaEvent;}}
 namespace Orbit {public static class Plugin {public const string PluginGuid="orbit",OrbitVersion="3.0.0";}public static class Log {public static void Debug(string x){}}}
-namespace Orbit.Fika {public class ScopeSyncBridge(BepInEx.Logging.ManualLogSource log){public void Tick(){}public void Dispose(){}}public class DoorSyncBridge(BepInEx.Logging.ManualLogSource l,ScopeSyncBridge s){public void Tick(){}public void Dispose(){}}}
+namespace Orbit.Fika {public class ScopeSyncBridge(BepInEx.Logging.ManualLogSource log){public void Tick(){}public void Dispose(){}}public class WorldSyncBridge(BepInEx.Logging.ManualLogSource l) { public void Dispose(){} public void Tick(){} } public class DoorSyncBridge(BepInEx.Logging.ManualLogSource l,ScopeSyncBridge s, WorldSyncBridge w){public void Tick(){}public void Dispose(){}}}
 namespace Orbit.Helpers {public static class Log {public static void Debug(string x){}}public enum TransitionPhase {GhostShots,GhostAudioTail,GhostAudioPlay}public static class TransitionPerformance {public static IDisposable Measure(TransitionPhase p)=>new Empty();class Empty:IDisposable{public void Dispose(){}}}}
 namespace Orbit.Systems {
  public partial class DormancySystem {
@@ -64,3 +66,5 @@ namespace Orbit.Systems {
   public void Tick()=>PumpGhostFightShots();public void Cancel(string id,string p=null)=>StopFightSounds(id,p);public void Removed(string p)=>CancelGhostShooter(p);
  }
 }
+
+namespace Orbit.Fika { internal static class FikaPatchCleanup { internal static void Unregister<T>(ref global::Fika.Core.Networking.IFikaNetworkManager manager, BepInEx.Logging.ManualLogSource log) => manager=null; } }

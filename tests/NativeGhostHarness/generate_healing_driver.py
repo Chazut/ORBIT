@@ -38,7 +38,10 @@ internal sealed class GhostHealingDriver
     private readonly List<Agent> _dormantAgents = new();
     internal GhostHealingDriver(NativeGhostSystem system, params BotOwner[] bots)
     { _nativeGhosts = system; foreach(var bot in bots) _vanillaDormant.Add(bot); }
-    internal void Wound(float damage) => ApplyFightAttrition(new GhostUnit { VanillaBots=_vanillaDormant.ToList() }, 1, damage);
+    // This fixture isolates attrition and recovery after an eligible attacker has been selected.
+    private static bool HasEligibleAttacker(GhostUnit opposing, GhostUnit targets, BotOwner target) => opposing.VanillaBots.Count > 0;
+    internal void Wound(float damage) => ApplyFightAttrition(new GhostUnit { VanillaBots=_vanillaDormant.ToList() },
+        new GhostUnit { VanillaBots={ new BotOwner() } }, 1, damage);
     internal void Poll() => HealDormantWounded();
     internal float Baseline(BotOwner bot) => _vanillaHpBaseline[bot];
 '''

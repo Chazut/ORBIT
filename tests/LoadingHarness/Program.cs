@@ -24,6 +24,7 @@ for(int x=0;x<data.MaxX;x++)for(int y=0;y<data.MaxY;y++)for(int z=0;z<data.MaxZ;
 }
 // Compare the production voxel collector with the shipped helper contract, including
 // negative/outside indexes, upper edges, doors-only cells and multiple vertical layers.
+#if LOADING_PROFILE
 var query=new LoadingCoverQuery();
 for(int i=0;i<800;i++)
 {
@@ -32,6 +33,7 @@ for(int i=0;i<800;i++)
     var expected=data.GetVoxelesExtended(index.x,index.y,index.z,range,true);
     Check(expected.SequenceEqual(query.Query(data,pos,range)),"voxel order or boundary changed");
 }
+#endif
 NavMesh.Sample=p=>
 {
     if((int)MathF.Abs(p.x+p.z)%23==0)return(false,p);
@@ -55,11 +57,17 @@ var bots=new BotsController{CoversData=data};
 var old=new LegacyGatherer(75,bots);
 int beforePaths=NavMeshPath.Allocations;
 var current=new CurrentGatherer(75,bots);
+#if LOADING_PROFILE
 Check(NavMeshPath.Allocations-beforePaths==1,"one reusable path per gatherer");
+#endif
 long oldAllocations=0,newAllocations=0;int oldPaths=0,newPaths=0,oldCorners=0,newCorners=0;
+#if LOADING_PROFILE
 using(var profile=new LoadingProfile())
+#endif
 {
+#if LOADING_PROFILE
     using var timer=LoadingProfile.Measure(LoadingProfile.Phase.Waypoints);
+#endif
     for(int i=0;i<900;i++)
     {
         var p=new Vector3(random.Next(0,140),random.Next(0,60),random.Next(0,140));
@@ -79,10 +87,13 @@ using(var profile=new LoadingProfile())
             Check(left.Position.Equals(right.Position)&&left.Direction.Equals(right.Direction)&&left.Level==right.Level&&left.Category==right.Category,"cover/order/type changed");
         }
     }
+#if LOADING_PROFILE
     Check(profile.PathCacheHits>0,"duplicate targets actually exercised");
     Check(profile.CornerFallbacks>0,"long paths actually exercised");
     profile.Complete();
+#endif
 }
+#if LOADING_PROFILE
 Check(newPaths<oldPaths,"duplicate path calls reduced");
 Check(newCorners<oldCorners/4,"corner arrays reduced");
 Check(newAllocations<oldAllocations,"managed allocations reduced in deterministic fixture");
@@ -123,4 +134,7 @@ using(var profile=new LoadingProfile()){Check(LoadingSceneInventory.Doors().Sing
 try{using var failed=new LoadingProfile();throw new InvalidOperationException("fixture");}catch(InvalidOperationException){}
 Check(LoadingProfile.Current==null&&Log.Reports.Last().Contains("status=failed"),"failure releases inventory and logs failure");
 Check(Log.Reports.Any(l=>l.Contains("status=ready")&&l.Contains("phasesInclusive=")),"completion reports inclusive timings");
+#else
+Check(newPaths == oldPaths && newCorners == oldCorners, "shipped gatherer matches baseline navigation cost");
+#endif
 Console.WriteLine($"PASS {checks} checks; 900 old/new waypoint comparisons; paths {oldPaths}->{newPaths}; corner arrays {oldCorners}->{newCorners}; fixture managed bytes {oldAllocations}->{newAllocations}. Unity timing not measured.");

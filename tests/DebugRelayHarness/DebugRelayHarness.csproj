@@ -4,6 +4,7 @@
     <Compile Include="../../Shared/DebugRelayProtocol.cs" />
     <Compile Include="../../Orbit.Server/Debugging/DebugRelayStore.cs" />
     <Compile Include="../../Orbit/Helpers/DebugRelayTransfer.cs" />
+    <Compile Include="../../Orbit/Helpers/Storage/RaidLogRetention.cs" />
     <Compile Include="../../Orbit/Helpers/DebugArchive.cs" />
     <Compile Include="../../Orbit/Helpers/RaidReviewDebug.cs" />
     <Compile Include="../../Orbit/Helpers/DebugExport.cs" />

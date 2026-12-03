@@ -8,4 +8,12 @@
     <Compile Include="../../Orbit/Systems/FrameSearchQueue.cs" />
     <Reference Include="Newtonsoft.Json"><HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath></Reference>
   </ItemGroup>
+  <ItemGroup><Compile Include="../../Orbit/Api/OrbitDoorPose.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Production.Generated.cs" />
+    <Compile Include="Production.Generated.cs" />
+  </ItemGroup>
+  <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
+  </Target>
 </Project>

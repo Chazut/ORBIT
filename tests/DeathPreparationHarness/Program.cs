@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using Mono.Cecil;
 using Orbit.Helpers;
 
@@ -70,6 +69,8 @@ foreach (var name in new[] { "First", "Second", "Unspawn", "Throwing", "Global" 
     Check(attempted.Contains(Method(typeof(Receiver), name)), "live subscriber registered " + name);
 Check(attempted.Any(m => m.DeclaringType.FullName == "SAIN.Components.PlayerComponentSpace.PlayerSpawnTracker" && m.Name == "TryRemove"), "optional exact binding included");
 Check(attempted.Any(m => m.DeclaringType.FullName == "SAIN.Components.PlayerComponentSpace.PlayerComponent" && m.Name == "Dispose"), "optional cleanup body prepared without disposal");
+Check(attempted.Contains(Method(typeof(SAIN.SAINEnableClass), "ClearBot")), "prepares legacy SAIN eligibility subscriber");
+Check(attempted.Contains(Method(typeof(SAIN.RaidBotEligibility), "Forget")), "prepares raid-scoped SAIN eligibility subscriber");
 Check(Effects.Bodies == 0 && Effects.Constructors == 0, "full warmup executes no death/cleanup/event/static initializer");
 Check(player.OnPlayerDead.GetInvocationList().SequenceEqual(originals), "event subscriptions and order unchanged");
 Check(Orbit.Log.Warnings.Count == 0, "missing optional integrations fall back quietly");
@@ -83,14 +84,33 @@ Check(Effects.Bodies == 0 && Effects.Constructors == 0, "all loading passes rema
 var source = File.ReadAllText("Orbit/Helpers/DeathCodePreparation.cs");
 using var game = AssemblyDefinition.ReadAssembly(OrbitTestPaths.Spt("EscapeFromTarkov_Data/Managed/Assembly-CSharp.dll"));
 using var sain = AssemblyDefinition.ReadAssembly(OrbitTestPaths.Spt("BepInEx/plugins/SAIN/SAIN.dll"));
-foreach (Match match in Regex.Matches(source, "\\(\"(?<type>[^\"]+)\", new\\[\\] \\{ (?<methods>[^}]+) \\}\\)"))
+var roots = ((string Type, string[] Methods)[])typeof(DeathCodePreparation)
+    .GetField("OptionalRoots", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+var eligibilityCallbacks = new HashSet<string>();
+foreach (var entry in roots)
 {
-    var typeName = match.Groups["type"].Value;
-    var type = game.MainModule.GetType(typeName) ?? sain.MainModule.GetType(typeName);
-    Check(type != null, "installed exact optional type " + typeName);
-    foreach (Match name in Regex.Matches(match.Groups["methods"].Value, "\"([^\"]+)\""))
-        Check(type.Methods.Any(m => m.Name == name.Groups[1].Value && m.HasBody), "installed callback " + typeName + "." + name.Groups[1].Value);
+    var type = game.MainModule.GetType(entry.Type) ?? sain.MainModule.GetType(entry.Type);
+    if (entry.Type is "SAIN.SAINEnableClass" or "SAIN.RaidBotEligibility")
+    {
+        foreach (var method in entry.Methods)
+            if (type?.Methods.SingleOrDefault(m => m.Name == method && m.HasBody) is { } callback)
+                eligibilityCallbacks.Add(callback.FullName);
+        continue;
+    }
+    Check(type != null, "installed exact optional type " + entry.Type);
+    foreach (var name in entry.Methods)
+        Check(type.Methods.Any(m => m.Name == name && m.HasBody), "installed callback " + entry.Type + "." + name);
 }
+var registrationMethods = sain.MainModule.Types
+    .Where(t => t.FullName is "SAIN.SAINEnableClass" or "SAIN.RaidBotEligibility")
+    .SelectMany(t => t.Methods).Where(m => m.HasBody && m.Body.Instructions.Any(i =>
+        i.Operand is MethodReference called && called.Name == "add_OnIPlayerDeadOrUnspawn"));
+var subscribers = registrationMethods.SelectMany(m => m.Body.Instructions)
+    .Where(i => i.OpCode == Mono.Cecil.Cil.OpCodes.Ldftn)
+    .Select(i => ((MethodReference)i.Operand).FullName).Distinct().ToArray();
+Check(subscribers.Length > 0 && subscribers.All(eligibilityCallbacks.Contains),
+    "every installed eligibility death subscriber is covered by ORBIT warmup");
+Console.WriteLine("Installed SAIN eligibility callback: " + string.Join(", ", subscribers));
 var nativePlayer = game.MainModule.GetType("EFT.Player");
 foreach(var contract in new[]{
     ("BotManagerComponent",new[]{"Bots"}),

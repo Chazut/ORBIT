@@ -42,7 +42,9 @@ namespace Orbit.Looting
 {
     public partial class OrbitLootHandler(EFT.BotOwner bot)
     {
-        EFT.BotOwner _bot=bot;public bool DormantMode;string Nick=>_bot.ProfileId;
+        EFT.BotOwner _bot=bot;public bool DormantMode;bool HasLiveOwner => _bot != null && !_bot.IsDead;
+        public LootKind CurrentTargetKind { get; set; }
+        string Nick=>_bot.ProfileId;
         public void Finish()=>UnfreezeBotAfterLootSession();
     }
 }

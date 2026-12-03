@@ -24,7 +24,9 @@ internal static class DeathCodePreparation
         ("SAIN.Components.BotComponent", new[] { "Dispose" }),
         ("SAIN.BotController.Classes.Squad", new[] { "memberWasKilled" }),
         ("SAIN.SAINComponent.Classes.EnemyClasses.EnemyControllerEvents", new[] { "enemyKilled" }),
+        // SAIN moved the death subscriber from its static cache to the raid-scoped cache.
         ("SAIN.SAINEnableClass", new[] { "ClearBot" }),
+        ("SAIN.RaidBotEligibility", new[] { "Forget" }),
         ("Audio.SpatialSystem.SpatialAudioSystem", new[] { "OnPlayerDeadOrUnspawn" })
     };
 

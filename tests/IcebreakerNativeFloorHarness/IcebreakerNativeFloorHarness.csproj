@@ -17,6 +17,7 @@
     <Compile Include="../../Orbit.Server/Zones/ZoneStoreService.cs" Link="ZoneStoreService.cs" />
     <Compile Include="../../Orbit.Server/Zones/ZonePresetSnapshots.cs" Link="ZonePresetSnapshots.cs" />
     <Compile Include="$(NativeFloorSource)" Link="NativeFloorMigration.cs" />
+    <Compile Include="../../Orbit.Server/Zones/BuiltinZonePositions.cs" />
     <Compile Include="../../Orbit.Server/Zones/NativeFloorDefaults.cs" Link="NativeFloorDefaults.cs" />
     <EmbeddedResource Include="../../Orbit.Server/Resources/Zones/*.json" LogicalName="Orbit.Server.Resources.Zones.%(Filename)%(Extension)" />
   </ItemGroup>

@@ -44,3 +44,9 @@ namespace SAIN.Components.PlayerComponentSpace
     }
     public class PlayerComponent { public void Dispose() { Effects.Bodies++; } }
 }
+
+namespace SAIN
+{
+    internal static class SAINEnableClass { private static void ClearBot(EFT.Player player) => Effects.Bodies++; }
+    internal class RaidBotEligibility { private void Forget(EFT.Player player) => Effects.Bodies++; }
+}

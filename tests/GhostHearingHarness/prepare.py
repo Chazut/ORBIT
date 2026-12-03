@@ -65,6 +65,11 @@ helpers = '''
     }
 '''
 (root / 'Hearing.Generated.cs').write_text('using System.Collections.Generic; using EFT; using UnityEngine; using Random=UnityEngine.Random;\nnamespace Orbit.Systems {public class Hearing {\n' + constants + body + helpers + '\n}}', encoding='utf-8')
+# Isolate the production gating expression along with the hearing loop.
+policy = (repo/'Orbit/Systems/GhostNoiseInvestigation.cs').read_text(encoding='utf-8-sig')
+start = policy.index('    internal static bool Committed(')
+with (root/'Hearing.Generated.cs').open('a', encoding='utf-8') as out:
+    out.write('namespace Orbit.Systems { internal static class GhostNoiseInvestigation {\n'+policy[start:policy.index(';',start)+1]+'\n}}')
 queues = api[api.index('    private static readonly List<OrbitGhostFight>'):api.index('    /// <summary>\n    /// Resolve a bot')]
 (root / 'Api.Generated.cs').write_text('using System.Collections.Generic;\nnamespace Orbit.Api { public static class OrbitTelemetry {\n' + queues + '\n}\n' + block(api,'public class OrbitGhostFight') + '\n' + block(api,'public class OrbitGhostHearing') + '\n' + block(api,'public class OrbitGhostHearingState') + '\n}', encoding='utf-8')
 client = 'private static bool _hearingApiMissing;\n' + block(integration, '        public static System.Collections.Generic.List<TrackingOrbitGhostHearing> GetGhostHearing(') + '\n' + block(integration, '        private static System.Collections.Generic.List<TrackingOrbitGhostHearing> GetGhostHearingInner(')
