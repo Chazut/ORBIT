@@ -1,6 +1,7 @@
 using EFT.InventoryLogic;
 using EFT.HealthSystem;
 using Orbit.Brain;
+using Orbit.Interop;
 using Orbit.Entities;
 
 int checks = 0;
@@ -59,4 +60,21 @@ bool Control(float elapsed, bool comet, bool combat=false, bool fire=false, bool
 Check(Control(0,true) && !Control(14.99f,false) && Control(15,false), "skip grace only with COMET");
 Check(Control(0,true,true) && Control(0,true,fire:true), "declined higher layers hand back despite last tick's combat and under-fire memory");
 Check(!Control(40,true,usingMeds:true) && !Control(40,true,hands:true), "genuine treatment retains the hands");
+var old = PatrolHandoff.Bind(false, typeof(string));
+Check(!old.Installed && old.For("p") == HandoffCapabilities.None, "older SAIN retains vanilla handoff");
+var native = PatrolHandoff.Bind(false, typeof(NativePatrolApi));
+Check(native.Installed && !native.Standalone && native.For("other") == 0, "native is per actor");
+for (int flags = 0; flags <= 7; flags++)
+{
+    NativePatrolApi.Flags = flags;
+    Check((int)native.For("p") == flags, "live switch combination " + flags);
+}
+var legacy = PatrolHandoff.Bind(true, null);
+Check(legacy.Installed && (int)legacy.For("p") == 7, "standalone retains its original bridge");
 Console.WriteLine($"PASS {checks} patrol medicine and control checks.");
+
+internal static class NativePatrolApi
+{
+    internal static int Flags;
+    public static int GetPatrolHandoffCapabilities(string profileId) => profileId == "p" ? Flags : 0;
+}

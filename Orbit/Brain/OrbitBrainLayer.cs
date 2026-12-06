@@ -369,7 +369,8 @@ public class OrbitBrainLayer : CustomLayer
             }
             return true;
         }
-        if (!Plugin.CometLoaded)
+        var handoff = Plugin.TacticalHandoff.For(BotOwner.ProfileId);
+        if (!Plugin.TacticalHandoff.Standalone)
         {
             bool btrDanger = false;
             try { btrDanger = BotOwner.BewareBTR?.ShallRunAway() == true; } catch { }
@@ -389,7 +390,7 @@ public class OrbitBrainLayer : CustomLayer
         var medicalHands = BotOwner.GetPlayer?.HandsController is IMedsController;
         var underFire = BotOwner.Memory.IsUnderFire;
         var active = OrbitControlPolicy.CanTakeControl(false, _sainCombatActive, underFire,
-            timeSinceSainCombatEnded, medicineUsing, medicalHands, Plugin.CometLoaded);
+            timeSinceSainCombatEnded, medicineUsing, medicalHands, (handoff & Orbit.Interop.HandoffCapabilities.Recovery) != 0);
 
         if (active != _lastIsActive || !active && Time.time - _lastIsActiveDiagAt > 5f)
         {
