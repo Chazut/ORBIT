@@ -69,7 +69,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
     // at
     // 1.0-2.5m without ever flipping to Looting. 4m is the upper bound
     // where the LoS check still makes sense.
-    private const float NavSnapArrivalRadius = 4f;
+    private const float NavSnapArrivalRadius = LootProximity.NavSnapRadius;
     private const float NavSnapArrivalRadiusSqr = NavSnapArrivalRadius * NavSnapArrivalRadius;
 
     /// <summary>
@@ -233,14 +233,20 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     objective.CorpseLootReachSqr = 0f;
                     objective.CorpseLastStand = null;
                     objective.CorpseApproachPosition = body != null ? goalPosition : null;
-                    if (objective.Location == objective.RoomLootTarget)
+                    // Use the ordinary loot route unless projection put the waypoint
+                    // outside the room or away from its item (e.g. back at the door).
+                    if (objective.Location == objective.RoomLootTarget
+                        && (objective.RoomLootStand?.Invoke(goalPosition) == false
+                            || objective.Location.Target is InteractableObject item && item != null
+                                && !LootProximity.IsNearbyStand(goalPosition, LootVisibility.ItemPosition(item))))
                     {
-                        objective.WallApproach = new WallLootApproachState(objective.Location)
-                        { AllowedStand = objective.RoomLootStand, AcrossFloors = objective.RoomLootStand != null, DispatchSprint = false };
+                        objective.WallApproach = WallLootApproach.CreateDetour(agent);
+                        objective.WallApproach.DispatchSprint = false;
                         objective.Status = ObjectiveStatus.Moving;
                         goto case ObjectiveStatus.Moving;
                     }
-                    if (objective.Location.VoronLootDoor != null && VoronEntranceRoute.InLootRoom(agent.Position))
+                    if (objective.Location.VoronLootDoor != null && VoronEntranceRoute.InLootRoom(agent.Position)
+                        && !VoronEntranceRoute.InLootRoom(goalPosition))
                     {
                         objective.WallApproach = new WallLootApproachState(objective.Location)
                         { AllowedStand = VoronEntranceRoute.InLootRoom };
@@ -470,12 +476,12 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     {
                         ClearLoSBlockedTracking(agent);
                     }
-                    if (inRadius && objective.Location.VoronLootDoor == null
-                        && !(objective.RoomLootTarget == objective.Location && objective.RoomLootStand?.Invoke(agent.Position) == true)
-                        && !waypointSystem.HasReachedObjectiveFloor(agent, objective.Location, agent.Position))
+                    if (inRadius && objective.Location.VoronLootDoor == null)
                     {
-                        inRadius = false;
-                        arrivalRefusal = "floor";
+                        inRadius = objective.RoomLootTarget == objective.Location && objective.RoomLootStand != null
+                            ? objective.RoomLootStand(agent.Position)
+                            : waypointSystem.HasReachedObjectiveFloor(agent, objective.Location, agent.Position);
+                        if (!inRadius) arrivalRefusal = "floor";
                     }
                     if (inRadius)
                     {
@@ -873,7 +879,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
     private static void BeginWallDetour(Agent agent, RaycastHit hit)
     {
         var objective = agent.Objective;
-        objective.WallApproach = new WallLootApproachState(objective.Location);
+        objective.WallApproach = WallLootApproach.CreateDetour(agent);
         ClearLoSBlockedTracking(agent);
         Log.Debug($"LOOT WALL DETOUR: {agent} point={objective.Location.Id} reason=line-of-sight collider={hit.collider.name}");
     }

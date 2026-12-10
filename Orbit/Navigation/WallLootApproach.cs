@@ -12,15 +12,29 @@ internal static class WallLootApproach
 {
     private const int Directions = 8;
     private const int Samples = 1 + 3 * Directions;
-    internal const float ContainerReach = 4f;
+    internal const float ContainerReach = LootProximity.NavSnapRadius;
     private const float AdjacentContainerReach = 2f;
     internal enum Result { Moving, Arrived, Exhausted }
+
+    internal static WallLootApproachState CreateDetour(Agent agent)
+    {
+        var objective = agent.Objective;
+        var state = new WallLootApproachState(objective.Location);
+        if (objective.Location == objective.RoomLootTarget)
+        {
+            state.AllowedStand = objective.RoomLootStand;
+            state.AcrossFloors = objective.RoomLootStand != null;
+        }
+        else if (objective.Location.VoronLootDoor != null && VoronEntranceRoute.InLootRoom(agent.Position))
+            state.AllowedStand = VoronEntranceRoute.InLootRoom;
+        return state;
+    }
 
     internal static void ResumeAfterBlockedSession(Agent agent)
     {
         var objective = agent.Objective;
         if (objective.WallApproach?.Location != objective.Location)
-            objective.WallApproach = new WallLootApproachState(objective.Location);
+            objective.WallApproach = CreateDetour(agent);
         var state = objective.WallApproach;
         state.RejectedStand = state.Stand ?? agent.Position;
         state.Stand = null;
@@ -38,14 +52,16 @@ internal static class WallLootApproach
         var centre = roomLoot ? LootVisibility.ItemPosition(target)
             : target is Corpse ? LootVisibility.BodyPosition(target) : LootVisibility.Target(target);
         bool stopped = agent.Movement.Status == MovementStatus.Stopped && Time.time - agent.Objective.DispatchTime > 2f;
-        bool near = state.Stand.HasValue ? (agent.Position - state.Stand.Value).sqrMagnitude <= .25f
+        bool near = state.Stand.HasValue ? (agent.Position - state.Stand.Value).sqrMagnitude <= (roomLoot ? state.Location.RadiusSqr : .25f)
             : !state.RequireNewStand && (roomLoot || (agent.Position - state.Location.Position).sqrMagnitude <= state.Location.RadiusSqr
                 || state.DispatchSprint.HasValue && (agent.Position - centre).sqrMagnitude <= AdjacentContainerReach * AdjacentContainerReach);
         if (near || stopped && (state.Stand.HasValue || !state.RequireNewStand))
         {
             var head = !agent.IsDormant && agent.Bot?.LookSensor != null
                 ? agent.Bot.LookSensor.HeadPoint : agent.Position + Vector3.up;
-            if (InReach(target, agent.Position, centre, state.NextSample, roomLoot) && IsLootStand(agent.Position)
+            // A room search can begin with a stale Stopped status from the previous
+            // pickup. Only a dispatched stand can benefit from nav-snap recovery.
+            if (InReach(target, agent.Position, centre, state.NextSample, roomLoot && !state.Stand.HasValue) && IsLootStand(agent.Position)
                 && LootVisibility.Check(head, target, out _)) return Result.Arrived;
         }
 
@@ -88,9 +104,9 @@ internal static class WallLootApproach
             ?? waypoints.HasReachedObjectiveFloor(agent, state.Location, feet);
     }
 
-    private static bool InReach(InteractableObject target, Vector3 feet, Vector3 centre, int checkedSamples, bool roomLoot)
+    private static bool InReach(InteractableObject target, Vector3 feet, Vector3 centre, int checkedSamples, bool requireNearbyStand)
     {
-        if (roomLoot) return LootProximity.WithinReach(feet, centre);
+        if (requireNearbyStand) return LootProximity.IsNearbyStand(feet, centre);
         float limit = target is Corpse
             ? (checkedSamples <= 1 + Directions ? CorpseApproach.PreferredSqr : CorpseApproach.LimitSqr)
             : ContainerReach * ContainerReach;

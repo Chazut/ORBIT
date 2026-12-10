@@ -81,13 +81,8 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
     private static bool NeedsRoomApproach(Agent agent, Waypoint location)
     {
         var objective = agent.Objective;
-        bool assigned = location == objective.RoomLootTarget;
-        if (!assigned && location.VoronLootDoor == null) return false;
-        if (location.Target is not InteractableObject item || item == null) return false;
-        var feet = agent.Position;
-        return !LootProximity.WithinReach(feet, LootVisibility.ItemPosition(item))
-            || assigned && objective.RoomLootStand?.Invoke(feet) == false
-            || location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(feet);
+        return location == objective.RoomLootTarget && objective.RoomLootStand?.Invoke(agent.Position) == false
+            || location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(agent.Position);
     }
 
     private void UpdateAgent(Agent agent)
@@ -970,8 +965,7 @@ internal class BotLootState
             }
         }
 
-        _brain.StartLooting(cottageSafe ? AtCottageSafe : null,
-            _location == _agent.Objective.RoomLootTarget || _location.VoronLootDoor != null);
+        _brain.StartLooting(cottageSafe ? AtCottageSafe : null);
         _started = true;
         _beganAt = Time.time;
         Log.Debug($"{_agent} BotLootState.Begin: StartLooting() invoked, kind={lootKind}, target={_location.Target.name}, lootedAtStart={_lootedAtStart:N0}₽");

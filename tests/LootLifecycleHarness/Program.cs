@@ -26,7 +26,7 @@ static class Program
         if (room)
         {
             a.Objective.RoomLootTarget=w;
-            a.Objective.RoomLootStand=_=>true;
+            a.Objective.RoomLootStand=feet=>feet.x>.5f;
             ((InteractableObject)w.Target).transform.position=new Vector3(3.37f,1,0);
         }
         var wp=new WaypointSystem();wp.Track(w);wp.TryClaim(w.Id,a.Id);
@@ -322,13 +322,13 @@ static class Program
                 var (bot,point,points,action,handler)=Setup(ghost,category,room:true);
                 Check(bot.Objective.Status==ObjectiveStatus.None && (handler==null || handler.Starts==0)
                     && !points.IsClaimedByOther(point.Id,99),
-                    "leaving reach after arrival requires another approach before pickup");
-                bot.Position=new Vector3(3,0,0);
+                    "leaving the room after arrival requires another approach before pickup");
+                bot.Position=new Vector3(1,0,0);
                 points.TryClaim(point.Id,bot.Id);
                 bot.Objective.Status=ObjectiveStatus.Looting;
                 action.Update();
-                Check(bot.LootHandler.Starts==1 && bot.LootHandler.RoomLoot,
-                    "start room session with range checks after returning to the item");
+                Check(bot.LootHandler.Starts==1,
+                    "a valid stopped arrival inside the room starts the ordinary transfer even beyond one metre");
                 bot.Position=new Vector3(0,0,0);
                 bot.LootHandler.LastSessionWallBlocked=true;
                 bot.LootHandler.LastSessionFailed=true;

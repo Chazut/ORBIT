@@ -16,6 +16,7 @@ internal static class WallLootApproachTests
     internal static void Run(Action<bool,string> check)
     {
         Shatun(check);
+        CompareRoomArrival(check);
         var propTarget = new LootableContainer { Collider = new Collider() };
         foreach (var prop in new[] { "lamp_custom_Trailer", "tent_bed", "small_loot_container", "trailer_park", "boat_trailer", "tent_rope" })
         {
@@ -102,6 +103,55 @@ internal static class WallLootApproachTests
         }
     }
 
+    private static void CompareRoomArrival(Action<bool,string> check)
+    {
+        var goal = new Vector3(-512.72f,15.52f,-392.84f);
+        foreach (bool ghost in new[] { false, true })
+        foreach (bool container in new[] { false, true })
+        foreach (bool room in new[] { false, true })
+        foreach (var (distance,status,expected) in new[] {
+            (1f,MovementStatus.Moving,ObjectiveStatus.Looting),
+            (2f,MovementStatus.Moving,ObjectiveStatus.Moving),
+            (3.37f,MovementStatus.Stopped,ObjectiveStatus.Looting),
+            (4f,MovementStatus.Stopped,ObjectiveStatus.Looting),
+            (4.1f,MovementStatus.Stopped,ObjectiveStatus.Failed),
+            (2f,MovementStatus.Failed,ObjectiveStatus.Failed)
+        })
+        {
+            var scene = new Scenario();
+            scene.Squad.ExtractRequested = false;
+            InteractableObject item = container ? new LootableContainer() : new LootItem();
+            item.transform.position = goal + Vector3.up;
+            var loc = new Waypoint(453, container ? WaypointCategory.ContainerLoot : WaypointCategory.LooseLoot,
+                "Shatun", goal, 1f, new(), new(), item);
+            var bot = scene.Add(false, new Vector3(-512.60f,15.52f,-389.47f), ObjectiveStatus.None, location: loc);
+            bot.IsDormant = ghost;
+            if (room)
+            {
+                bot.Objective.RoomLootTarget = loc;
+                bot.Objective.RoomLootStand = _ => true;
+            }
+            bot.Movement.Status = MovementStatus.Stopped;
+            scene.Tick(1);
+            check(bot.Objective.Status == ObjectiveStatus.Moving && bot.Objective.WallApproach == null
+                && scene.Movement.Orders == 1 && scene.Movement.Destination.Equals(goal),
+                "a valid projection always dispatches ordinary travel before any stopped recovery");
+            bot.Position = goal + new Vector3(0,0,distance);
+            bot.Movement.Status = status;
+            scene.Tick(4);
+            check(bot.Objective.Status == expected,
+                $"loot arrival room={room} container={container} ghost={ghost} {distance}m {status}: {bot.Objective.Status}");
+            if (room && status == MovementStatus.Moving && distance == 2f)
+            {
+                bot.Objective.RoomLootStand = feet => feet.z < goal.z + 1f;
+                bot.Movement.Status = MovementStatus.Stopped;
+                scene.Tick(5);
+                check(bot.Objective.Status == ObjectiveStatus.Failed,
+                    "a visible target cannot authorize stopped pickup from outside the room");
+            }
+        }
+    }
+
     private static void Shatun(Action<bool,string> check)
     {
         // Woods, chipo1. Use the first five projected goals as fixture XZ positions.
@@ -111,12 +161,6 @@ internal static class WallLootApproachTests
             new(-512.03f, 15.52f, -389.18f), new(-513.76f, 15.52f, -390.52f),
             new(-512.78f, 15.52f, -392.30f), new(-512.79f, 15.52f, -392.59f),
             new(-512.72f, 15.52f, -392.84f)
-        };
-        NavMesh.Route = (a,b,path) =>
-        {
-            path.corners = new[] {a,b};
-            path.status = NavMeshPathStatus.PathComplete;
-            return true;
         };
         try
         {
@@ -137,7 +181,14 @@ internal static class WallLootApproachTests
                 bot.IsDormant = ghost;
                 bot.Objective.RoomLootTarget = loc;
                 if (bounded) bot.Objective.RoomLootStand = _ => true;
+                NavMesh.Route = (a,b,path) =>
+                {
+                    path.corners = new[] {a,b};
+                    path.status = NavMeshPathStatus.PathComplete;
+                    return true;
+                };
                 NavMesh.Sampler = (seed,radius) => blocked ? entry + new Vector3(0,0,-.6f) : dest;
+                bot.Movement.Status = MovementStatus.Stopped;
                 scene.Tick(1);
                 if (blocked)
                 {
@@ -154,8 +205,8 @@ internal static class WallLootApproachTests
                     scene.Tick(1.3f);
                     check(bot.Objective.Status == ObjectiveStatus.Moving, "no remote pickup during approach");
                     scene.Movement.Step(bot, 10f);
-                    scene.Tick(2);
                 }
+                scene.Tick(2);
                 check(bot.Objective.Status == ObjectiveStatus.Looting, "nearby shelf loot is accessible from the floor");
             }
         }

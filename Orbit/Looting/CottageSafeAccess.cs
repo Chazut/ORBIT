@@ -24,8 +24,9 @@ internal static class CottageSafeAccess
         var feet = actor.Position;
         // If the map exposes only recorded door access, use the physical floor and reach.
         // The session still checks structural occlusion before each interaction.
-        return LootProximity.WithinReach(feet, LootVisibility.ItemPosition(safe))
-            && (order.RoomLootStand?.Invoke(feet) ?? true);
+        var offset = LootVisibility.ItemPosition(safe) - feet;
+        return (order.RoomLootStand?.Invoke(feet) ?? System.Math.Abs(offset.y) <= LootProximity.MaxHeight)
+            && offset.sqrMagnitude <= LootProximity.NavSnapRadius * LootProximity.NavSnapRadius;
     }
 
     // Both EFT operations can finish several frames after the request. Read the actual

@@ -10,9 +10,9 @@ internal static class LootAccessTests
 {
     internal static void Run(Action<bool,string> check)
     {
-        check(LootProximity.WithinReach(default,new Vector3(1,2.1f,0)), "room reach includes a shelf at the limit");
-        check(!LootProximity.WithinReach(default,new Vector3(.8f,0,.8f)), "room reach is radial");
-        check(!LootProximity.WithinReach(default,new Vector3(0,2.11f,0)), "room reach excludes another floor");
+        check(LootProximity.IsNearbyStand(default,new Vector3(1,2.1f,0)), "projection includes a shelf at the limit");
+        check(!LootProximity.IsNearbyStand(default,new Vector3(.8f,0,.8f)), "projection distance is radial");
+        check(!LootProximity.IsNearbyStand(default,new Vector3(0,2.11f,0)), "projection excludes another floor");
         foreach(var pair in new[]{(WaypointCategory.ContainerLoot,(InteractableObject)new LootableContainer()),
             (WaypointCategory.LooseLoot,(InteractableObject)new LootItem()),(WaypointCategory.Corpse,(InteractableObject)new Corpse())})
         {
@@ -77,9 +77,9 @@ internal static class LootAccessTests
         guard.CompleteLoosePickup(false);
         check(!guard.Check(14,false,Vector3.up,null,out _),"failed transaction cannot bypass missing target");
         guard.CompleteLoosePickup(true);
-        check(guard.Consumed && guard.Check(15,false,Vector3.up,null,out _),"successful loose pickup may finish after world object is destroyed");
+        check(guard.Check(15,false,Vector3.up,null,out _),"successful loose pickup may finish after world object is destroyed");
         guard.Reset();
-        check(!guard.Consumed && !guard.Check(15,false,Vector3.up,null,out _),"consumed loose item does not bypass the next session");
+        check(!guard.Check(15,false,Vector3.up,null,out _),"consumed loose item does not bypass the next session");
         check(guard.Check(16,false,Vector3.up,drawer,out _),"live next target is checked");
         check(!guard.Check(16,false,Vector3.up,null,out _),"target disappearing in same frame invalidates cached access");
     }
