@@ -78,6 +78,18 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             UpdateAgent(ActiveEntities[i]);
     }
 
+    private static bool NeedsRoomApproach(Agent agent, Waypoint location)
+    {
+        var objective = agent.Objective;
+        bool assigned = location == objective.RoomLootTarget;
+        if (!assigned && location.VoronLootDoor == null) return false;
+        if (location.Target is not InteractableObject item || item == null) return false;
+        var feet = agent.Position;
+        return !LootProximity.WithinReach(feet, LootVisibility.ItemPosition(item))
+            || assigned && objective.RoomLootStand?.Invoke(feet) == false
+            || location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(feet);
+    }
+
     private void UpdateAgent(Agent agent)
     {
         var objective = agent.Objective;
@@ -118,12 +130,13 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // The scheduler may retain this action between strategy ticks even after completion.
             // Only a new loot order may start another session; existing sessions still finish below.
             if (objective.Status != ObjectiveStatus.Looting) return;
-            if ((location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(agent.Position))
+            if (NeedsRoomApproach(agent, location)
                 || (location == objective.RoomLootTarget && location.Target is LootableContainer safe
                     && CottageSafeAccess.Matches(agent.UnlockedRooms?.Peek().Door, safe)
                     && !CottageSafeAccess.AtAssignedSafe(agent, location)))
             {
                 // A wake or combat handoff can move the actor after the arrival check.
+                waypointSystem.ReleaseClaim(location.Id, agent.Id);
                 objective.Status = ObjectiveStatus.None;
                 return;
             }
@@ -180,8 +193,10 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // with untried stands, including when the first transfer already succeeded.
             waypointSystem.ReleaseClaim(location.Id, agent.Id);
             _states.Remove(agent.Id);
-            WallLootApproach.ResumeAfterBlockedSession(agent);
-            Log.Debug($"LOOT WALL DETOUR: {agent} point={location.Id} wall detected during interaction");
+            // Displacement does not invalidate the original stand. It may be the only one.
+            if (NeedsRoomApproach(agent, location)) objective.Status = ObjectiveStatus.None;
+            else WallLootApproach.ResumeAfterBlockedSession(agent);
+            Log.Debug($"LOOT WALL DETOUR: {agent} point={location.Id} access lost during interaction");
             return;
         }
         objective.WallApproach = null;
@@ -955,7 +970,8 @@ internal class BotLootState
             }
         }
 
-        _brain.StartLooting(cottageSafe ? AtCottageSafe : null);
+        _brain.StartLooting(cottageSafe ? AtCottageSafe : null,
+            _location == _agent.Objective.RoomLootTarget || _location.VoronLootDoor != null);
         _started = true;
         _beganAt = Time.time;
         Log.Debug($"{_agent} BotLootState.Begin: StartLooting() invoked, kind={lootKind}, target={_location.Target.name}, lootedAtStart={_lootedAtStart:N0}₽");

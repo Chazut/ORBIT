@@ -225,6 +225,7 @@ internal sealed class LootAccessGuard
     private int checkedFrame = -1;
     private bool checkedDormant;
     private bool consumed;
+    internal bool Consumed => consumed;
     internal void Reset() { checkedFrame = -1; consumed = false; }
     // A successful loose-item transaction removes its world object. Only completion may
     // bypass further visibility checks; cancellation and session ownership still apply.

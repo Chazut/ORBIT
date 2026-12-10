@@ -148,7 +148,8 @@ namespace Orbit.Looting
         public bool LastSessionRetryable { get; set; }
         public int Starts,Stops;
         internal Func<bool> SafeAccess;
-        internal void StartLooting(Func<bool> safeAccess) { SafeAccess=safeAccess; StartLooting(); }
+        internal bool RoomLoot;
+        internal void StartLooting(Func<bool> safeAccess, bool roomLoot = false) { SafeAccess=safeAccess; RoomLoot=roomLoot; StartLooting(); }
         public void Init(EFT.BotOwner b) { }
         public void StartLooting() { Starts++;LootTaskRunning=true;LastSessionCancelled=false;LastSessionFailed=false;LastSessionRetryable=false;Stats.LastItemsTaken=false; }
         public void StopLooting() { Stops++;LootTaskRunning=false;LastSessionCancelled=true; }

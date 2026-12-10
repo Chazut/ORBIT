@@ -270,7 +270,7 @@ public partial class WaypointSystem
         job.Current = next;
         obj.RoomLootTarget = next;
         var physical = LootVisibility.ItemPosition((InteractableObject)next.Target);
-        obj.RoomLootStand = job.Area != null ? feet => Mathf.Abs(feet.y - physical.y) <= 2.1f
+        obj.RoomLootStand = job.Area != null ? feet => Mathf.Abs(feet.y - physical.y) <= LootProximity.MaxHeight
             && job.Area.Contains(feet + Vector3.up * .35f)
             : job.Door == _voronLootDoor ? VoronEntranceRoute.InLootRoom : null;
         obj.Location = next;

@@ -7,6 +7,7 @@
     <GotoSource Condition="'$(GotoSource)' == ''">../../Orbit/Tasks/Actions/GotoObjectiveAction.cs</GotoSource>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Navigation/LootProximity.cs" />
     <None Update="VoronImonADDYS.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Update="OldGasPaths.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="WoodsLakePaths.txt" CopyToOutputDirectory="PreserveNewest" />

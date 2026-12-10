@@ -233,10 +233,10 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     objective.CorpseLootReachSqr = 0f;
                     objective.CorpseLastStand = null;
                     objective.CorpseApproachPosition = body != null ? goalPosition : null;
-                    if (objective.Location == objective.RoomLootTarget && objective.RoomLootStand != null)
+                    if (objective.Location == objective.RoomLootTarget)
                     {
                         objective.WallApproach = new WallLootApproachState(objective.Location)
-                        { AllowedStand = objective.RoomLootStand, AcrossFloors = true, DispatchSprint = false };
+                        { AllowedStand = objective.RoomLootStand, AcrossFloors = objective.RoomLootStand != null, DispatchSprint = false };
                         objective.Status = ObjectiveStatus.Moving;
                         goto case ObjectiveStatus.Moving;
                     }

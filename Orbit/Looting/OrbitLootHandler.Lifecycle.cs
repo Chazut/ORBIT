@@ -11,6 +11,7 @@ public partial class OrbitLootHandler
 {
     private Player _player;
     private readonly Orbit.Navigation.LootAccessGuard _access = new();
+    private bool _roomLoot;
     internal float CorpseLootReachSqr;
     private bool _retired;
 
@@ -57,6 +58,13 @@ public partial class OrbitLootHandler
     {
         ct.ThrowIfCancellationRequested();
         if (!OwnsSession(ct) || !HasLiveOwner) throw new OperationCanceledException(ct);
+        if (_roomLoot && !_access.Consumed && CurrentTarget != null)
+        {
+            var feet = _player.PlayerBones.BodyTransform.position;
+            var item = Orbit.Navigation.LootVisibility.ItemPosition(CurrentTarget);
+            if (!Orbit.Navigation.LootProximity.WithinReach(feet, item))
+                throw new LootAccessBlockedException("room-loot-out-of-reach", (feet - item).magnitude, retryApproach: true);
+        }
         if (_openSafeAccess != null && (CurrentTarget is not LootableContainer safe
             || safe.DoorState != EDoorState.Open || !_openSafeAccess()))
             throw new LootAccessBlockedException("cottage-safe-unavailable", 0f);
@@ -71,7 +79,7 @@ public partial class OrbitLootHandler
         var origin = !DormantMode && _bot.LookSensor != null
             ? _bot.LookSensor.HeadPoint : _player.PlayerBones.BodyTransform.position + Vector3.up;
         if (!_access.Check(Time.frameCount, DormantMode, origin, CurrentTarget, out var hit))
-            throw new LootAccessBlockedException(hit.collider?.name ?? "missing-target", hit.distance, wall: hit.collider != null);
+            throw new LootAccessBlockedException(hit.collider?.name ?? "missing-target", hit.distance, retryApproach: hit.collider != null);
     }
 
     private bool FinishSession(CancellationToken ct)

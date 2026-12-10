@@ -15,6 +15,7 @@ internal static class WallLootApproachTests
     private static readonly Vector3 stand = new(418.8529f, 1.4f, -87.8008f);
     internal static void Run(Action<bool,string> check)
     {
+        Shatun(check);
         var propTarget = new LootableContainer { Collider = new Collider() };
         foreach (var prop in new[] { "lamp_custom_Trailer", "tent_bed", "small_loot_container", "trailer_park", "boat_trailer", "tent_rope" })
         {
@@ -99,5 +100,65 @@ internal static class WallLootApproachTests
             }
             finally { Physics.SegmentHit = null; NavMesh.Route = null; NavMesh.Sampler = null; }
         }
+    }
+
+    private static void Shatun(Action<bool,string> check)
+    {
+        // Woods, chipo1. Use the first five projected goals as fixture XZ positions.
+        // Deliberately project each waypoint back onto the bot to test physical reach.
+        var entry = new Vector3(-512.60f, 15.52f, -389.47f);
+        Vector3[] goals = {
+            new(-512.03f, 15.52f, -389.18f), new(-513.76f, 15.52f, -390.52f),
+            new(-512.78f, 15.52f, -392.30f), new(-512.79f, 15.52f, -392.59f),
+            new(-512.72f, 15.52f, -392.84f)
+        };
+        NavMesh.Route = (a,b,path) =>
+        {
+            path.corners = new[] {a,b};
+            path.status = NavMeshPathStatus.PathComplete;
+            return true;
+        };
+        try
+        {
+            foreach (bool ghost in new[] { false, true })
+            foreach (bool container in new[] { false, true })
+            foreach (bool bounded in new[] { false, true })
+            for (int i = 0; i <= goals.Length; i++)
+            {
+                var scene = new Scenario();
+                scene.Squad.ExtractRequested = false;
+                bool blocked = i == goals.Length;
+                var dest = goals[blocked ? i-1 : i];
+                InteractableObject item = container ? new LootableContainer() : new LootItem();
+                item.transform.position = dest + Vector3.up * 1.4f;
+                var loc = new Waypoint(453, container ? WaypointCategory.ContainerLoot : WaypointCategory.LooseLoot,
+                    "Shatun", entry, 1f, new(), new(), item);
+                var bot = scene.Add(false, entry, ObjectiveStatus.None, location: loc);
+                bot.IsDormant = ghost;
+                bot.Objective.RoomLootTarget = loc;
+                if (bounded) bot.Objective.RoomLootStand = _ => true;
+                NavMesh.Sampler = (seed,radius) => blocked ? entry + new Vector3(0,0,-.6f) : dest;
+                scene.Tick(1);
+                if (blocked)
+                {
+                    for (int n=1; n<=27; n++) scene.Tick(1+n*.15f);
+                    check(bot.Objective.Status == ObjectiveStatus.Failed && scene.Movement.Orders == 0,
+                        "reject visible room loot when all reachable stands are too far away");
+                    continue;
+                }
+                if (i > 0)
+                {
+                    check(bot.Objective.Status == ObjectiveStatus.Moving && scene.Movement.Destination.Equals(dest),
+                        "walk to distant room loot even if already on its projected waypoint");
+                    scene.Movement.Step(bot, .2f);
+                    scene.Tick(1.3f);
+                    check(bot.Objective.Status == ObjectiveStatus.Moving, "no remote pickup during approach");
+                    scene.Movement.Step(bot, 10f);
+                    scene.Tick(2);
+                }
+                check(bot.Objective.Status == ObjectiveStatus.Looting, "nearby shelf loot is accessible from the floor");
+            }
+        }
+        finally { NavMesh.Route = null; NavMesh.Sampler = null; }
     }
 }

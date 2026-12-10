@@ -180,7 +180,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
     public void StartLooting() => StartLooting(null);
 
-    internal void StartLooting(System.Func<bool> atCottageSafe)
+    internal void StartLooting(System.Func<bool> atCottageSafe, bool roomLoot = false)
     {
         if (!HasLiveOwner) { Retire(); return; }
         if (LootTaskRunning)
@@ -199,6 +199,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         _openSafeAccess = null;
         LootTaskRunning = true;
         _access.Reset();
+        _roomLoot = roomLoot;
         LastSessionCancelled = false;
         LastSessionFailed = false;
         LastSessionWallBlocked = false;
@@ -273,7 +274,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }
         catch (LootAccessBlockedException e)
         {
-            if (OwnsSession(ct)) LastSessionWallBlocked = e.Wall;
+            if (OwnsSession(ct)) LastSessionWallBlocked = e.RetryApproach;
             ReportInventoryFailure(ct, false);
             Log.Info($"LOOT ACCESS BLOCKED: {Nick} target={targetName} collider={e.Collider} hitDistance={e.Distance:F2} itemsTaken={Stats.LastItemsTaken}");
         }

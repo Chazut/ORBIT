@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Navigation/LootProximity.cs" />
     <Compile Include="../../Orbit/Entities/MainObjective.cs" />
     <Compile Include="../../Orbit/Navigation/UnlockedLootArea.cs" />
     <Compile Include="../../Orbit/Looting/CottageSafeAccess.cs" />

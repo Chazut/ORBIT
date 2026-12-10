@@ -17,12 +17,18 @@ static class Program
     static Waypoint Point(int id=1,WaypointCategory category=WaypointCategory.LooseLoot)
         => new(id,category,"fixture",new Vector3(1,2,3),1,new(),new(),category==WaypointCategory.LooseLoot ? new LootItem() : new LootableContainer());
     static (Agent a,Waypoint w,WaypointSystem wp,LootContainerAction action,OrbitLootHandler h) Setup(bool ghost,WaypointCategory category=WaypointCategory.LooseLoot,
-        bool canProne=true, bool refuseProne=false)
+        bool canProne=true, bool refuseProne=false, bool room=false)
     {
         Time.time=10;var a=new Agent { Id=1,IsDormant=ghost,Squad=new Squad() };
         a.Player.MovementContext.CanProne=canProne; a.Player.MovementContext.Refuse=refuseProne;
         a.Squad.Members.Add(a);var w=Point(category:category);a.Objective.Location=w;a.Objective.Status=ObjectiveStatus.Looting;
         a.Squad.Objective.Location=w;a.Squad.Objective.Duration=500;
+        if (room)
+        {
+            a.Objective.RoomLootTarget=w;
+            a.Objective.RoomLootStand=_=>true;
+            ((InteractableObject)w.Target).transform.position=new Vector3(3.37f,1,0);
+        }
         var wp=new WaypointSystem();wp.Track(w);wp.TryClaim(w.Id,a.Id);
         var data=new AgentData();data.Entities.Values.Add(a);var action=new LootContainerAction(data,wp,0);
         action.Activate(a);action.Update();var h=a.Player.gameObject.GetComponent<OrbitLootHandler>();
@@ -310,6 +316,27 @@ static class Program
         baseline=args.Contains("--baseline");
         if (!baseline)
         {
+            foreach (bool ghost in new[] { false, true })
+            foreach (var category in new[] { WaypointCategory.LooseLoot, WaypointCategory.ContainerLoot })
+            {
+                var (bot,point,points,action,handler)=Setup(ghost,category,room:true);
+                Check(bot.Objective.Status==ObjectiveStatus.None && (handler==null || handler.Starts==0)
+                    && !points.IsClaimedByOther(point.Id,99),
+                    "leaving reach after arrival requires another approach before pickup");
+                bot.Position=new Vector3(3,0,0);
+                points.TryClaim(point.Id,bot.Id);
+                bot.Objective.Status=ObjectiveStatus.Looting;
+                action.Update();
+                Check(bot.LootHandler.Starts==1 && bot.LootHandler.RoomLoot,
+                    "start room session with range checks after returning to the item");
+                bot.Position=new Vector3(0,0,0);
+                bot.LootHandler.LastSessionWallBlocked=true;
+                bot.LootHandler.LastSessionFailed=true;
+                bot.LootHandler.LootTaskRunning=false;
+                action.Update();
+                Check(bot.Objective.Status==ObjectiveStatus.None && !points.IsClaimedByOther(point.Id,99),
+                    "displacement during transfer releases claim and allows returning to the same stand");
+            }
             foreach (bool ghost in new[] { false, true })
             {
                 var actor=new Agent { IsDormant=ghost, Squad=new Squad() };

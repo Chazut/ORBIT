@@ -34,16 +34,18 @@ internal static class WallLootApproach
         if ((!agent.IsActive && !agent.IsDormant) || MovementSystem.IsTravelPaused(agent)) return Result.Moving;
         var target = state.Location.Target as InteractableObject;
         if (target == null) return Result.Exhausted;
-        var centre = target is Corpse ? LootVisibility.BodyPosition(target) : LootVisibility.Target(target);
+        bool roomLoot = state.Location == agent.Objective.RoomLootTarget || state.Location.VoronLootDoor != null;
+        var centre = roomLoot ? LootVisibility.ItemPosition(target)
+            : target is Corpse ? LootVisibility.BodyPosition(target) : LootVisibility.Target(target);
         bool stopped = agent.Movement.Status == MovementStatus.Stopped && Time.time - agent.Objective.DispatchTime > 2f;
         bool near = state.Stand.HasValue ? (agent.Position - state.Stand.Value).sqrMagnitude <= .25f
-            : !state.RequireNewStand && (state.AllowedStand != null || (agent.Position - state.Location.Position).sqrMagnitude <= state.Location.RadiusSqr
+            : !state.RequireNewStand && (roomLoot || (agent.Position - state.Location.Position).sqrMagnitude <= state.Location.RadiusSqr
                 || state.DispatchSprint.HasValue && (agent.Position - centre).sqrMagnitude <= AdjacentContainerReach * AdjacentContainerReach);
         if (near || stopped && (state.Stand.HasValue || !state.RequireNewStand))
         {
             var head = !agent.IsDormant && agent.Bot?.LookSensor != null
                 ? agent.Bot.LookSensor.HeadPoint : agent.Position + Vector3.up;
-            if (InReach(target, agent.Position, centre, state.NextSample) && IsLootStand(agent.Position)
+            if (InReach(target, agent.Position, centre, state.NextSample, roomLoot) && IsLootStand(agent.Position)
                 && LootVisibility.Check(head, target, out _)) return Result.Arrived;
         }
 
@@ -68,7 +70,7 @@ internal static class WallLootApproach
         if (NavMesh.SamplePosition(seed, out var hit, 1.5f, NavMesh.AllAreas)
             && (hit.position - agent.Position).sqrMagnitude >= .04f
             && (!state.RejectedStand.HasValue || (hit.position - state.RejectedStand.Value).sqrMagnitude >= .04f)
-            && InReach(target, hit.position, centre, state.NextSample)
+            && InReach(target, hit.position, centre, state.NextSample, roomLoot)
             && IsLootStand(hit.position)
             && LootVisibility.Check(hit.position + Vector3.up, target, out _)
             && (travel || CorpseApproach.HasCompletePath(agent.Position, hit.position, state.AcrossFloors ? null : state.AllowedStand)))
@@ -86,8 +88,9 @@ internal static class WallLootApproach
             ?? waypoints.HasReachedObjectiveFloor(agent, state.Location, feet);
     }
 
-    private static bool InReach(InteractableObject target, Vector3 feet, Vector3 centre, int checkedSamples)
+    private static bool InReach(InteractableObject target, Vector3 feet, Vector3 centre, int checkedSamples, bool roomLoot)
     {
+        if (roomLoot) return LootProximity.WithinReach(feet, centre);
         float limit = target is Corpse
             ? (checkedSamples <= 1 + Directions ? CorpseApproach.PreferredSqr : CorpseApproach.LimitSqr)
             : ContainerReach * ContainerReach;
