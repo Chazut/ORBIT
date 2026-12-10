@@ -51,7 +51,7 @@ internal static class Raid218Tests
         }
         void Tick(Squad s,WaypointSystem w,bool consume=true,bool firstFull=false,bool combat=false)
         {
-            Time.time+=1;Time.frameCount++;w.TickRush(s,combat);
+            Time.time+=1;Time.frameCount++;w.TickRush(s,combat);w.PumpWork();
             foreach(var a in s.Members)
             {
                 var p=a.Objective.Location;if(p==null)continue;

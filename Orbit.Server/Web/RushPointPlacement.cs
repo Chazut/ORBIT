@@ -7,6 +7,19 @@ public static class RushPointPlacement
 {
     private static readonly RushSettings Reference = new();
 
+    public static void RefreshMovedHeight(RushPoint point, string mapId, string displayFloor, float oldX, float oldZ)
+    {
+        if (point.Kind != "Custom" || (MathF.Abs(point.X - oldX) < .01f && MathF.Abs(point.Z - oldZ) < .01f)) return;
+        var map = FloorCatalog.For(mapId);
+        var floor = !string.IsNullOrEmpty(point.FloorId) ? point.FloorId
+            : displayFloor == "*" ? map?.Resolve(oldX, point.Y, oldZ) : displayFloor;
+        if (map == null || string.IsNullOrEmpty(floor) || map.Find(floor) == null) return;
+        var height = SuggestHeight(mapId, floor, point.X, point.Z);
+        if (!map.Matches(floor, point.X, height, point.Z)) return;
+        point.LootY += height - point.Y;
+        point.Y = height;
+    }
+
     public static float SuggestHeight(string mapId, string floorId, float x, float z)
     {
         var map = FloorCatalog.For(mapId);

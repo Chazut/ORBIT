@@ -27,6 +27,7 @@ internal sealed class OperationRouteSearch
     private bool _localAccess, _groundedTarget;
     private string _lastRejection = "none";
     internal bool Pending { get; private set; }
+    internal bool Expanded { get; private set; }
     internal int Samples { get; private set; }
     internal int PartialPaths { get; private set; }
     internal int InvalidPaths { get; private set; }
@@ -66,7 +67,7 @@ internal sealed class OperationRouteSearch
         _outsideScope = _blockedInteraction = _destinationScope = 0;
         _lastRejected = _target = default; _lastRejection = "none";
         _localAccess = _groundedTarget = false;
-        Pending = false;
+        Pending = Expanded = false;
         RouteCorners = null;
     }
 
@@ -85,6 +86,7 @@ internal sealed class OperationRouteSearch
         expansion = Mathf.Clamp(expansion, 0, 2);
         if (floorAware && Mathf.Abs(origin.y - target.y) > 2.5f && HorizontalDistance(origin, target) < 80f)
             expansion = Mathf.Max(1, expansion);
+        Expanded = expansion > 0;
         // Vertical objectives need access routes on several floors, including stairs behind us.
         // Enumeration is still resumed in slices of at most three navigation calls.
         var expandedCandidates = floorAware ? 128 : ExpandedCandidates;

@@ -36,6 +36,10 @@ internal sealed partial class RushPlan : IObjectiveWork
     private readonly HashSet<int> _attempted = new();
     private readonly List<Vector3> _approachHistory = new();
     private readonly OperationRouteSearch _route = new();
+    private enum Preview { None, Direct, Expanded, Ready, Failed }
+    private Preview _preview;
+    private Vector3 _nextAnchor;
+    private bool _nextFinal;
     private AuthoredPointSearch _pointRepair;
     private bool _repairedApproach, _repairedInterior;
     private bool _stageCustomApproach;
@@ -222,7 +226,8 @@ internal sealed partial class RushPlan : IObjectiveWork
             }
             return true;
         }
-        if (!_orders.ContainsKey(_actor))
+        var travelling = _orders.ContainsKey(_actor);
+        if (!travelling)
         {
             if (!waypoints.TryOperationWork(this)) return true;
             _nextWork = now + .1f;
@@ -238,16 +243,8 @@ internal sealed partial class RushPlan : IObjectiveWork
                 ReportInvalidDestination(squad, site, target);
                 return Skip(squad, waypoints, "no NavMesh near configured point");
             }
-            var found = !_searchingRecorded && _route.Find(_actor.Position, target, out _anchor, out final, _retries, _approachHistory,
-                floorAware: Kind == "Custom" || (Kind is "Marked" or "Boss") && Mathf.Abs(_actor.Position.y - target.y) > 2.5f,
-                finalPoint: door != null && !_inside && _doorApproach ? DoorStep(door).InteractionCheck : null,
-                localAccess: door != null && !_inside && _doorApproach,
-                requireLocalDestination: !_recorded.Active && (!_doorApproach || _inside),
-                destinationScope: Kind == "Custom" ? point => waypoints.CustomRushInZone(site, point)
-                    : _inside && _room != null ? _room.Contains
-                    : !string.IsNullOrEmpty(site.FloorId) && !_doorApproach ? point => waypoints.RepairFloor(site, point) : null,
-                destinationRadius: Kind == "Custom" && (site.CustomMode is "Camp" or "CampThenLoot") ? site.Radius : 0,
-                stageDisconnectedTarget: staging);
+            var found = !_searchingRecorded && FindLeg(waypoints, site, door, _actor.Position, target,
+                _retries, staging, out _anchor, out final);
             if (_route.InvalidDestination)
             {
                 // The last ordinary probes consumed this frame's route slot.
@@ -258,45 +255,55 @@ internal sealed partial class RushPlan : IObjectiveWork
             if (_searchingRecorded)
             {
                 found = _recorded.Find(_actor.Position, out _anchor);
-                if (_recorded.Pending) return true;
+                if (_recorded.Pending) { ContinueRouteSearch(waypoints); return true; }
                 _searchingRecorded = false;
                 if (!found) return RetryRecorded(squad, waypoints);
             }
             else if (_recorded.Active && !_route.Pending && (!found || !final))
-            { _searchingRecorded = true; _recorded.ResetSearch(); return true; }
+            { _searchingRecorded = true; _recorded.ResetSearch(); ContinueRouteSearch(waypoints); return true; }
             if (!found)
             {
-                if (_route.Pending) { ContinueSpawnSearch(waypoints); return true; }
+                if (_route.Pending) { ContinueRouteSearch(waypoints); return true; }
                 Log.Info($"RUSH APPROACH: {squad} kind={Kind} site={site.Name} from={_actor.Position} target={target} samples={_route.Samples} partial={_route.PartialPaths} invalid={_route.InvalidPaths} attempt={_retries + 1}/3");
                 if (TryStartVoronEntrance(squad, waypoints, door)) return true;
                 _route.Reset(); _nextWork = now + 2;
                 if (++_retries >= 3) return Skip(squad, waypoints, "unreachable");
                 return true;
             }
-            _partial = !final;
-            if (Kind == "Custom") ReportCustomApproach(squad, site, final ? "final" : "leg",
-                staging && !final ? "approaching disconnected destination" : "route selected");
-            if (_partial) Log.Info($"RUSH APPROACH: {squad} kind={Kind} site={site.Name} leg={_anchor} target={target} remaining={Vector3.Distance(_anchor, target):F1}m");
-            // Guide the mover to a precise spot. Door use is checked from its actual feet.
-            var arrivalRadius = door != null && !_inside && _doorApproach && !_partial ? DoorArrivalRadius : 1f;
-            SetOrder(_actor, Point(waypoints, _anchor, site.Name, arrivalRadius), waypoints);
-            squad.Objective.Location = _orders[_actor]; squad.Objective.Status = SquadObjectiveState.Active;
+            DispatchLeg(squad, waypoints, site, target, final, staging);
         }
-        foreach (var member in squad.Members)
-        {
-            if (member == _actor || !member.IsActive || member.SoloExtractRequested || _orders.ContainsKey(member)
-                || CorpseEscort.InFlight(member)) continue;
-            SetOrder(member, Point(waypoints, _anchor, "Follow rush"), waypoints);
-            break;
-        }
+        AssignFollower(squad, waypoints);
         // A partial leg can end beside its anchor even when the mover reports failure.
-        // Count actual arrival before the status, then recalculate from the closer position.
+        // Count actual arrival before the status, then verify the next leg from the closer position.
         // A local door leg may itself be only two metres long. Let its mover
         // approach the assigned one-metre radius before evaluating progress.
         bool localDoorLeg = door != null && _doorApproach && !_inside && !_recorded.Active;
         bool moverEnded = _actor.Objective.Status is ObjectiveStatus.Finished or ObjectiveStatus.Failed;
         if (_partial && (_actor.Position - _anchor).sqrMagnitude <= (localDoorLeg && !moverEnded ? 1f : 9f))
         {
+            if ((_preview is Preview.Direct or Preview.Expanded) && _actor.Objective.Location == _orders[_actor])
+            {
+                // Finish the outstanding slice instead of throwing away an almost complete search.
+                PrepareNextLeg(waypoints, site, door);
+                if (_preview is Preview.Ready or Preview.Failed) ContinueRouteSearch(waypoints);
+                return true;
+            }
+            if (_preview == Preview.Ready && _actor.Objective.Location == _orders[_actor])
+            {
+                if (!waypoints.TryOperationWork(this)) return true;
+                if (ValidatePreview(waypoints, site))
+                {
+                    RememberApproach(_actor.Position);
+                    Release(squad, waypoints);
+                    _retries = 0;
+                    _anchor = _nextAnchor;
+                    var target = Position(site);
+                    DispatchLeg(squad, waypoints, site, target, _nextFinal,
+                        _stageCustomApproach && OperationRouteSearch.CanStageFrom(_actor.Position, target));
+                    AssignFollower(squad, waypoints);
+                    return true;
+                }
+            }
             RememberApproach(_actor.Position);
             Release(squad, waypoints);
             _route.Reset();
@@ -312,6 +319,7 @@ internal sealed partial class RushPlan : IObjectiveWork
                 }
             }
             else _retries = 0;
+            ContinueRouteSearch(waypoints);
             return true;
         }
         // A stopped mover may still be on the correct side and within reach.
@@ -330,6 +338,10 @@ internal sealed partial class RushPlan : IObjectiveWork
             return true;
         }
         if (Status == "searching" && _held >= site.SearchSeconds * _searchScale) return Visit(squad, waypoints);
+        if (travelling && _partial && !moverEnded && !_inside && !_doorApproach && !_recorded.Active
+            && _voron == null && _actor.Objective.Location == _orders[_actor]
+            && (_actor.Position - _anchor).sqrMagnitude <= 35f * 35f)
+            PrepareNextLeg(waypoints, site, door);
         var arrivalDistanceSqr = door != null ? 1f : 9f;
         if (Status != "searching" && (_actor.Position - _anchor).sqrMagnitude > arrivalDistanceSqr)
             return true;
@@ -350,6 +362,9 @@ internal sealed partial class RushPlan : IObjectiveWork
             _doorApproach = true; Release(squad, waypoints); _route.Reset(); _approachHistory.Clear(); _retries = 0; return true;
         }
         if (Kind == "Marked") { _held = 0; SetStatus(squad, "looting"); return true; }
+        // A short final leg can already be in range when its last probe succeeds.
+        // Leave camp, loot and patrol queries to their own frame.
+        if (!travelling) { ContinueRouteSearch(waypoints); return true; }
         if (Kind == "Custom" && site.CustomMode != "Search")
         { _customArrived = true; return TickCustom(squad, waypoints, site, 0); }
         if (Status != "searching") { _held = 0; SetStatus(squad, "searching"); }
@@ -368,6 +383,75 @@ internal sealed partial class RushPlan : IObjectiveWork
                 SetOrder(_actor, Point(waypoints, hit.position, "Search " + site.Name), waypoints);
         }
         return true;
+    }
+
+    private bool FindLeg(WaypointSystem waypoints, RushPoint site, Door door, Vector3 origin, Vector3 target,
+        int expansion, bool staging, out Vector3 anchor, out bool final)
+        => _route.Find(origin, target, out anchor, out final, expansion, _approachHistory,
+            floorAware: Kind == "Custom" || (Kind is "Marked" or "Boss") && Mathf.Abs(origin.y - target.y) > 2.5f,
+            finalPoint: door != null && !_inside && _doorApproach ? DoorStep(door).InteractionCheck : null,
+            localAccess: door != null && !_inside && _doorApproach,
+            requireLocalDestination: !_recorded.Active && (!_doorApproach || _inside),
+            destinationScope: Kind == "Custom" ? point => waypoints.CustomRushInZone(site, point)
+                : _inside && _room != null ? _room.Contains
+                : !string.IsNullOrEmpty(site.FloorId) && !_doorApproach ? point => waypoints.RepairFloor(site, point) : null,
+            destinationRadius: Kind == "Custom" && (site.CustomMode is "Camp" or "CampThenLoot") ? site.Radius : 0,
+            stageDisconnectedTarget: staging);
+
+    private void DispatchLeg(Squad squad, WaypointSystem waypoints, RushPoint site, Vector3 target, bool final, bool staging)
+    {
+        _partial = !final;
+        if (Kind == "Custom") ReportCustomApproach(squad, site, final ? "final" : "leg",
+            staging && !final ? "approaching disconnected destination" : "route selected");
+        if (_partial) Log.Info($"RUSH APPROACH: {squad} kind={Kind} site={site.Name} leg={_anchor} target={target} remaining={Vector3.Distance(_anchor, target):F1}m");
+        var arrivalRadius = !_inside && _doorApproach && final ? DoorArrivalRadius : 1f;
+        SetOrder(_actor, Point(waypoints, _anchor, site.Name, arrivalRadius), waypoints);
+        squad.Objective.Location = _orders[_actor]; squad.Objective.Status = SquadObjectiveState.Active;
+    }
+
+    private void AssignFollower(Squad squad, WaypointSystem waypoints)
+    {
+        foreach (var member in squad.Members)
+        {
+            if (member == _actor || !member.IsActive || member.SoloExtractRequested || _orders.ContainsKey(member)
+                || CorpseEscort.InFlight(member)) continue;
+            SetOrder(member, Point(waypoints, _anchor, "Follow rush"), waypoints);
+            break;
+        }
+    }
+
+    // Reuse the finished search while the mover still owns this leg. A speculative
+    // miss cannot spend a live retry, repair a destination or advance the objective.
+    private void PrepareNextLeg(WaypointSystem waypoints, RushPoint site, Door door)
+    {
+        if (_preview is Preview.Ready or Preview.Failed || !waypoints.TryOperationWork(this)) return;
+        if (_preview == Preview.None) { _route.Reset(); _preview = Preview.Direct; }
+        var target = Position(site);
+        if (FindLeg(waypoints, site, door, _anchor, target, _preview == Preview.Direct ? 0 : 1,
+            _stageCustomApproach && OperationRouteSearch.CanStageFrom(_anchor, target), out _nextAnchor, out _nextFinal))
+        { _preview = Preview.Ready; return; }
+        if (!_route.Pending)
+        {
+            if (_preview == Preview.Expanded || _route.InvalidDestination || _route.Expanded)
+            { _preview = Preview.Failed; return; }
+            _route.Reset();
+            _preview = Preview.Expanded;
+        }
+        ContinueRouteSearch(waypoints);
+    }
+
+    private bool ValidatePreview(WaypointSystem waypoints, RushPoint site)
+    {
+        var feet = _actor.Position;
+        if (!_nextFinal && (feet - _nextAnchor).sqrMagnitude < 25f) return false;
+        if (!NavMesh.CalculatePath(feet, _nextAnchor, NavMesh.AllAreas, _path)
+            || _path.status != NavMeshPathStatus.PathComplete) return false;
+        var corners = _path.corners;
+        if (corners == null || corners.Length == 0 || (corners[0] - feet).sqrMagnitude > 2.25f) return false;
+        var end = corners[corners.Length - 1];
+        if ((end - _nextAnchor).sqrMagnitude > 1f) return false;
+        return !_nextFinal || (Kind == "Custom" ? waypoints.CustomRushInZone(site, end)
+            : string.IsNullOrEmpty(site.FloorId) || waypoints.RepairFloor(site, end));
     }
 
     private OperationStep DoorStep(Door door)
@@ -510,13 +594,15 @@ internal sealed partial class RushPlan : IObjectiveWork
             if (_candidate < _sites.Count)
             {
                 var index = _candidate; var site = _sites[index]; var target = Position(site);
-                if (!_ranker.Step(_sortOrigin, target, out var length, out var source)) return true;
+                if (!_ranker.Step(_sortOrigin, target, out var length, out var source))
+                { ContinueRouteSearch(waypoints); return true; }
                 ReportRoute(squad, site, length, source, false);
                 if (Kind == "Marked" && site.DoorId == "door_Reserve_Base_Casarms_00042"
                     && RecordedRouteLibrary.Has(waypoints.RecordedMap, "reserve-marked") && length == float.MaxValue)
                     length = Vector3.Distance(_sortOrigin, target);
                 if (length < _bestLength) { _bestLength = length; _best = index; _bestRoute = source; }
                 _candidate++; _ranker.Reset();
+                ContinueRouteSearch(waypoints);
                 return true;
             }
         }
@@ -526,13 +612,12 @@ internal sealed partial class RushPlan : IObjectiveWork
         Main.Position = Position(_sites[_current]); Main.CellCoords = waypoints.WorldToCell(Main.Position);
         Main.ZoneFloorId = _sites[_current].FloorId;
         _elapsed = _held = 0; _route.Reset(); _approachHistory.Clear(); RememberApproach(_actor.Position); SetStatus(squad, "approach");
-        ContinueSpawnSearch(waypoints);
+        ContinueRouteSearch(waypoints);
         return true;
     }
 
-    private void ContinueSpawnSearch(WaypointSystem waypoints)
+    private void ContinueRouteSearch(WaypointSystem waypoints)
     {
-        if (Kind != "Spawn") return;
         _nextWork = Time.time;
         waypoints.ContinueOperationWork(this);
     }
@@ -584,8 +669,17 @@ internal sealed partial class RushPlan : IObjectiveWork
         {
             if (Kind == "Custom" && repair.HasDisconnectedSurface && OperationRouteSearch.CanStageFrom(_actor.Position, seed))
             {
-                // Let the route search verify intermediate legs. Near the site it must
-                // validate the authored floor again before a camp or loot order can start.
+                // Keep the authored centre, but stop searching at a stale altitude when
+                // both terrain and walkable mesh agree. Arrival still needs a live route.
+                if (repair.DisconnectedTerrainHeight is { } height)
+                {
+                    var staged = site.Copy();
+                    staged.LootY += height - staged.Y;
+                    staged.Y = height;
+                    _sites[_current] = staged;
+                    Main.Position = Position(staged);
+                    Main.CellCoords = waypoints.WorldToCell(Main.Position);
+                }
                 _stageCustomApproach = true;
                 _route.Reset();
                 _nextWork = Time.time;
@@ -612,6 +706,7 @@ internal sealed partial class RushPlan : IObjectiveWork
         else
         {
             _repairedApproach = true;
+            if (Kind == "Custom") copy.LootY += position.y - copy.Y;
             copy.X = position.x; copy.Y = position.y; copy.Z = position.z;
         }
         _sites[_current] = copy;
@@ -735,6 +830,7 @@ internal sealed partial class RushPlan : IObjectiveWork
     }
     private void Release(Squad squad, WaypointSystem w)
     {
+        _preview = Preview.None;
         foreach (var pair in _orders)
         {
             if (pair.Key.Objective.Location == pair.Value)
