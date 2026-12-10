@@ -17,6 +17,8 @@
   <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/ObjectiveWorkQueue.cs" />
 <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointObjectiveWork.cs" />
 <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/ExtractCampApproach.cs" />
+<Compile Include="../../Orbit/Navigation/WoodsLakeRoute.cs" />
+<None Include="../ExtractionHarness/WoodsLakePaths.txt" Link="WoodsLakePaths.txt" CopyToOutputDirectory="PreserveNewest" />
 <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/OperationRouteSearch.cs" />
 <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/FrameSearchQueue.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/CampFormationSearch.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/AmbushSearchBudget.cs" /></ItemGroup>
 <ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/OperationRoutePolicy.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/AmbushCoverProbe.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/OperationProgress.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/RecordedApproach.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/D2TransitHints.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/AmbushDirector.KillSearch.cs" /></ItemGroup><ItemGroup><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/AirdropApproach.cs" /></ItemGroup>  <ItemGroup><Compile Include="../../Orbit/Navigation/ExtractAmbushWatch.cs" /></ItemGroup>
