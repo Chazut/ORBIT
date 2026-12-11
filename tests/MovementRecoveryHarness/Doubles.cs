@@ -114,7 +114,15 @@ namespace Orbit.Entities
 namespace Orbit.Systems
 {
     public static class GhostBodyTransition { public static bool Busy(EFT.Player player)=>player.Busy; }
-    public static class Log { public static List<string> Lines=new();public static void Always(string message)=>Lines.Add(message);public static void Warning(string message)=>Lines.Add(message);public static void Debug(string message)=>Lines.Add(message);public static void Info(string message)=>Lines.Add(message); }
+    public static class Log
+    {
+        public static List<string> Lines = new();
+        public static bool DebugEnabled = true;
+        public static void Always(string message) => Lines.Add(message);
+        public static void Warning(string message) => Lines.Add(message);
+        public static void Info(string message) => Lines.Add(message);
+        public static void Debug(string message) { if (DebugEnabled) Lines.Add(message); }
+    }
     public partial class MovementSystem
     {
         private const float TargetEps=1.5f,SpawnIslandBotSafetyRadiusSqr=25;

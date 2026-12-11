@@ -22,7 +22,7 @@
       <Compile Include="../../Orbit/Systems/StuckEscape.cs" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Remove="Awake.Generated.cs;Hard.Generated.cs;Idle.Generated.cs;Navigation.Generated.cs;Return.Generated.cs;Soft.Generated.cs;BaselineSprint.Generated.cs" />
+    <Compile Remove="*.Generated.cs" />
     <Compile Include="Awake.Generated.cs;Hard.Generated.cs;Idle.Generated.cs;Navigation.Generated.cs;Return.Generated.cs;Soft.Generated.cs;BaselineSprint.Generated.cs" />
   </ItemGroup>
   <Target Name="PrepareMovementSources" BeforeTargets="CoreCompile">

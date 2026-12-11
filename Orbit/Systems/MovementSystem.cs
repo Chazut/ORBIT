@@ -949,7 +949,7 @@ public partial class MovementSystem
         }
 
         if (movement.SprintControl.Stutter.Triggered)
-            Log.Always($"SPRINT RECOVERY: {agent} action=walk bursts={SprintStutterGuard.BurstLimit} "
+            Log.Debug($"SPRINT RECOVERY: {agent} action=walk bursts={SprintStutterGuard.BurstLimit} "
                 + $"windowSeconds={SprintStutterGuard.WindowSeconds:F1} "
                 + $"lastSprintSeconds={movement.SprintControl.Stutter.LastSprintSeconds:F3} "
                 + $"walkSeconds={SprintStutterGuard.WalkSeconds:F1} "
@@ -958,7 +958,7 @@ public partial class MovementSystem
                 + $"grounded={player.MovementContext.IsGrounded} headingDot={headingDot:F2} "
                 + $"distanceSqr={distanceSqr:F1} objective={agent.Objective.Location}");
         if (movement.SprintControl.ReportLoop)
-            Log.Always($"SPRINT LOOP: {agent} reason={movement.SprintControl.Reason} requested={wantsSprint} "
+            Log.Debug($"SPRINT LOOP: {agent} reason={movement.SprintControl.Reason} requested={wantsSprint} "
                 + $"physical={player.Physical.Sprinting} headingDot={headingDot:F2} distanceSqr={distanceSqr:F1} "
                 + $"indoors={bot.AIData.EnvironmentId != 0} look={agent.Look.Target != null} "
                 + $"nativeAllowed={player.Physical.CanSprint} grounded={player.MovementContext?.IsGrounded == true} "

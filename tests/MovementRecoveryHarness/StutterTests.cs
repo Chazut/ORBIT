@@ -48,13 +48,30 @@ internal static class StutterTests
 
     internal static void Run(Action<bool,string> check)
     {
+        foreach (bool debug in new[] { false, true })
+        {
+            Log.DebugEnabled = debug;
+            Log.Lines.Clear();
+            var scenario = new Scenario();
+            scenario.ShortRun();
+            scenario.ShortRun();
+            scenario.ShortRun();
+            var bot = scenario.Bot;
+            check(bot.Movement.SprintControl.Stutter.Activations == 1, "sprint recovery works at either log level");
+            bot.Movement.AwakeMotion.Observe(bot, true, false, EPlayerState.Run);
+            bot.Movement.AwakeMotion.Observe(bot, false, false, EPlayerState.Run);
+            bot.Movement.AwakeMotion.TraceStop(bot, "test");
+            foreach (var marker in new[] { "phase=begin", "phase=end", "SPRINT STOP:", "SPRINT LOOP:", "SPRINT RECOVERY:" })
+                check(Log.Lines.Any(line => line.StartsWith("SPRINT ") && line.Contains(marker)) == debug,
+                    $"sprint diagnostic {marker} respects Debug={debug}");
+        }
         foreach(int fps in new[]{30,60,144,240})
         {
             Log.Lines.Clear();var s=new Scenario(fps);var a=s.Bot;var path=a.Movement.Path;
             s.ShortRun();s.ShortRun();check(a.Movement.SprintControl.Stutter.Activations==0,"two interrupted runs cannot activate recovery");
             s.ShortRun();var triggeredAt=s.Now;var requests=a.Player.SprintRequests;
             check(a.Movement.SprintControl.Reason==SprintReason.StutterRecovery,"third eligible short run activates walking recovery");
-            check(Log.Lines.Count(x=>x.StartsWith("SPRINT RECOVERY:"))==1,"one always-on log per activation");
+            check(Log.Lines.Count(x=>x.StartsWith("SPRINT RECOVERY:"))==1,"one debug log per activation");
             while(s.Now-triggeredAt<1.95f)
             {
                 s.Tick();check(!a.Player.Physical.Sprinting && a.Player.SprintRequests==requests,"two-second interval contains no restart request");
