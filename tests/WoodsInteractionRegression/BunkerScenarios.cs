@@ -32,9 +32,9 @@ internal static class BunkerScenarios
         var squad = new Squad();
         var solo = new Agent();
         Random.Draws = 0;
-        Random.Next = .10f;
-        check(!KeyedExfilAccess.Choose(squad, null, cellars, true), "Factory 10 percent boundary rejects");
-        Random.Next = .099f;
+        Random.Next = .20f;
+        check(!KeyedExfilAccess.Choose(squad, null, cellars, true), "Factory 20 percent boundary rejects");
+        Random.Next = .199f;
         check(!KeyedExfilAccess.Choose(squad, null, med, true) && Random.Draws == 1, "second gate cannot reroll a squad's refusal");
         check(!KeyedExfilAccess.Choose(squad, solo, med, false) && Random.Draws == 1, "Scavs cannot unlock a PMC exit");
         check(KeyedExfilAccess.Choose(squad, solo, med, true) && KeyedExfilAccess.Choose(squad, solo, cellars, true)
@@ -43,7 +43,7 @@ internal static class BunkerScenarios
         check(!KeyedExfilAccess.Choose(squad, new Agent(), med, true) && Random.Draws == 2, "disabled personality unlock chance respected");
         foreach (var name in new[] { "Cellars", "Gate m" })
         {
-            var raid = new Raid(.11f);
+            var raid = new Raid(.21f);
             ((ExfiltrationPoint)raid.Bunker.Target).Settings.Name = name;
             KeyedExfilAccess.BindFactoryGate(raid.Bunker, doors);
             check(raid.Choose() == raid.Other && Random.Draws == 1, "declining " + name + " selects the ordinary exit");

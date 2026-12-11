@@ -8,7 +8,7 @@ namespace Orbit.Navigation;
 
 internal static class KeyedExfilAccess
 {
-    internal const float FactoryChance = .10f;
+    internal const float FactoryChance = .20f;
     private const string FactoryEmergencyKey = "5448ba0b4bdc2d02308b456c";
 
     // Match the native exit to its own door. An office on another floor uses the same key.
