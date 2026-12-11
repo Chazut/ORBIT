@@ -1821,7 +1821,7 @@ public partial class MovementSystem
         if (Time.time - stuck.IdleRescueSince < threshold || !stuck.Recovery.ProbeDue(pos)) return;
 
         var goal = objective?.Location;
-        Vector3? target = goal == null ? null : WoodsBunkerAccess.Destination(goal);
+        Vector3? target = goal == null ? null : KeyedExfilAccess.Destination(goal);
         var nearby = TryNearbyEscape(agent, target, out var landing);
         if (nearby == EscapeResult.Pending) return;
         if (nearby == EscapeResult.Found)
@@ -1919,7 +1919,7 @@ public partial class MovementSystem
         objective.ArrivalPath = null;
         var movement = agent.Movement;
         var destination = objective.Location.Category == WaypointCategory.Exfil
-            ? WoodsBunkerAccess.Destination(objective.Location)
+            ? KeyedExfilAccess.Destination(objective.Location)
             : objective.Location.Position;
         MoveToByPath(agent, destination, movement.Pose, movement.Speed,
             movement.Prone, movement.Sprint, movement.Urgency);
@@ -2243,7 +2243,7 @@ public partial class MovementSystem
     private bool ContinueSpawnEscape(Agent agent)
     {
         var goal = agent.Objective?.Location;
-        Vector3? target = goal == null ? null : WoodsBunkerAccess.Destination(goal);
+        Vector3? target = goal == null ? null : KeyedExfilAccess.Destination(goal);
         var nearby = TryNearbyEscape(agent, target, out var localDest);
         if (nearby == EscapeResult.Exhausted) return false;
         var stuck = agent.Stuck;
@@ -2590,7 +2590,7 @@ public partial class MovementSystem
             if (!TeleportSafe(agent, humanPlayers) || !agent.Stuck.Recovery.ProbeDue(agent.Position)) return;
 
             var objLoc = agent.Objective?.Location;
-            Vector3? target = objLoc == null ? null : WoodsBunkerAccess.Destination(objLoc);
+            Vector3? target = objLoc == null ? null : KeyedExfilAccess.Destination(objLoc);
             var nearby = movementSystem.TryNearbyEscape(agent, target, out var localDest);
             if (nearby == EscapeResult.Pending) return;
             if (nearby == EscapeResult.Found) { movementSystem.CompleteNearbyEscape(agent, localDest); return; }

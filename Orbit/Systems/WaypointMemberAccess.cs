@@ -74,10 +74,10 @@ public partial class WaypointSystem
         pending = false;
         var squad = member.Squad;
         if (squad?.ExtractRequested == true && ReferenceEquals(pick, squad.Objective.Location)
-            && WoodsBunkerAccess.Applies(pick) && WoodsBunkerAccess.Accepted(squad, null))
+            && KeyedExfilAccess.Applies(pick) && KeyedExfilAccess.Accepted(squad, null))
         {
             CancelMemberAccess(member);
-            if (!squad.CompletedPoiIds.Contains(pick.Id) && WoodsBunkerAccess.Available(pick)) return true;
+            if (!squad.CompletedPoiIds.Contains(pick.Id) && KeyedExfilAccess.Available(pick)) return true;
             RejectMemberAnchor(squad, pick);
             return false;
         }

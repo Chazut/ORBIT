@@ -195,14 +195,20 @@ public partial class WaypointSystem
 
         InitializeOperations();
         InitializeRush();
-        // Settings.Name can be populated after waypoint gathering. Bind the native key door
-        // from the existing scene inventory; only ZB-014 consults it at extraction time.
-        foreach (var door in _rushDoors.Values)
-            if (door.KeyId == ExfilArrival.WoodsBunkerKey)
-                foreach (var exit in _exfilPoints)
-                    if (exit.ExfilGate == null || (door.transform.position - exit.Position).sqrMagnitude
-                        < (exit.ExfilGate.transform.position - exit.Position).sqrMagnitude)
-                        exit.ExfilGate = door;
+        if (string.Equals(_mapId, "factory4_day", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(_mapId, "factory4_night", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var exit in _exfilPoints) KeyedExfilAccess.BindFactoryGate(exit, _rushDoors);
+        }
+        else
+        {
+            foreach (var door in _rushDoors.Values)
+                if (door.KeyId == ExfilArrival.WoodsBunkerKey)
+                    foreach (var exit in _exfilPoints)
+                        if (exit.ExfilGate == null || (door.transform.position - exit.Position).sqrMagnitude
+                            < (exit.ExfilGate.transform.position - exit.Position).sqrMagnitude)
+                            exit.ExfilGate = door;
+        }
         Log.Debug("Populating cells with synthetic waypoints");
         _validCellQueue = new Queue<Vector2Int>();
         for (var x = 0; x < _gridSize.x; x++)
@@ -2546,6 +2552,8 @@ public partial class WaypointSystem
         // assigned exfils — they fall back to loot/quest/synthetic and pick up exfils on the next dispatch
         // once Role is available.
         if (!squadIsPmc.HasValue) return false;
+        // Generic POI dispatch and the dedicated exfil planner must share the same party decision.
+        if (loc.FactoryKeyedExit && !KeyedExfilAccess.Choose(squad, solo, loc, squadIsPmc)) return false;
 
         // BSG hierarchy: SharedExfiltrationPoint : ScavExfiltrationPoint : ExfiltrationPoint
         if (exfil is SharedExfiltrationPoint) return true;

@@ -160,7 +160,7 @@ namespace EFT.Interactive
     public class Corpse : InteractableObject { }
     public class LootItem : InteractableObject { }
     public enum EDoorState { Locked, Shut, Interacting, Open }
-    public partial class Door : MonoBehaviour { public EDoorState DoorState; }
+    public partial class Door : MonoBehaviour { public string KeyId; public EDoorState DoorState; }
     public class Minefield : MonoBehaviour { }
     public class SniperFiringZone : MonoBehaviour { }
     public enum EExfiltrationStatus { UncompleteRequirements,RegularMode,Countdown,NotPresent,Hidden,AwaitsManualActivation }

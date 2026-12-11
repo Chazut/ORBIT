@@ -62,9 +62,9 @@ namespace EFT.Interactive
 }
 namespace Orbit.Entities
 {
-    public partial class Agent { public bool? SoloWoodsBunkerChoice; internal GrenadeMemory GrenadeInterruptions; }
+    public partial class Agent { public bool? SoloKeyedExfilChoice; internal GrenadeMemory GrenadeInterruptions; }
     internal sealed class GrenadeMemory { internal bool Armed(float now) => true; }
-    public partial class Squad { public bool? WoodsBunkerChoice; public readonly HashSet<int> ForceUnlockDoorIds = new(); }
+    public partial class Squad { public bool? KeyedExfilChoice; public readonly HashSet<int> ForceUnlockDoorIds = new(); }
     public partial class Personality { public float LockedDoorUnlockProba = .3f; }
     public partial class Profile { public string Id = "pmc", Nickname = "Test PMC"; }
     public partial class Movement
@@ -114,8 +114,8 @@ namespace Orbit.Systems
         internal void RegisterUnlockedRoom(Agent actor, Door door) { }
         internal bool CanUseExfil(Agent agent, Waypoint exit) =>
             !ExfilArrival.IsUnavailable((ExfiltrationPoint)exit.Target)
-                && (!WoodsBunkerAccess.Applies(exit) || WoodsBunkerAccess.Available(exit)
-                    && WoodsBunkerAccess.Accepted(agent.Squad, agent.SoloExtractRequested ? agent : null));
+                && (!KeyedExfilAccess.Applies(exit) || KeyedExfilAccess.Available(exit)
+                    && KeyedExfilAccess.Accepted(agent.Squad, agent.SoloExtractRequested ? agent : null));
         internal readonly Dictionary<string, Door> Doors = new();
         internal Door RushDoor(string id) => Doors.GetValueOrDefault(id);
         internal Func<Agent, Door, bool> OpenRushDoor;

@@ -7,6 +7,59 @@ using Random = UnityEngine.Random;
 
 internal static class BunkerScenarios
 {
+    private static void FactoryChoices(Action<bool, string> check)
+    {
+        const string key = "5448ba0b4bdc2d02308b456c";
+        var cellarDoor = new Door { KeyId = key };
+        var medDoor = new Door { KeyId = key };
+        var doors = new Dictionary<string, Door> {
+            ["door_Factory_Rework_Basement_00006"] = cellarDoor,
+            ["door_Factory_Rework_Areas_00006"] = medDoor,
+            ["door_Factory_Rework_Admin_Office_00014"] = new Door { KeyId = key }
+        };
+        Waypoint Exit(string name)
+        {
+            var point = new Waypoint { Target = new ExfiltrationPoint { Settings = new() { Name = name } } };
+            KeyedExfilAccess.BindFactoryGate(point, doors);
+            return point;
+        }
+        var cellars = Exit("Cellars");
+        var med = Exit("Gate m");
+        check(cellars.ExfilGate == cellarDoor && med.ExfilGate == medDoor, "each Factory exit binds its own door");
+        foreach (var name in new[] { "Gate 0", "Gate 3", "Gate_o", "Office Window", "Camera Bunker Door" })
+            check(!KeyedExfilAccess.Applies(Exit(name)), "normal exit eligibility for " + name);
+
+        var squad = new Squad();
+        var solo = new Agent();
+        Random.Draws = 0;
+        Random.Next = .10f;
+        check(!KeyedExfilAccess.Choose(squad, null, cellars, true), "Factory 10 percent boundary rejects");
+        Random.Next = .099f;
+        check(!KeyedExfilAccess.Choose(squad, null, med, true) && Random.Draws == 1, "second gate cannot reroll a squad's refusal");
+        check(!KeyedExfilAccess.Choose(squad, solo, med, false) && Random.Draws == 1, "Scavs cannot unlock a PMC exit");
+        check(KeyedExfilAccess.Choose(squad, solo, med, true) && KeyedExfilAccess.Choose(squad, solo, cellars, true)
+            && Random.Draws == 2, "independent solo decision persists across both exits and replans");
+        squad.Personality.LockedDoorUnlockProba = 0;
+        check(!KeyedExfilAccess.Choose(squad, new Agent(), med, true) && Random.Draws == 2, "disabled personality unlock chance respected");
+        foreach (var name in new[] { "Cellars", "Gate m" })
+        {
+            var raid = new Raid(.11f);
+            ((ExfiltrationPoint)raid.Bunker.Target).Settings.Name = name;
+            KeyedExfilAccess.BindFactoryGate(raid.Bunker, doors);
+            check(raid.Choose() == raid.Other && Random.Draws == 1, "declining " + name + " selects the ordinary exit");
+            Random.Next = 0;
+            Time.time += 5;
+            check(raid.Choose() == raid.Other && Random.Draws == 1, "expired route cache keeps the Factory decision");
+            check(raid.Choose(raid.Bot) == raid.Bunker && Random.Draws == 2, "independent solo can route to " + name);
+        }
+        doors.Remove("door_Factory_Rework_Areas_00006");
+        var unresolved = Exit("Gate m");
+        check(KeyedExfilAccess.Applies(unresolved) && !KeyedExfilAccess.Available(unresolved),
+            "missing door cannot use the office lock or fall through to ordinary extraction");
+        cellarDoor.KeyId = "other";
+        check(!KeyedExfilAccess.Available(Exit("Cellars")), "a replaced lock is not unlocked with the wrong key");
+    }
+
     private sealed class Raid
     {
         internal readonly Agent Bot = new() { Position = new(12, 8, 0) };
@@ -49,6 +102,7 @@ internal static class BunkerScenarios
 
     internal static void Run(Action<bool, string> check)
     {
+        FactoryChoices(check);
         var r = new Raid(.8f);
         check(r.Choose() == r.Other && Random.Draws == 1, "declined gate immediately selects alternative");
         check(WaypointSystem.Queried.SequenceEqual([r.Other.Position]), "no route to the rejected bunker");

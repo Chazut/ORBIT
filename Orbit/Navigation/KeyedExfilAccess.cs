@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using EFT.Interactive;
 using Orbit.Entities;
 using Orbit.Helpers;
@@ -5,25 +6,44 @@ using UnityEngine;
 
 namespace Orbit.Navigation;
 
-internal static class WoodsBunkerAccess
+internal static class KeyedExfilAccess
 {
-    internal static bool Applies(Waypoint point) =>
-        point?.Target is ExfiltrationPoint exit && ExfilArrival.RequiresOpenGate(exit);
+    internal const float FactoryChance = .10f;
+    private const string FactoryEmergencyKey = "5448ba0b4bdc2d02308b456c";
+
+    // Match the native exit to its own door. An office on another floor uses the same key.
+    internal static void BindFactoryGate(Waypoint point, IReadOnlyDictionary<string, Door> doors)
+    {
+        var doorId = (point.Target as ExfiltrationPoint)?.Settings?.Name switch
+        {
+            "Cellars" => "door_Factory_Rework_Basement_00006",
+            "Gate m" => "door_Factory_Rework_Areas_00006",
+            _ => null
+        };
+        if (doorId == null) return;
+        point.FactoryKeyedExit = true;
+        point.ExfilGate = doors.TryGetValue(doorId, out var door) && door != null && door.KeyId == FactoryEmergencyKey
+            ? door : null;
+    }
+
+    internal static bool Applies(Waypoint point) => ExfilArrival.RequiresOpenGate(point);
 
     internal static bool Available(Waypoint point) =>
         point.ExfilGate != null && point.Target is ExfiltrationPoint { Status: EExfiltrationStatus.RegularMode };
 
     internal static bool Accepted(Squad squad, Agent solo) =>
-        (solo == null ? squad.WoodsBunkerChoice : solo.SoloWoodsBunkerChoice) == true;
+        (solo == null ? squad.KeyedExfilChoice : solo.SoloKeyedExfilChoice) == true;
 
     internal static bool Choose(Squad squad, Agent solo, Waypoint point, bool? pmc)
     {
         if (pmc != true || !Available(point)) return false;
-        ref var choice = ref (solo == null ? ref squad.WoodsBunkerChoice : ref solo.SoloWoodsBunkerChoice);
+        ref var choice = ref (solo == null ? ref squad.KeyedExfilChoice : ref solo.SoloKeyedExfilChoice);
         if (choice.HasValue) return choice.Value;
         var chance = squad.Personality?.LockedDoorUnlockProba ?? Sain.PersonalityFallback.LockedDoorUnlockProba;
+        if (point.FactoryKeyedExit) chance = System.Math.Min(chance, FactoryChance);
         choice = chance >= 1f || chance > 0f && UnityEngine.Random.value < chance;
-        Log.Info($"WOODS BUNKER: {squad} solo={solo?.Id} choice={(choice.Value ? "accept" : "skip")} chance={chance:P0} gate={point.ExfilGate.DoorState}");
+        var source = point.FactoryKeyedExit ? "FACTORY EXFIL" : "WOODS BUNKER";
+        Log.Info($"{source}: {squad} solo={solo?.Id} choice={(choice.Value ? "accept" : "skip")} chance={chance:P0} gate={point.ExfilGate.DoorState}");
         return choice.Value;
     }
 

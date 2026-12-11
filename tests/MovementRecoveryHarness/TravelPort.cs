@@ -33,5 +33,5 @@ namespace Orbit.Systems {public partial class MovementSystem {internal const flo
 namespace Orbit.Entities {public class GrenadeMemory {public bool Active;public Vector3 Danger;public bool Armed(float now)=>Active;}}
 namespace Orbit.Navigation {
  internal static class GrenadeDetourPlan { public static Func<Vector3[],bool> Accept=p=>true;public static bool Clears(Vector3 origin,Vector3[] path,Vector3 danger)=>Accept(path); }
- internal static class WoodsBunkerAccess {public static Vector3 Destination(Location l)=>l.ExfilInteriorPosition??l.Position;}
+ internal static class KeyedExfilAccess {public static Vector3 Destination(Location l)=>l.ExfilInteriorPosition??l.Position;}
 }

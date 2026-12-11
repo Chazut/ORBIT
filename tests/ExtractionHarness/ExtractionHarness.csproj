@@ -24,7 +24,7 @@
     <Compile Include="../../Orbit/Api/OrbitExtractionEvents.cs" />
     <Compile Include="../../Orbit/Api/OrbitDoorEvents.cs" />
     <Compile Include="../../Orbit/Navigation/HermeticSwitchRecovery.cs" />
-    <Compile Include="../../Orbit/Navigation/WoodsBunkerAccess.cs" />
+    <Compile Include="../../Orbit/Navigation/KeyedExfilAccess.cs" />
     <Compile Include="../../Orbit/Navigation/OldGasRailGate.cs" />
     <Compile Include="../../Orbit/Navigation/WoodsLakeRoute.cs" />
     <Compile Include="../../Orbit/Navigation/OperationProgress.cs" />

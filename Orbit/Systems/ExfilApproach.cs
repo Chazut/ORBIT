@@ -73,14 +73,14 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
             _stage = BunkerStage.None;
             _oldGas = default;
             _gasEntranceReached = false;
-            _isOldGas = OldGasApproach.IsExit(waypoints.RecordedMap, WoodsBunkerAccess.Destination(exit));
+            _isOldGas = OldGasApproach.IsExit(waypoints.RecordedMap, KeyedExfilAccess.Destination(exit));
         }
         if (Time.time >= _nextEligibility)
         {
             _nextEligibility = Time.time + 1f;
             if (!waypoints.CanUseExfil(agent, exit))
             {
-                if (WoodsBunkerAccess.Applies(exit))
+                if (KeyedExfilAccess.Applies(exit))
                 { AbandonBunker("spawn, faction or exit requirements changed"); return true; }
                 Report("unavailable", "spawn, faction or exit requirements changed");
                 Pause(); MovementSystem.StopExfilApproach(agent);
@@ -88,10 +88,10 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
                 return true;
             }
         }
-        var bunker = WoodsBunkerAccess.Applies(exit);
+        var bunker = KeyedExfilAccess.Applies(exit);
         if (bunker && UpdateBunkerStage(exit)) return true;
-        var target = WoodsBunkerAccess.Destination(exit);
-        // ZB-014 owns its final approach all the way into the trigger, including inside the loose 25m radius.
+        var target = KeyedExfilAccess.Destination(exit);
+        // A keyed exit owns its final approach all the way into the trigger, including inside the loose 25m radius.
         var distanceToLegSqr = (agent.Position - _leg).sqrMagnitude;
         if (_isOldGas && !_oldGas.Active)
         {
@@ -245,14 +245,14 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     private bool UpdateBunkerStage(Waypoint exit)
     {
         // The live state may change between eligibility checks or while another bot operates the gate.
-        if (!WoodsBunkerAccess.Available(exit))
+        if (!KeyedExfilAccess.Available(exit))
         { AbandonBunker("gate missing or extraction inactive"); return true; }
         if (ExfilArrival.IsInside(agent, exit))
         {
             Pause(); MovementSystem.StopExfilApproach(agent);
             agent.Objective.ExfilOutsideTriggerSince = -1f;
             agent.Objective.Status = ObjectiveStatus.Extracting;
-            Report("inside", "gate open and feet inside ZB-014 trigger");
+            Report("inside", $"gate open and feet inside {exit.Name} trigger");
             return true;
         }
         var stage = exit.ExfilGate.DoorState == EDoorState.Open ? BunkerStage.Room : BunkerStage.Gate;
@@ -283,7 +283,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
             _holdingGate = true;
         }
         if (_elapsed - _lastAdvance > 45f) AbandonBunker("native door interaction did not complete");
-        else movement.UseBunkerGate(agent, gate);
+        else movement.UseObjectiveGate(agent, gate, _exit.FactoryKeyedExit ? "FACTORY EXFIL" : "WOODS BUNKER");
         return true;
     }
 
@@ -295,7 +295,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     {
         Report("unavailable", reason);
         Pause(); MovementSystem.StopExfilApproach(agent);
-        if (agent.SoloExtractRequested) agent.SoloWoodsBunkerChoice = false;
+        if (agent.SoloExtractRequested) agent.SoloKeyedExfilChoice = false;
         ExfilArrival.Abandon(agent, _exit, squadWide: !agent.SoloExtractRequested);
     }
 

@@ -91,12 +91,12 @@ public partial class WaypointSystem
             if (Squad.CompletedPoiIds.Contains(point.Id) || !_owner.SquadCanUseWaypoint(Squad, _pmc, point, Solo))
                 return new(false, float.MaxValue, available: false);
             var destination = point.Position;
-            var bunker = WoodsBunkerAccess.Applies(point);
+            var bunker = KeyedExfilAccess.Applies(point);
             if (bunker)
             {
-                if (!WoodsBunkerAccess.Choose(Squad, Solo, point, _pmc))
+                if (!KeyedExfilAccess.Choose(Squad, Solo, point, _pmc))
                     return new(false, float.MaxValue, available: false);
-                destination = WoodsBunkerAccess.Destination(point);
+                destination = KeyedExfilAccess.Destination(point);
             }
             _queries++;
             var found = CalculateTimedPath(Origin, destination, _path, TransitionPhase.ExfilPath, point.Name, Squad.Id);
@@ -129,7 +129,7 @@ public partial class WaypointSystem
         }
 
         internal bool ResultValid => Result == null || !Squad.CompletedPoiIds.Contains(Result.Id)
-            && (!WoodsBunkerAccess.Applies(Result) || WoodsBunkerAccess.Available(Result) && WoodsBunkerAccess.Accepted(Squad, Solo))
+            && (!KeyedExfilAccess.Applies(Result) || KeyedExfilAccess.Available(Result) && KeyedExfilAccess.Accepted(Squad, Solo))
             && _owner.SquadCanUseWaypoint(Squad, _pmc, Result, Solo);
     }
 

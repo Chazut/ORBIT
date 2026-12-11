@@ -10,7 +10,8 @@ static class BunkerTests
     public static void Run(Action<bool,string> check)
     {
         foreach (var ghost in new[] { false, true })
-            KeyedBunkerExtraction(check, ghost);
+            foreach (var name in new[] { "ZB-014", "Cellars", "Gate m" })
+                KeyedExtraction(check, ghost, name);
 
         // These generic individual exits retain the normal local fallback.
         Scenario Bunker()
@@ -73,21 +74,27 @@ static class BunkerTests
         }
     }
 
-    private static void KeyedBunkerExtraction(Action<bool, string> check, bool ghost)
+    private static void KeyedExtraction(Action<bool, string> check, bool ghost, string name)
     {
         var scenario = new Scenario();
         var exit = scenario.Exit;
-        scenario.Car.Settings.Name = "ZB-014";
+        scenario.Car.Settings.Name = name;
         scenario.Car.Settings.ExfiltrationType = EExfiltrationType.Individual;
         scenario.Car.Settings.ExfiltrationTime = 7;
         scenario.Car.Status = EExfiltrationStatus.RegularMode;
         var gate = new Door { DoorState = EDoorState.Locked };
         gate.transform.position = new(-6, 0, 0);
-        exit.ExfilGate = gate;
+        if (name == "ZB-014") exit.ExfilGate = gate;
+        else
+        {
+            gate.KeyId = "5448ba0b4bdc2d02308b456c";
+            string id = name == "Gate m" ? "door_Factory_Rework_Areas_00006" : "door_Factory_Rework_Basement_00006";
+            KeyedExfilAccess.BindFactoryGate(exit, new System.Collections.Generic.Dictionary<string, Door> { [id] = gate });
+        }
         exit.ExfilInteriorPosition = default(Vector3);
         var bot = scenario.Add(true, new(-12, 0, 0), ObjectiveStatus.None);
         bot.IsDormant = ghost;
-        check(WoodsBunkerAccess.Choose(scenario.Squad, bot, exit, true), "fixture selects the keyed exit");
+        check(KeyedExfilAccess.Choose(scenario.Squad, bot, exit, true), "fixture selects the keyed exit");
         NavMesh.Sampler = (position, _) => position;
         NavMesh.Connected = true;
 

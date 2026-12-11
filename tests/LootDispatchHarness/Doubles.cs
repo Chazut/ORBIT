@@ -53,7 +53,7 @@ namespace Orbit.Navigation
 {
     internal static class CorpseApproach { internal const float SearchRadiusSqr = 25f; }
     // This fixture has no gate objects. Real bunker access is covered by ExtractionHarness.
-    internal static class WoodsBunkerAccess
+    internal static class KeyedExfilAccess
     {
         internal static bool Applies(Waypoint point) => point?.ExfilGate != null;
         internal static bool Available(Waypoint point) => throw new NotSupportedException();

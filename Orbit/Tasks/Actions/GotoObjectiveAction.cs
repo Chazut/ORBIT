@@ -546,7 +546,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                             if (!ExfilArrival.IsInside(agent, objective.Location))
                             {
                                 // The bunker approach owns both the gate and room legs and validates physical entry.
-                                if (ExfilArrival.RequiresOpenGate(exfil)) break;
+                                if (ExfilArrival.RequiresOpenGate(objective.Location)) break;
                                 // Renew the local fallback while making progress, including downstairs.
                                 // If the foot-exit approach stalls, still extract here without choosing
                                 // another exit. Shared-timer cars keep their stricter arrival rules.
@@ -770,7 +770,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
             {
                 // Force the despawn only near the exit. A distant local blockage says nothing about
                 // whether the exit is reachable from a nearby NavMesh point.
-                if (!ExfilArrival.RequiresOpenGate(exfil) && !ExfilArrival.IsSharedTimer(exfil)
+                if (!ExfilArrival.RequiresOpenGate(location) && !ExfilArrival.IsSharedTimer(exfil)
                     && !Orbit.Systems.MultiStepAccess.IsConditional(exfil)
                     && !NoBackpackExfil.RequiresDrop(exfil)
                     && (agent.Position - location.Position).sqrMagnitude <= ExfilForceDespawnProximitySqr)
@@ -781,7 +781,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     agent.ArrivalFailures.Forget(locId);
                     return;
                 }
-                if (!ExfilArrival.RequiresOpenGate(exfil) && exfil.Settings?.ExfiltrationType == EExfiltrationType.Individual
+                if (!ExfilArrival.RequiresOpenGate(location) && exfil.Settings?.ExfiltrationType == EExfiltrationType.Individual
                     && !Orbit.Systems.MultiStepAccess.IsConditional(exfil)
                     && !NoBackpackExfil.RequiresDrop(exfil)
                     && exfil.Status != EExfiltrationStatus.NotPresent && exfil.Status != EExfiltrationStatus.Hidden)
