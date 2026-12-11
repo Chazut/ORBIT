@@ -86,6 +86,15 @@ public partial class MovementSystem
                 continue;
             }
 
+            if (!agent.IsDormant && agent.PatrolCare.Surgery.Holding)
+            {
+                ObserveRescueProgress(agent, paused: true);
+                agent.Stuck.Recovery.Suspend();
+                agent.Stuck.TravelProgress.Reset();
+                StopAwakeInput(agent, "patrol-surgery");
+                continue;
+            }
+
             if (HoldForAirborneMotion(agent))
             {
                 ObserveRescueProgress(agent, paused: true);
@@ -880,7 +889,7 @@ public partial class MovementSystem
             // Last corner reached: maybe the path doesn't go all the way to the target (navmesh truncation,
             // dynamic geometry). Retry if we're still too far from the actual destination.
             var objective = agent.Objective;
-            bool preciseArrival = objective?.Status == ObjectiveStatus.Moving
+            bool preciseArrival = agent.PatrolCare.Surgery.Requested || objective?.Status == ObjectiveStatus.Moving
                 && (objective.Location?.Category == WaypointCategory.Corpse || objective.WallApproach?.Stand != null);
             var stopRadiusSqr = preciseArrival ? CornerWalkEpsSqr : TargetEpsSqr;
             if ((movement.Path[movement.CurrentCorner] - agent.Player.Position).sqrMagnitude <= stopRadiusSqr)
@@ -927,7 +936,7 @@ public partial class MovementSystem
 
         // Decide after advancing corners and computing steering, so the old corner does not
         // request sprint while the body needs to turn toward the next segment.
-        var wantsSprint = WantsTravelSprint(agent, movement.Sprint);
+        var wantsSprint = !agent.PatrolCare.OwnsTreatment && WantsTravelSprint(agent, movement.Sprint);
         var canSprint = wantsSprint && CanSprint(agent);
         moveVector = SquadTravel.Steer(agent, moveVector, doorsNearby, canSprint);
         var moveDir = CalcMoveDirection(moveVector, player.Rotation);
@@ -1645,6 +1654,8 @@ public partial class MovementSystem
 
     internal static void StopSniperPostShift(Agent agent) => ResetPath(agent);
     internal static void StopExfilApproach(Agent agent) => ResetPath(agent);
+
+    internal static void StopForPatrolSurgery(Agent agent) => ResetPath(agent);
 
     internal static void StopAtCorpse(Agent agent)
     {

@@ -19,7 +19,6 @@ internal class IdleAction(BotOwner botOwner) : CustomLogic(botOwner)
 {
     public override void Start() { }
     public override void Stop() { }
-    private readonly PatrolMedicalCare _care = new();
     private float _nextCheck = Time.time + (uint)botOwner.Id * 37u % 100u * .1f;
 
     public override void Update(CustomLayer.ActionData data)
@@ -32,8 +31,8 @@ internal class IdleAction(BotOwner botOwner) : CustomLogic(botOwner)
             _nextCheck = now + 1f;
             return;
         }
-        _nextCheck = now + 10f;
-        _care.Check(agent, now);
+        agent.PatrolCare.Check(agent, now);
+        _nextCheck = now + (agent.PatrolCare.FollowUp || agent.PatrolCare.Surgery.Requested ? 1f : 10f);
     }
 }
 
@@ -317,6 +316,7 @@ public class OrbitBrainLayer : CustomLayer
                     Log.Info($"{_agent} dormant body handed to BSG layer {layerName} (priority {layer.Priority})");
                 if (wasActive)
                 {
+                    _agent.PatrolCare.Release();
                     // Release our path/loot pause now, before the new layer starts its action.
                     // Deferred loot cleanup must not unpause a mover subsequently owned by SAIN.
                     mover.Pause = false;
@@ -388,9 +388,10 @@ public class OrbitBrainLayer : CustomLayer
         var timeSinceSainCombatEnded = _sainCombatActive ? 0f : Time.time - _sainCombatEndedAt;
         var medicineUsing = BotOwner.Medecine?.Using == true;
         var medicalHands = BotOwner.GetPlayer?.HandsController is IMedsController;
+        _agent.PatrolCare.ObserveHands(medicineUsing, medicalHands);
         var underFire = BotOwner.Memory.IsUnderFire;
         var active = OrbitControlPolicy.CanTakeControl(false, _sainCombatActive, underFire,
-            timeSinceSainCombatEnded, medicineUsing, medicalHands, (handoff & Orbit.Interop.HandoffCapabilities.Recovery) != 0);
+            timeSinceSainCombatEnded, medicineUsing, medicalHands, (handoff & Orbit.Interop.HandoffCapabilities.Recovery) != 0, _agent.PatrolCare.OwnsTreatment);
 
         if (active != _lastIsActive || !active && Time.time - _lastIsActiveDiagAt > 5f)
         {

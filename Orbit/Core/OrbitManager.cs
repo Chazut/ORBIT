@@ -393,6 +393,7 @@ public class OrbitManager
         actions.Add(new LootContainerAction(AgentData, WaypointSystem, 0.1f));
         actions.Add(new ExtractAction(AgentData, 0.1f));
         actions.Add(new GuardAction(AgentData, MovementSystem, 0.1f));
+        actions.Add(new PatrolSurgeryAction(AgentData, MovementSystem));
 
         OnRegisterActions?.Invoke(actions);
 

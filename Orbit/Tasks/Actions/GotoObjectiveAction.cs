@@ -648,7 +648,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
         PauseExfilApproach(entity);
         // Preserve the same target's watchdog across internal action changes. A handover to SAIN
         // still clears it, so legitimate combat/cover time never counts as an ORBIT navigation stall.
-        if (!entity.IsActive || !dataset.Entities.Values.Contains(entity)
+        if (!entity.IsActive || entity.PatrolCare.Surgery.Requested || !dataset.Entities.Values.Contains(entity)
             || entity.Objective.Status is ObjectiveStatus.Finished or ObjectiveStatus.Failed
                                                        or ObjectiveStatus.Looting or ObjectiveStatus.Extracting)
             _stuckEnRouteTracker.Remove(entity.Id);

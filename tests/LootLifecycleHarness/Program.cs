@@ -17,9 +17,10 @@ static class Program
     static Waypoint Point(int id=1,WaypointCategory category=WaypointCategory.LooseLoot)
         => new(id,category,"fixture",new Vector3(1,2,3),1,new(),new(),category==WaypointCategory.LooseLoot ? new LootItem() : new LootableContainer());
     static (Agent a,Waypoint w,WaypointSystem wp,LootContainerAction action,OrbitLootHandler h) Setup(bool ghost,WaypointCategory category=WaypointCategory.LooseLoot,
-        bool canProne=true, bool refuseProne=false, bool room=false)
+        bool canProne=true, bool refuseProne=false, bool room=false, bool treating=false)
     {
         Time.time=10;var a=new Agent { Id=1,IsDormant=ghost,Squad=new Squad() };
+        a.PatrolCare.OwnsTreatment = treating;
         a.Player.MovementContext.CanProne=canProne; a.Player.MovementContext.Refuse=refuseProne;
         a.Squad.Members.Add(a);var w=Point(category:category);a.Objective.Location=w;a.Objective.Status=ObjectiveStatus.Looting;
         a.Squad.Objective.Location=w;a.Squad.Objective.Duration=500;
@@ -101,6 +102,18 @@ static class Program
             Check(!wp.IsClaimed(crate.Id) && first.Objective.Status == ObjectiveStatus.Finished,
                 "real action: completed crate search releases its claim");
             Check(wp.TryClaim(crate.Id, second.Id), "real action: independent squad can take its turn");
+        }
+        {
+            var (patient, loot, points, action, handler) = Setup(false, treating:true);
+            action.UpdateScore(0);
+            Time.time += 30f;
+            action.UpdateScore(0);
+            action.Update();
+            Check(handler?.LootTaskRunning != true && patient.Objective.Status == ObjectiveStatus.Looting && points.Claimed(loot),
+                "ordinary treatment keeps the loot claim without starting a hands transaction or expiring the watchdog");
+            patient.PatrolCare.OwnsTreatment = false;
+            action.Update();
+            Check(patient.LootHandler.LootTaskRunning, "the same loot objective resumes once the hands are free");
         }
         foreach (bool ghost in new[]{false,true})
         {

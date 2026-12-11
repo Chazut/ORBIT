@@ -3,6 +3,8 @@
   <ItemGroup>
     <Compile Include="../../Orbit/Brain/OrbitControlPolicy.cs" />
     <Compile Include="../../Orbit/Brain/PatrolMedicalCare.cs" />
+    <Compile Include="../../Orbit/Brain/PatrolSurgery.cs" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/UnityEngine.CoreModule.dll" />
     <Compile Include="../../Orbit/Interop/PatrolHandoff.cs" />
   </ItemGroup>
 </Project>

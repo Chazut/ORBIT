@@ -40,7 +40,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             var isLooting = agent.Objective.Status == ObjectiveStatus.Looting;
             agent.TaskScores[ordinal] = isLooting ? UtilityScore : 0f;
 
-            if (!isLooting)
+            if (!isLooting || agent.PatrolCare.OwnsTreatment)
             {
                 _lootingStartTime.Remove(agent.Id);
                 continue;
@@ -125,6 +125,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // The scheduler may retain this action between strategy ticks even after completion.
             // Only a new loot order may start another session; existing sessions still finish below.
             if (objective.Status != ObjectiveStatus.Looting) return;
+            if (agent.PatrolCare.OwnsTreatment) return;
             if (NeedsRoomApproach(agent, location)
                 || (location == objective.RoomLootTarget && location.Target is LootableContainer safe
                     && CottageSafeAccess.Matches(agent.UnlockedRooms?.Peek().Door, safe)

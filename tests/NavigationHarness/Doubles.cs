@@ -236,8 +236,11 @@ namespace Orbit.Entities
     public class AreaSweepJob { public int Count; public bool IsCompleted = true; public Unity.Jobs.JobHandle Handle; public Unity.Collections.NativeArray<RaycastCommand> Commands; public Unity.Collections.NativeArray<RaycastHit> Hits; }
     public enum LookType { Position, Direction }
     public class Look { public Vector3? Target; public LookType Type; }
+    public class CareState { public readonly SurgeryState Surgery = new(); }
+    public class SurgeryState { public bool Requested { get; set; } }
     public partial class Agent : Entity
     {
+        public readonly CareState PatrolCare = new();
         #if !EXTRACTION_HARNESS
         public QuestPort QuestArrival=new();
 #endif

@@ -718,7 +718,7 @@ public partial class DormancySystem
             }
             // A body mid-heal stays awake: deactivating it freezes the meds animation, Medecine.Using
             // never clears and the bot cannot walk once it wakes.
-            if (bot.Medecine is { Using: true }) { _farBlockedHealing++; return false; }
+            if (bot.Medecine is { Using: true } || agent.PatrolCare.AwaitingCare(Time.time)) { _farBlockedHealing++; return false; }
             if (InventoryOperationInFlight(agent)) { _farBlockedHands++; return false; }
             if (Time.time - agent.LastHpDropTime < HpStableSeconds)
             {

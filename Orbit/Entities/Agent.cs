@@ -17,6 +17,7 @@ namespace Orbit.Entities;
 /// </summary>
 public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskScores)
 {
+    internal readonly Orbit.Brain.PatrolMedicalCare PatrolCare = new();
     public bool IsActive;
     internal BaseBrain ManagedBrain;
     public bool IsLeader;

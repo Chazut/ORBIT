@@ -109,7 +109,13 @@ namespace Orbit.Entities
     public class Location { public int Id;public Orbit.Navigation.WaypointCategory Category;public Vector3? ExfilInteriorPosition;public Vector3 Position=new(200,0,0); }
     public enum SquadObjectiveState{Wait} public class SquadObjective {public object Location,LocationPrevious;public SquadObjectiveState Status;public float StartTime,Duration;public bool DurationAdjusted;} public class Squad {public Orbit.Systems.RushStub Rush;public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; public float GhostFightUntil;public int Id,Generated;public bool ExtractRequested,SpawnIslandRelocated;public Vector3 SpawnPosition;public SquadObjective Objective=new(); public List<Agent> Members=new(); }
     public class Look {public object Target;}
-    public class Agent {public GrenadeMemory GrenadeInterruptions; public Look Look=new(); public Orbit.Navigation.ArrivalFailureHistory ArrivalFailures=new();public bool IsDormant,SoloExtractRequested;public Movement Movement=new();public Objective Objective=new();public Squad Squad=new(); public EFT.BotOwner Bot; public bool IsActive; public Stuck Stuck=new();public EFT.Player Player; public Vector3 Position=>Bot.Position; public bool PathReset=>Movement.PathRevision>0; }
+    public class PatrolCareDouble
+    {
+        public bool OwnsTreatment;
+        public SurgeryDouble Surgery = new();
+    }
+    public class SurgeryDouble { public bool Requested; }
+    public class Agent {public PatrolCareDouble PatrolCare = new(); public GrenadeMemory GrenadeInterruptions; public Look Look=new(); public Orbit.Navigation.ArrivalFailureHistory ArrivalFailures=new();public bool IsDormant,SoloExtractRequested;public Movement Movement=new();public Objective Objective=new();public Squad Squad=new(); public EFT.BotOwner Bot; public bool IsActive; public Stuck Stuck=new();public EFT.Player Player; public Vector3 Position=>Bot.Position; public bool PathReset=>Movement.PathRevision>0; }
 }
 namespace Orbit.Systems
 {

@@ -4,8 +4,8 @@ using Orbit.Patches;
 
 namespace Orbit.Brain;
 
-// Keep the patrol mover released while the game's medical operation finishes, even if all combat
-// layers decline. The normal ORBIT layer takes over as soon as the hands are free.
+// A treatment started outside patrol can finish here when combat layers decline.
+// ORBIT's own patrol medicine keeps its normal layer and controls its own movement.
 internal class OrbitTreatmentLayer(BotOwner bot, int priority) : CustomLayer(bot, priority)
 {
     private readonly BaseBrain _brain = bot.Brain.BaseBrain;

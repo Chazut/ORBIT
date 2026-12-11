@@ -21,7 +21,25 @@ internal sealed class PatrolMedicalCare
     };
     private readonly List<Meds> _items = new();
     private float _nextBleedReport, _nextStim;
-    private enum Need { None, Hp, Surgery, VitalHp, Fracture, LightBleed, HeavyBleed }
+    internal readonly PatrolSurgery Surgery = new();
+    internal bool FollowUp { get; private set; }
+    internal bool OwnsTreatment { get; private set; }
+    private EBodyPart? _repairedPart;
+    private float _keepAwakeUntil;
+    internal bool AwaitingCare(float now) => Surgery.Requested || FollowUp && now < _keepAwakeUntil;
+    private enum Need { None, Hp, Surgery, RepairedHp, VitalHp, Fracture, LightBleed, HeavyBleed }
+
+    internal void ObserveHands(bool usingMeds, bool medicalHands)
+    {
+        if (!usingMeds && !medicalHands) OwnsTreatment = false;
+    }
+
+    internal void Release()
+    {
+        OwnsTreatment = false;
+        Surgery.Cancel();
+        _keepAwakeUntil = 0f;
+    }
 
     internal static bool Ready(Agent agent)
         => agent is { IsActive: true, IsDormant: false } && agent.Player?.HealthController?.IsAlive == true
@@ -47,12 +65,14 @@ internal sealed class PatrolMedicalCare
             return;
         }
 
+        FollowUp = false;
         bool canUseFirstAid = med.FirstAid.CanUseByTime();
         Need best = Need.None;
         double bestHp = -1;
         Meds selected = null;
         EBodyPart target = default;
-        bool scanned = false, wounded = false;
+        bool scanned = false, wounded = false, surgicalKitReady = false;
+        bool? readyAtCover = null;
         try
         {
             foreach (var part in Parts)
@@ -63,8 +83,9 @@ internal sealed class PatrolMedicalCare
                 bool heavy = health.FindActiveEffect<IHeavyBleeding>(part) != null;
                 bool light = health.FindActiveEffect<ILightBleeding>(part) != null;
                 bool fracture = health.FindActiveEffect<IFracture>(part) != null;
-                wounded |= !destroyed && missing >= 1;
-                if (!heavy && !light && !fracture && !destroyed && missing < 1) continue;
+                if (_repairedPart == part && (destroyed || missing <= 0)) _repairedPart = null;
+                wounded |= !destroyed && missing > 0;
+                if (!heavy && !light && !fracture && !destroyed && missing <= 0) continue;
                 if (!scanned)
                 {
                     player.InventoryController.GetAcceptableItemsNonAlloc<Meds>(MedicalLootReserve.Carried, _items);
@@ -79,9 +100,12 @@ internal sealed class PatrolMedicalCare
                     bool isSurgery = item.HealthEffectsComponent.DamageEffects.ContainsKey(EDamageEffectType.DestroyedPart)
                         && destroyed && part != EBodyPart.Head && part != EBodyPart.Chest;
                     Need priority = Need.None;
-                    if (isSurgery && now >= med.SurgicalKit._nextPosibleUseTime
-                        && Treats(item, EDamageEffectType.DestroyedPart, available)) priority = Need.Surgery;
-                    if (canUseFirstAid)
+                    if (isSurgery)
+                    {
+                        if (now >= med.SurgicalKit._nextPosibleUseTime && Treats(item, EDamageEffectType.DestroyedPart, available))
+                            priority = Need.Surgery;
+                    }
+                    else if (canUseFirstAid)
                     {
                         double hpSpend = destroyed ? 0 : Math.Min(missing, Math.Max(0, kit?.HpResourceRate ?? 0));
                         if (heavy && Treats(item, EDamageEffectType.HeavyBleeding, available - hpSpend))
@@ -90,11 +114,20 @@ internal sealed class PatrolMedicalCare
                             priority = Need.LightBleed;
                         else if (!destroyed && fracture && Treats(item, EDamageEffectType.Fracture, available - hpSpend))
                             priority = Need.Fracture;
-                        else if (hpSpend >= 1)
-                            priority = part == EBodyPart.Head || part == EBodyPart.Chest ? Need.VitalHp : Need.Hp;
+                        else if (hpSpend > 0)
+                            priority = part == EBodyPart.Head || part == EBodyPart.Chest ? Need.VitalHp
+                                : _repairedPart == part ? Need.RepairedHp : Need.Hp;
                     }
+                    else if (!destroyed && missing > 0 && kit?.HpResourceRate > 0)
+                        FollowUp = true; // Retry the native cooldown without waiting for the next healthy patrol poll.
                     if (priority < best || priority == Need.None || priority == best && missing <= bestHp
                         || !health.CanApplyItem(item, part)) continue;
+                    if (priority == Need.Surgery)
+                    {
+                        surgicalKitReady = true;
+                        readyAtCover ??= Surgery.Prepare(agent, now);
+                        if (!readyAtCover.Value) continue;
+                    }
                     best = priority;
                     bestHp = missing;
                     target = part;
@@ -102,6 +135,7 @@ internal sealed class PatrolMedicalCare
                 }
             }
 
+            if (!surgicalKitReady && Surgery.Requested) Surgery.Cancel();
             if ((activeBleed && best < (heavyBleed ? Need.HeavyBleed : Need.LightBleed) || best == Need.None && wounded)
                 && now >= _nextStim && med.Stimulators.CanUseNow() && TryStim(agent, now, activeBleed)) return;
             if (selected == null)
@@ -109,18 +143,25 @@ internal sealed class PatrolMedicalCare
                 if (activeBleed) ReportBleed(agent, now, "no applicable treatment ready");
                 return;
             }
+            FollowUp = true;
             if (best == Need.Surgery)
             {
                 med.SurgicalKit.CurUsingMeds = selected;
                 med.SurgicalKit._bodyPartToHeal = target;
                 med.SurgicalKit.ApplyToCurrentPart();
+                OwnsTreatment = med.SurgicalKit.Using;
+                if (OwnsTreatment) { _repairedPart = target; Surgery.Started(); }
+                else Surgery.Cancel();
             }
             else
             {
                 med.FirstAid.CurUsingMeds = selected;
                 med.FirstAid._bodyPartToHeal = target;
                 med.FirstAid.TryApplyToCurrentPart();
+                OwnsTreatment = med.FirstAid.Using;
+                if (OwnsTreatment && Surgery.Requested) Surgery.Cancel();
             }
+            if (OwnsTreatment) _keepAwakeUntil = now + 30f;
             Log.Debug($"{agent} patrol medicine: {selected.TemplateId} on {target}, need={best}, started={med.Using}");
         }
         finally { _items.Clear(); }
@@ -143,6 +184,9 @@ internal sealed class PatrolMedicalCare
                 stims.TryApply();
                 if (stims.Using)
                 {
+                    OwnsTreatment = true;
+                    if (Surgery.Requested) Surgery.Cancel();
+                    FollowUp = true;
                     _nextStim = now + Math.Max(10f, buff.Delay + buff.Duration);
                     Log.Debug($"{agent} patrol medicine: {stim.TemplateId} on Chest, need={buff.BuffType}, started=True");
                 }

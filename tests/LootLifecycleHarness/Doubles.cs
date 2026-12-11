@@ -159,8 +159,10 @@ namespace Orbit.Looting
 namespace Orbit.Entities
 {
     public class Entity { public int Id; public float[] TaskScores=new float[4]; }
+    public class CareState { public bool OwnsTreatment; }
     public class Agent : Entity
     {
+        public readonly CareState PatrolCare = new();
         public Agent() { Bot.GetPlayer = Bot.Mover.Player = Player; }
         internal Orbit.Looting.OrbitLootHandler LootHandler
         {

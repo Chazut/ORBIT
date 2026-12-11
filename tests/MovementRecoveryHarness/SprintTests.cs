@@ -93,6 +93,18 @@ internal static class SprintTests
             for(int f=0;f<90;f++){Time.time=f/60f;s.Awake(a);}
             check(a.Player.SprintRequests==1 && a.Player.Physical.Sprinting,"heading uses actual local input, ignoring terrain pitch");
         }
+        {
+            var (system, bot) = Create(new(0,0,30));
+            bot.Player.Physical.Sprinting = true;
+            bot.PatrolCare.OwnsTreatment = true;
+            var route = bot.Movement.Path;
+            for (int frame = 0; frame < 60; frame++) { Time.time = frame / 60f; system.Awake(bot); }
+            check(bot.Player.InputDirection.y > 0 && bot.Movement.Path == route && !bot.Player.Physical.Sprinting,
+                "patrol medicine keeps forward movement on the same route at walking speed");
+            bot.PatrolCare.OwnsTreatment = false;
+            for (int frame = 60; frame < 100; frame++) { Time.time = frame / 60f; system.Awake(bot); }
+            check(bot.Player.Physical.Sprinting, "the route may sprint again when the treatment is complete");
+        }
         // Geometry hysteresis: a small fluctuation around the start angle cannot interrupt a run;
         // a real turn still stops it, and an approach cannot restart below the start distance.
         var c=new SprintControl();

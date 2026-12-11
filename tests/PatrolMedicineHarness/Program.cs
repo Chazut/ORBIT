@@ -8,8 +8,8 @@ int checks = 0;
 void Check(bool ok, string why) { if (!ok) throw new Exception(why); checks++; }
 var ifak = new Meds { MedKitComponent = new Kit(200, 50) };
 ifak.HealthEffectsComponent.DamageEffects.Add(EDamageEffectType.HeavyBleeding, new CostSpec(30));
-var care = new PatrolMedicalCare();
 var a = new Agent();
+var care = a.PatrolCare;
 var h = a.Player.HealthController;
 var inv = a.Player.InventoryController;
 var aid = a.Bot.Medecine.FirstAid;
@@ -37,6 +37,10 @@ Check(aid.CurUsingMeds == bandage && aid._bodyPartToHeal == EBodyPart.LeftLeg, "
 h.Effects.Clear();
 var cms = new Meds(); cms.HealthEffectsComponent.DamageEffects[EDamageEffectType.DestroyedPart] = new(1);
 inv.Items.Clear(); inv.Items.Add(cms); care.Check(a, 80);
+var mover = new Orbit.Systems.MovementSystem();
+Check(care.Surgery.Requested && a.Bot.Medecine.SurgicalKit.Calls == 0, "approach or stop before opening a surgical kit");
+care.Surgery.Update(a, mover, 80);
+care.Check(a, 81);
 Check(a.Bot.Medecine.SurgicalKit.Calls == 1 && a.Bot.Medecine.SurgicalKit._bodyPartToHeal == EBodyPart.LeftLeg, "surgery uses native surgical action");
 h.Refuse = true; care.Check(a, 90);
 Check(a.Bot.Medecine.SurgicalKit.Calls == 1 && aid.Calls == 3, "refused treatment cannot start");
@@ -60,6 +64,7 @@ bool Control(float elapsed, bool comet, bool combat=false, bool fire=false, bool
 Check(Control(0,true) && !Control(14.99f,false) && Control(15,false), "skip grace only with COMET");
 Check(Control(0,true,true) && Control(0,true,fire:true), "declined higher layers hand back despite last tick's combat and under-fire memory");
 Check(!Control(40,true,usingMeds:true) && !Control(40,true,hands:true), "genuine treatment retains the hands");
+CareScenarios.Run(Check);
 var old = PatrolHandoff.Bind(false, typeof(string));
 Check(!old.Installed && old.For("p") == HandoffCapabilities.None, "older SAIN retains vanilla handoff");
 var native = PatrolHandoff.Bind(false, typeof(NativePatrolApi));
