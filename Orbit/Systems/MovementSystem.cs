@@ -375,16 +375,14 @@ public partial class MovementSystem
     {
         // Replanning is still travel. Stopped made GotoObjectiveAction fail the
         // objective while its asynchronous replacement path was still queued.
-        ResetPath(agent, MovementStatus.Moving);
-
         if (agent.Movement.Retry >= RetryLimit)
         {
             Log.Debug($"{agent} movement failed due to exhausting the retry limits");
-            agent.Movement.Failures.FailedRoute(agent.Position);
-            agent.Movement.Status = MovementStatus.Failed;
+            FailStalledRoute(agent);
             return;
         }
 
+        ResetPath(agent, MovementStatus.Moving);
         ScheduleMoveJob(agent, destination);
         agent.Movement.Retry++;
         Log.Debug($"MOVEMENT RETRY: {agent} action=queued retry={agent.Movement.Retry} revision={agent.Movement.PathRevision} target={destination} status={agent.Movement.Status}");
@@ -2601,7 +2599,7 @@ public partial class MovementSystem
                 case HardStuckStatus.Teleport when stuck.Timer >= FailedDelay:
                     Log.Debug($"{agent} is hard stuck, giving up.");
                     stuck.Status = HardStuckStatus.Failed;
-                    ResetPath(agent, MovementStatus.Failed);
+                    FailStalledRoute(agent);
                     break;
                 case HardStuckStatus.Failed:
                 default:

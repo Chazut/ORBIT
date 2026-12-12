@@ -291,6 +291,21 @@ internal static class PerformanceJournal
         string profile = null, bool always = false, bool details = false)
         => Enabled ? new WorkScope(phase, kind, subject, squad, profile, always, details) : default;
 
+    // Keep the existing aggregate phase. Report only slow individuals, without double-counting
+    // nested timers. A collection during the batch is context, not attribution of the pause.
+    internal static void NativeMovement(string profile, long start, int batchGc)
+    {
+        var ms = Milliseconds(Stopwatch.GetTimestamp() - start);
+        if (!Enabled || ms < 2d) return;
+        AddEvent(new JournalEvent
+        {
+            Kind = "native-ghost-move", Frame = Time.frameCount, RecordedAt = Time.realtimeSinceStartup,
+            RaidSeconds = RaidSeconds(Time.realtimeSinceStartup), ProfileId = profile, SquadId = -1,
+            Detail = GC.CollectionCount(0) != batchGc ? "collection during batch" : "no collection observed",
+            DurationMs = ms
+        });
+    }
+
     internal static void DeathTrace(string profile, GhostDeathTrace.Death details)
     {
         if (!Enabled) return;

@@ -606,10 +606,9 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     {
                         if (TryStartVoronLoot(agent)) break;
                         if (waypointSystem.DeferRefusedLoot(agent, objective.Location)) break;
-                        // MovementSystem's HardStuck escalation ran out (recalc → teleport → giving up) and
-                        // reset path to Failed. The bot is jammed against geometry.
+                        // A refused ledge, a partial route and exhausted corpse probes can all end here.
                         objective.Status = ObjectiveStatus.Failed;
-                        Log.Debug($"{agent} movement Failed en-route to {objective.Location} — HardStuck giving up");
+                        Log.Debug($"{agent} movement Failed en-route to {objective.Location} reason={(agent.Movement.Status == MovementStatus.Failed ? "route" : "corpse-probes")}");
                         TrackArrivalFailure(agent, objective.Location);
                     }
                     // Stuck-at-destination guard: BSG's BotMover reports Reached but our euclidean radius

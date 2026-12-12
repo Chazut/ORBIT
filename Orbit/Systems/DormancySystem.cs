@@ -399,7 +399,15 @@ public partial class DormancySystem
         {
             _nativeMoveScratch.Clear();
             _nativeMoveScratch.AddRange(_vanillaDormant);
-            for (var i = 0; i < _nativeMoveScratch.Count; i++) _nativeGhosts.Move(_nativeMoveScratch[i]);
+            bool trace = PerformanceJournal.Enabled;
+            var gcStart = trace ? System.GC.CollectionCount(0) : 0;
+            for (var i = 0; i < _nativeMoveScratch.Count; i++)
+            {
+                var bot = _nativeMoveScratch[i];
+                var start = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                _nativeGhosts.Move(bot);
+                if (trace) PerformanceJournal.NativeMovement(bot?.ProfileId, start, gcStart);
+            }
         }
         if (!_pollPacing.Allowed()) return;
 
