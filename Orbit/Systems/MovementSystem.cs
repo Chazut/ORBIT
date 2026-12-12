@@ -1795,20 +1795,25 @@ public partial class MovementSystem
         }
         stuck.IdleRescueLastObservedAt = Time.time;
         var objective = agent.Objective;
-        if (objective?.Status is ObjectiveStatus.Finished or ObjectiveStatus.Looting or ObjectiveStatus.Extracting)
+        // A failed dispatch only warrants a connectivity check. A missing objective
+        // must never by itself trigger a relocation or reuse a previous escape plan.
+        bool missing = objective?.Location == null;
+        if (objective?.Status is ObjectiveStatus.Finished or ObjectiveStatus.Looting or ObjectiveStatus.Extracting
+            || missing && !(agent.Squad?.ConsecutiveDispatchFailures >= 3))
         {
             stuck.IdleRescueSince = -1f;
             stuck.IdleRescueIntent = false;
             stuck.LocalEscape.Reset();
             return;
         }
-        if (objective?.Status == ObjectiveStatus.Moving && objective.Location != null)
+        if (missing && stuck.IdleRescueIntent)
         {
-            stuck.IdleRescueIntent = true;
+            stuck.IdleRescueIntent = false;
+            stuck.IdleRescueSince = -1f;
+            stuck.LocalEscape.Reset();
         }
-        // A squad that cannot obtain any usable objective still needs a way off its stranded chunk.
-        if (agent.Squad?.ConsecutiveDispatchFailures > 0) stuck.IdleRescueIntent = true;
-        if (!stuck.IdleRescueIntent) return;
+        if (!missing && objective.Status == ObjectiveStatus.Moving) stuck.IdleRescueIntent = true;
+        if (!missing && !stuck.IdleRescueIntent) return;
         var pos = agent.Position;
         if (stuck.IdleRescueSince < 0f || (pos - stuck.IdleRescueAnchor).sqrMagnitude > IdleRescueNoMoveRadiusSqr)
         {
@@ -1820,8 +1825,7 @@ public partial class MovementSystem
         var threshold = agent.Movement.Failures.RepeatedFailures(pos) ? 8f : IdleRescueThresholdSeconds;
         if (Time.time - stuck.IdleRescueSince < threshold || !stuck.Recovery.ProbeDue(pos)) return;
 
-        var goal = objective?.Location;
-        Vector3? target = goal == null ? null : KeyedExfilAccess.Destination(goal);
+        Vector3? target = missing ? null : KeyedExfilAccess.Destination(objective.Location);
         var nearby = TryNearbyEscape(agent, target, out var landing);
         if (nearby == EscapeResult.Pending) return;
         if (nearby == EscapeResult.Found)
@@ -1831,15 +1835,7 @@ public partial class MovementSystem
         }
         // All nearby same-floor and supported adjacent-floor candidates were checked before the
         // older, wider same-floor search is allowed to run. No target is abandoned by either path.
-        if (target.HasValue)
-        {
-            if (!RescueTeleportToConnectedPoint(agent, target.Value)) RescueTeleportNearSquadmate(agent);
-        }
-        else
-        {
-            stuck.Recovery.BeginProbe(pos);
-            stuck.Recovery.ProbeFailed();
-        }
+        if (target.HasValue && !RescueTeleportToConnectedPoint(agent, target.Value)) RescueTeleportNearSquadmate(agent);
         stuck.IdleRescueSince = Time.time;
         stuck.IdleRescueAnchor = agent.Position;
     }

@@ -9,7 +9,7 @@ public sealed class MemberWaypointRejections
 {
     private const float RetryCooldown = 15f;
     private const float MinimumRetryDelay = 3f;
-    private enum Reason { Route, Door, Temporary, Edge, LootRoute }
+    private enum Reason { Route, Door, Temporary, Edge, BlockedEdge, LootRoute }
     private struct Entry
     {
         public Vector3 Origin, Target;
@@ -18,7 +18,7 @@ public sealed class MemberWaypointRejections
     }
     private readonly Dictionary<int, Entry> entries = new();
     private static bool Active(Entry e, Vector3 origin, float now)
-        => (e.Reason == Reason.LootRoute || now < e.Until)
+        => (e.Reason is Reason.LootRoute or Reason.BlockedEdge || now < e.Until)
             && (now < e.Minimum || (origin - e.Origin).sqrMagnitude < (e.Reason == Reason.Edge ? 4f : 25f));
     private readonly List<int> expired = new();
     public bool Contains(int id, Vector3 origin, float now)
@@ -30,24 +30,49 @@ public sealed class MemberWaypointRejections
         entries.Remove(id); return false;
     }
     internal bool ContainsEdge(int id, Vector3 origin, float now)
-        => entries.TryGetValue(id, out var e) && e.Reason == Reason.Edge && Active(e, origin, now);
+        => entries.TryGetValue(id, out var e) && e.Reason is (Reason.Edge or Reason.BlockedEdge) && Active(e, origin, now);
     public void DoorOpened(int id){if(entries.TryGetValue(id,out var e)&&e.Reason == Reason.Door)entries.Remove(id);}
     public void ClearTemporary(int id){if(entries.TryGetValue(id,out var e)&&e.Reason == Reason.Temporary)entries.Remove(id);}
     public bool Reject(int id, Vector3 origin, float now, bool door=false)
         => Record(id, origin, now, RetryCooldown, MinimumRetryDelay, door ? Reason.Door : Reason.Route);
-    public bool RejectEdge(int id, Vector3 origin, float now)
-        => Record(id, origin, now, 10f, 0f, Reason.Edge);
+    private readonly Dictionary<int, Entry> edgeAttempts = new();
+
+    internal bool BlockedApproach(int id, Vector3 origin, float now)
+        => entries.TryGetValue(id, out var e) && e.Reason is (Reason.BlockedEdge or Reason.LootRoute)
+            && Active(e, origin, now);
+
+    public bool RejectEdge(int id, Vector3 origin, float now) => RejectEdge(id, origin, now, origin);
+
+    public bool RejectEdge(int id, Vector3 origin, float now, Vector3 target)
+    {
+        if (Contains(id, origin, now)) return false;
+        // A second independent refusal from this landing needs a different approach.
+        if (edgeAttempts.TryGetValue(id, out var prior) && now >= prior.Minimum && now <= prior.Until &&
+            (origin - prior.Origin).sqrMagnitude < 25f && (target - prior.Target).sqrMagnitude < 4f)
+        {
+            edgeAttempts.Remove(id);
+            return Record(id, origin, now, RetryCooldown, MinimumRetryDelay, Reason.BlockedEdge, target);
+        }
+        if (edgeAttempts.Count >= 64) edgeAttempts.Clear();
+        edgeAttempts[id] = new Entry { Origin = origin, Target = target, Minimum = now + 3f, Until = now + 60f };
+        return Record(id, origin, now, 10f, 0f, Reason.Edge, target);
+    }
     public bool RejectLootRoute(int id, Vector3 origin, Vector3 target, float now)
         => Record(id, origin, now, RetryCooldown, MinimumRetryDelay, Reason.LootRoute, target);
 
     public void AccessOpenedNear(Vector3 door)
     {
+        expired.Clear();
+        foreach (var pair in edgeAttempts)
+            if ((door - pair.Value.Target).sqrMagnitude <= 144f || (door - pair.Value.Origin).sqrMagnitude <= 144f)
+                expired.Add(pair.Key);
+        foreach (int id in expired) edgeAttempts.Remove(id);
         if (entries.Count == 0) return;
         expired.Clear();
         foreach (var pair in entries)
         {
             var e = pair.Value;
-            if (e.Reason == Reason.LootRoute &&
+            if (e.Reason is (Reason.LootRoute or Reason.BlockedEdge or Reason.Edge) &&
                 ((door - e.Target).sqrMagnitude <= 144f || (door - e.Origin).sqrMagnitude <= 144f))
                 expired.Add(pair.Key);
         }

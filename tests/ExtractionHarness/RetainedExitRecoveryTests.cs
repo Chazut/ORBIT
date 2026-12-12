@@ -9,6 +9,22 @@ static class RetainedExitRecoveryTests
 {
     internal static void Run(Action<bool,string> check)
     {
+        // Customs: losing a loot objective must also cancel rescue intent left by the old walk.
+        {
+            var s = new Scenario();
+            var bot = s.Add(true, new(226,0,0), ObjectiveStatus.None);
+            bot.Objective.Location = null;
+            bot.Stuck.IdleRescueIntent = true;
+            bot.Stuck.IdleRescueLastObservedAt = 0f;
+            s.Squad.ConsecutiveDispatchFailures = 55;
+            for (int tick = 0; tick < 900; tick++)
+            {
+                Time.time = tick * .1f;
+                s.Movement.RescueTick(bot);
+            }
+            check(!bot.Stuck.IdleRescueIntent, "A missing destination cancels the last walk's rescue intent");
+            check(s.Movement.RecoveryPathQueries == 0, "A stationary bot without a destination needs no escape path");
+        }
         foreach(var solo in new[]{true,false})
         foreach(var ghost in new[]{true,false})
         {

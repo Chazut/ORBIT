@@ -50,10 +50,21 @@ internal static class Raid299Tests
             bot.Squad.ConsecutiveDispatchFailures = 8;
             var external = Bot(); external.Bot.Position = new(100, 0, 100); external.Squad.Id = 2;
             system.SetAgents(new() { bot, external }); system._humanPlayers.Add(external.Player);
+            // No objective on a connected mesh is a scheduling problem, not an island.
+            for (var i = 0; i < 900; i++)
+            {
+                Time.time = i * .1f; Time.frameCount++;
+                system.Idle(bot);
+            }
+            check(bot.Player.Teleports == 0 && NavMesh.PathCalls > 0, "Connected idle bots stay in place after null dispatches");
+
+            // Now isolate each stationary landing while keeping the next candidate reachable.
+            NavMesh.PathResult = (from, to) => (from - bot.Position).sqrMagnitude < .01f
+                ? NavMeshPathStatus.PathPartial : NavMeshPathStatus.PathComplete;
             var times = new List<float>(); var previous = 0;
             for (var i = 0; i <= 6000; i++)
             {
-                Time.time = i * .1f; Time.frameCount++;
+                Time.time = 90f + i * .1f; Time.frameCount++;
                 system.Idle(bot); system.SpawnTick(bot, new() { bot, external });
                 if (bot.Player.Teleports > previous)
                 {

@@ -40,6 +40,7 @@ public partial class WaypointSystem
                     && (!IsSquadPmc(squad) || !MultiStepAccess.CanForceUnlock(door))) return false;
         foreach (var member in squad.Members)
             if (member?.Bot != null && !member.Bot.IsDead && !member.ValueSkippedPoiIds.Contains(point.Id)
+                && !member.AccessRejectedPoiIds.BlockedApproach(point.Id, member.Position, Time.time)
                 && GotoObjectiveAction.IsLootableForAgent(member, point)) return true;
         return false;
     }
