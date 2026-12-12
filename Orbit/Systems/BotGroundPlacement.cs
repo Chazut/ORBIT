@@ -1,5 +1,6 @@
 using EFT;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace Orbit.Systems;
 
@@ -142,8 +143,8 @@ internal static class BotGroundPlacement
     /// of at most 45 degrees (a steep stair run sprinted down), or <see cref="TryResolve"/> certifies the
     /// landing (up to <see cref="LedgeMaxDrop"/>, kept below the 0.75 m below-anchor margin plus the
     /// 0.5 m NavMesh sample and the drop 0.65 s of free fall covers). No floor, or a deeper one, is a
-    /// ledge, unless a knee-high obstacle blocks the step anyway. One ray per sample (three per call when the
-    /// floor is there), two more when a ledge is suspected, no allocation.
+    /// ledge unless a knee-high obstacle blocks the step or physical support spans a narrow collider seam.
+    /// The ordinary path still uses one ray per sample and no allocations.
     /// </summary>
     /// <param name="point">The probed point that failed (the edge to avoid when this returns true).</param>
     /// <param name="reason"><c>no-floor</c> or <c>unsafe-drop</c> when this returns true.</param>
@@ -189,12 +190,42 @@ internal static class BotGroundPlacement
         // A knee-high obstacle between the feet and the probe means the body collides before it steps
         // (a probe inside a mesh wall or pillar has no floor under it, and CheckSphere cannot see it).
         var knee = Vector3.up * LedgeKneeHeight;
-        if (Physics.Linecast(feet + knee, point + knee, mask, QueryTriggerInteraction.Ignore))
+        if (Physics.Linecast(feet + knee, point + knee, mask, QueryTriggerInteraction.Ignore)
+            || (reason == "no-floor" && HasLandingSeamSupport(feet, point, mask)))
         {
             reason = null;
             return false;
         }
         return true;
+    }
+
+    // The Customs lab stairs and the landing are separate colliders. A thin ray can reach the
+    // storey below through their joint. Require support on BOTH sides along the actual step,
+    // a contact at the joint and a mesh point at foot level. A sphere alone can catch a cliff lip.
+    private static bool HasLandingSeamSupport(Vector3 feet, Vector3 point, int mask)
+    {
+        var direction = (point - feet).normalized;
+        var origin = point + Vector3.up * 0.5f;
+        // A very narrow joint can span one stair riser (Resort). If either tread is farther
+        // away, require a nearly flush landing on both sides (Customs).
+        if (!HasTreads(origin, direction * 0.045f, mask, 0.32f)
+            && !HasTreads(origin, direction * 0.12f, mask, 0.08f)) return false;
+
+        const float meshRadius = 0.15f;
+        return Physics.SphereCast(origin, 0.08f, Vector3.down, out var joint, 0.82f, mask, QueryTriggerInteraction.Ignore)
+            && joint.normal.y >= 0.7f && Mathf.Abs(joint.point.y - point.y) <= 0.32f
+            && NavMesh.SamplePosition(point, out var mesh, meshRadius, NavMesh.AllAreas)
+            && (mesh.position - point).sqrMagnitude <= meshRadius * meshRadius;
+    }
+
+    private static bool HasTreads(Vector3 origin, Vector3 offset, int mask, float maxRise)
+    {
+        float height = origin.y - 0.5f;
+        return Physics.Raycast(origin + offset, Vector3.down, out var far, 0.5f + maxRise, mask, QueryTriggerInteraction.Ignore)
+            && far.normal.y >= 0.7f && Mathf.Abs(far.point.y - height) <= maxRise
+            && Physics.Raycast(origin - offset, Vector3.down, out var near, 0.5f + maxRise, mask, QueryTriggerInteraction.Ignore)
+            && near.normal.y >= 0.7f && Mathf.Abs(near.point.y - height) <= maxRise
+            && Mathf.Abs(far.point.y - near.point.y) <= maxRise;
     }
 
     /// <summary>One ray: is there any floor within <paramref name="range"/> metres below the feet?</summary>
