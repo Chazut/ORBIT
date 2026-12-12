@@ -103,6 +103,31 @@ Check(system.Attraction(squad,new(1,1)).magnitude==0,"Wrong type gets no attract
 Check(system.GetPositiveForceZoneAnchors(squad).Count==0,"Wrong type gets no kill main");
 squad.Leader.Bot.Profile.Info.Settings.Role=WildSpawnType.pmcUSEC;
 Check(system.Floor(squad,new(4,4))=="2nd-floor","Target cell commits to zone floor");
+// A positive ground-only zone reaches the edge of the Sanatorium. Its floor filter
+// must not shadow the stronger all-floor destination in the centre of the resort.
+var resort = new WaypointSystem("Shoreline");
+var lobby = new Waypoint { Category = WaypointCategory.Synthetic, Position = new(40, .99f, 40) };
+var restricted = new WaypointSystem.Zone(new(1,4), 50, 1, 1, new ZoneScope { FloorId = "base" });
+var open = new WaypointSystem.Zone(new(4,4), 50, 1, 1, new ZoneScope());
+resort.Add(restricted);
+Check(!resort.HasReachedZoneFloor(squad,lobby,lobby.Position),"Overlapping ground zone alone restricts the landing");
+resort.Add(open);
+Check(resort.Floor(squad,new(4,4)) == null && resort.HasReachedZoneFloor(squad,lobby,lobby.Position),
+    "Sanatorium all-floor destination overrides the weaker ground-only influence");
+Check(resort.Floor(squad,new(1,4)) == "base","Stronger ground-only anchor still owns its floor");
+var reversed = new WaypointSystem("Shoreline");
+reversed.Add(open);
+reversed.Add(restricted);
+Check(reversed.Floor(squad,new(4,4)) == null && reversed.Floor(squad,new(1,4)) == "base","Order does not affect the stronger zone");
+foreach (bool first in new[] { true, false })
+{
+    var tied = new WaypointSystem("Shoreline");
+    var local = new WaypointSystem.Zone(new(4,4), 50, 1, 1, new ZoneScope { FloorId = "base" });
+    tied.Add(first ? open : local);
+    tied.Add(first ? local : open);
+    tied.Add(new WaypointSystem.Zone(new(4,4), 50, 2, 1, new ZoneScope { BotTypes = new[] { "Scav" } }));
+    Check(tied.Floor(squad,new(4,4)) == "base","Explicit floor wins equal strength and ignores other roles");
+}
 var below=new Waypoint{Category=WaypointCategory.Synthetic,Position=new(40,0,40)};
 var upstairs=new Waypoint{Category=WaypointCategory.Synthetic,Position=new(40,4,40)};
 Check(!system.AllowsFloor("2nd-floor",below)&&system.AllowsFloor("2nd-floor",upstairs),"Candidate height filter");

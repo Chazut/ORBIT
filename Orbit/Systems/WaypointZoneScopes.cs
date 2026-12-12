@@ -104,12 +104,15 @@ public partial class WaypointSystem
         string floor = null;
         foreach (var zone in _zones)
         {
-            if (string.IsNullOrEmpty(zone.Scope?.FloorId) || !zone.Scope.Allows(kind)) continue;
+            // An all-floor zone competes on strength too. Otherwise a distant base-only
+            // zone can rule out every upstairs target in the centre of the Resort.
+            if (zone.Scope == null || !zone.Scope.Allows(kind)) continue;
             // Use the closest point in this cell: a small zone near a cell corner still has a floor.
             var closest = new Vector2(Mathf.Clamp(zone.Coords.x, coords.x - .5f, coords.x + .5f),
                 Mathf.Clamp(zone.Coords.y, coords.y - .5f, coords.y + .5f));
             var strength = ZoneStrength(zone, closest);
-            if (strength <= best) continue;
+            if (strength <= 0f || strength < best) continue;
+            if (strength == best && !string.IsNullOrEmpty(floor)) continue;
             best = strength;
             floor = zone.Scope.FloorId;
         }
