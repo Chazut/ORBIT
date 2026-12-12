@@ -207,6 +207,10 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         Stats.LastMaxPerSlotSeen = 0f;
         Stats.LastHadBypassItem = false;
         Stats.UncollectedMedicines = 0;
+        _currentSourceRoot = null;
+        _inspected.Clear();
+        _eligibleFollowers.Clear();
+        ReviewedCorpse = false;
         _swappedWeaponIds.Clear();
         _allowWeaponSwapPath = false;
         BumpLootActivity();
@@ -258,7 +262,17 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                     break;
                 case LootKind.Corpse:
                     if (loot is Corpse corpse)
+                    {
                         await LootCorpseAsync(corpse, ct);
+                        CheckSession(ct);
+                        try { await ReviewCorpseRemainder(ct); }
+                        catch (System.OperationCanceledException) { throw; }
+                        catch (System.Exception e)
+                        {
+                            // A failed preview must not invalidate committed loot transfers.
+                            Log.Warning($"Corpse remainder review skipped for {Nick}: {e.Message}");
+                        }
+                    }
                     else
                         Log.Warning($"OrbitLootHandler.RunAsync({Nick}): kind=Corpse but target is {loot?.GetType().Name}");
                     break;
@@ -299,6 +313,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             // the main thread.
             if (FinishSession(ct))
             {
+                _inspected.Clear();
                 var elapsed = Time.realtimeSinceStartup - sw;
                 Log.Debug($"OrbitLootHandler.RunAsync({Nick}): done in {elapsed:F1}s, kind={kind}, target={targetName}, ItemsTaken={Stats.LastItemsTaken} (was {takenBefore})");
             }
@@ -973,6 +988,12 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
         }
 
+        if (corpseArmorItem != null) _inspected[corpseArmorItem] = EquipmentSlot.ArmorVest;
+        if (corpseHelmetItem != null) _inspected[corpseHelmetItem] = EquipmentSlot.Headwear;
+        if (corpseRigItem != null) _inspected[corpseRigItem] = EquipmentSlot.TacticalVest;
+        if (corpseBackpackItem != null) _inspected[corpseBackpackItem] = EquipmentSlot.Backpack;
+        if (corpseHeadsetItem != null) _inspected[corpseHeadsetItem] = EquipmentSlot.Earpiece;
+
         // Phase 2: synchronous WouldSwap pre-check on every corpse weapon. No BSG tx is fired. Keeps the
         // highest-scoring accepted weapon as the single swap candidate; all others (rejected or not-best) are
         // queued for mod-stripping.
@@ -985,6 +1006,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             WeaponSwapper.WouldSwapResult verdict;
             using (TransitionPerformance.Measure(TransitionPhase.LootEvaluate))
                 verdict = WeaponSwapper.WouldSwap(_bot, weaponRoot, _currentSourceRoot, _lootedItemIds, DormantMode);
+            _inspected[weaponRoot] = null;
             Log.Debug($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase2 pre-eval {sourcePath} → {weaponRoot.LocalizedName()} would-swap={verdict.WouldSwap} score={verdict.CandidateScore:F1}");
             if (!verdict.WouldSwap)
             {
@@ -1584,6 +1606,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             Log.Warning($"OrbitLootHandler.Pickup({Nick}): inventoryController={inventoryController != null}, item={item != null} — abort");
             return false;
         }
+        if (CurrentTargetKind == LootKind.Corpse) _inspected[item] = null;
         name = item.LocalizedName();
         price = ItemPriceLookup.GetPrice(item);
         pricePerSlot = ItemPriceLookup.GetPricePerSlot(item);

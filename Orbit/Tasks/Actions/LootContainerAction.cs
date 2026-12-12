@@ -224,6 +224,25 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
                     break;
                 case WaypointCategory.ContainerLoot:
                 case WaypointCategory.Corpse:
+                    if (location.Category == WaypointCategory.Corpse && agent.LootHandler?.ReviewedCorpse == true && agent.Squad != null)
+                    {
+                        bool available = false;
+                        foreach (var member in agent.Squad.Members)
+                        {
+                            if (member?.Bot == null || member.Bot.IsDead) continue;
+                            if (member != agent && !member.ValueSkippedPoiIds.Contains(location.Id) &&
+                                agent.LootHandler.HasCorpseRemainderFor(member)) available = true;
+                            else member.ValueSkippedPoiIds.Add(location.Id);
+                        }
+                        if (!available)
+                        {
+                            agent.Squad.CompletedPoiIds.Add(location.Id);
+                            if (agent.Squad.Objective.Location == location && !AnyOtherMemberWorkingCorpse(agent, location))
+                                agent.Squad.Objective.Duration = 0;
+                        }
+                        Log.Debug($"{agent} reviewed {location} for squadmates, useful remainder={available}");
+                        break;
+                    }
                     if (state.ItemsTaken)
                     {
                         // One member's surplus medicine may cover a different member's shortage.

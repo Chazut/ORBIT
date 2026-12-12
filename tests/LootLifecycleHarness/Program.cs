@@ -413,6 +413,24 @@ static class Program
             Check(wp.Tracked(w) && a.ValueSkippedPoiIds.Contains(w.Id),"value skip preserves world item");
             Check(!a.Squad.CompletedPoiIds.Contains(w.Id),"value skip not globally blacklisted");
 
+            foreach (bool stillUseful in new[] {true,false})
+            {
+                (a,w,wp,action,h)=Setup(ghost,WaypointCategory.Corpse);
+                var next=new Agent { Id=2,Squad=a.Squad };
+                var extra=new Agent { Id=3,Squad=a.Squad };
+                a.Squad.Members.Add(next);
+                a.Squad.Members.Add(extra);
+                h.ReviewedCorpse=true;
+                if (stillUseful) h.Eligible.Add(next.Id);
+                h.Stats.UncollectedMedicines=1;
+                h.Stats.LastItemsTaken=true;
+                h.LootTaskRunning=false;
+                action.Update();
+                Check(a.ValueSkippedPoiIds.Contains(w.Id) && extra.ValueSkippedPoiIds.Contains(w.Id),
+                    "A leftover bandage cannot invite the same looter or a stocked teammate");
+                Check(next.ValueSkippedPoiIds.Contains(w.Id)!=stillUseful && a.Squad.CompletedPoiIds.Contains(w.Id)!=stillUseful,
+                    "Only an eligible follower keeps the corpse open");
+            }
             foreach (bool tookOtherLoot in new[] {true,false})
             {
                 (a,w,wp,action,h)=Setup(ghost,WaypointCategory.ContainerLoot);

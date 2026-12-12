@@ -52,6 +52,7 @@ namespace EFT
     public enum WildSpawnType { Pmc,Scav,assault=Scav }
     public class BotOwner
     {
+        public bool IsDead;
         public Orbit.Entities.Player GetPlayer;
         public GameObject gameObject=>GetPlayer.gameObject;
         public Profile Profile = new(); public Memory Memory = new(); public Steering Steering = new();
@@ -133,6 +134,9 @@ namespace Orbit.Looting
     public static class LootConfig { public static float LootTimeout=180,ExtractAtLootValuePmc=1000; }
     public class OrbitLootHandler : ILootHandler
     {
+        internal bool ReviewedCorpse;
+        internal readonly HashSet<int> Eligible = new();
+        internal bool HasCorpseRemainderFor(Orbit.Entities.Agent member) => Eligible.Contains(member.Id);
         internal float CorpseLootReachSqr;
         internal static OrbitLootHandler ForBot(EFT.BotOwner bot)
             => bot.GetPlayer.gameObject.GetComponent<OrbitLootHandler>() ?? bot.GetPlayer.gameObject.AddComponent<OrbitLootHandler>();
