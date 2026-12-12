@@ -49,6 +49,7 @@
     <Compile Include="../../Orbit/Systems/AvoidPoints.cs" />
     <Compile Include="../../Orbit/Systems/WaypointSystem.LootEdge.cs" />
     <Compile Include="../../Orbit/Systems/DoorOpenRefusals.cs" />
+    <Compile Include="../../Orbit/Navigation/EscortProgress.cs" />
     <Compile Include="../../Orbit/Navigation/MemberWaypointRejections.cs" />
     <Compile Include="../../Orbit/Systems/OrbitMovementRecovery.cs" Link="OrbitMovementRecovery.cs" />
     <Compile Include="../NavigationHarness/Doubles.cs" Link="Doubles.cs" />

@@ -193,6 +193,18 @@ internal sealed class CorpseEscort
         if (!Active) return false;
         if (agent == Looter || InFlight(agent) || !Available(agent)) return true;
 
+        if (agent.EscortProgress.Released(agent.Position, Time.time))
+        {
+            if (_slots.TryGetValue(agent,out var expired))
+            {
+                if (expired.Assigned != null && agent.Objective.Location == expired.Assigned)
+                    Resume(squad,agent,waypoints);
+                ForgetSlot(squad,agent,expired);
+                _slots.Remove(agent);
+                Log.Debug($"{agent} corpse escort released: no reachable position, resume={agent.Objective.Location}");
+            }
+            return false;
+        }
         if (!_slots.TryGetValue(agent, out var slot))
             _slots[agent] = slot = new Slot { Layout = memberIndex + Random.Range(0, 16) };
         if (Time.time < slot.NextUpdate) return true;
@@ -243,7 +255,7 @@ internal sealed class CorpseEscort
                 _occupied, slot.Rejected, slot.Layout, out var cover, maxPaths: 6))
         {
             // Do not send an escort to an unvalidated point or keep pathfinding every tick.
-            slot.NextUpdate = Time.time + 8f;
+            slot.NextUpdate = Time.time + 4f;
             slot.Anchor = anchor;
             // Stop the previous mission's move order even during the delay before our one retry.
             slot.Failures++;
@@ -252,6 +264,7 @@ internal sealed class CorpseEscort
             return true;
         }
 
+        agent.EscortProgress.Reachable();
         ForgetSlot(squad, agent, slot);
         slot.Assigned = waypoints.CreateCorpseEscortWaypoint(cover.Position);
         slot.Anchor = anchor;
@@ -277,6 +290,15 @@ internal sealed class CorpseEscort
     private static void WaitLocally(Squad squad, Agent agent, Slot slot, Vector3 anchor, bool atBody,
         WaypointSystem waypoints, bool final = true)
     {
+        agent.EscortProgress.Waiting(agent.Position, Time.time);
+        if (slot.Assigned != null && agent.Objective.Location == slot.Assigned &&
+            (slot.Assigned.Position - agent.Position).sqrMagnitude < 1f && slot.Failures > 1)
+        {
+            slot.Anchor = anchor;
+            slot.AtBody = atBody;
+            slot.WaitingFallback = final;
+            return;
+        }
         ForgetSlot(squad, agent, slot);
         slot.Assigned = waypoints.CreateCorpseEscortWaypoint(agent.Position);
         slot.Anchor = anchor;

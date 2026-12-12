@@ -31,6 +31,22 @@ void Check(bool value, string message) { if (!value) throw new Exception(message
     Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far+Vector3.up),"rescue clears the failure");
     Time.time = streetClock;
 }
+{
+    var waiting = new EscortProgress();
+    var origin = new Vector3(3,9.3f,4);
+    waiting.Waiting(origin,0);
+    waiting.Waiting(origin,7);
+    Check(!waiting.Released(origin,7.99f) && waiting.Released(origin,8),"new looter cannot renew the same wait");
+    Check(waiting.Released(origin+Vector3.up,22) && !waiting.Released(origin+Vector3.up*5,23),"actual progress allows escort again");
+    waiting.Waiting(origin,25);
+    Check(waiting.Released(origin,34) && !waiting.Released(origin,80),"bounded retry after a long hold");
+    waiting.Waiting(origin,81);
+    waiting.Reachable();
+    Check(!waiting.Released(origin,95),"a verified position cancels the hold");
+    var denied = new MemberWaypointRejections();
+    for (int i=0;i<140;i++) denied.RejectLootRoute(i,origin,origin,0);
+    Check(denied.Contains(0,origin,20) && !denied.Contains(0,origin+Vector3.up*6,20),"dense loot preserves route refusals until movement");
+}
 var avoidedEdges = new AvoidPoints();
 var longPath = new[] { Vector3.zero, new Vector3(150, 0, 0) };
 avoidedEdges.Add(new Vector3(95, 0, 0));

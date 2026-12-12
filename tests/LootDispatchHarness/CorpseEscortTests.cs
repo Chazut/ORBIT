@@ -126,6 +126,23 @@ static class CorpseEscortTests
             owner.IsActive=false;Time.time+=1;st.Tick(s);
             check(!s.CorpseEscort.Active && owner.Objective.Location==corpse && owner.LootHandler.LootTaskRunning,"escort cancellation leaves running loot action in charge of its transfer");
         }
+        foreach(var ghost in new[]{false,true})
+        {
+            var(s,wp,st,anchor,corpse)=Setup(ghost);
+            NavMesh.Reachable=(from,to)=>false;
+            st.Tick(s);
+            var member=s.Members[0];
+            var slot=member.Objective.Location;
+            check(slot!=null && slot.Name=="CorpseEscort" && slot.Position.Equals(member.Position),"disconnected escort holds locally");
+            Time.time+=4.1f;
+            st.Tick(s);
+            check(member.Objective.Location==slot,"one retry reuses the hold without a fake arrival");
+            Time.time+=4.1f;
+            st.Tick(s);
+            check(member.Objective.Location!=slot && !s.CorpseEscort.UpdateMember(s,member,0,wp),"unreachable escort stops holding even if looter is still busy");
+            check(s.CorpseEscort.Active && s.CorpseEscort.Looter==s.Members[2],"release leaves looter in charge");
+            NavMesh.Reset();
+        }
         CoverChecks(check);
     }
 

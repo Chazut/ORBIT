@@ -84,7 +84,16 @@ public sealed class MemberWaypointRejections
     private bool Record(int id, Vector3 origin, float now, float delay, float minimum, Reason reason, Vector3 target = default)
     {
         if (Contains(id, origin, now)) return false;
-        if (entries.Count >= 64)
+        // On Streets one disconnected floor can expose over 100 points. Reclaim
+        // old approaches before evicting an active per-member route verdict.
+        if (entries.Count >= 64 && (entries.Count & 31) == 0)
+        {
+            expired.Clear();
+            foreach (var pair in entries)
+                if (!Active(pair.Value,origin,now)) expired.Add(pair.Key);
+            foreach (int key in expired) entries.Remove(key);
+        }
+        if (entries.Count >= 192)
         {
             int oldest = 0; float until = float.MaxValue;
             foreach (var e in entries) if (e.Value.Until < until) { oldest = e.Key; until = e.Value.Until; }

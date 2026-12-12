@@ -255,7 +255,7 @@ public sealed partial class NativeGhostSystem
             CustomRole = IsCustomRole(bot),
             CouldStandBy = bot.StandBy.CanDoStandBy,
             NextDecision = Time.time + (bot.Id & 7) * DecisionInterval / 8f,
-            ReportAt = Time.time + 30f,
+            ReportAt = Time.time + 30f + (bot.Id & 15) * .125f,
             Decision = bot.Brain.LastDecision.HasValue
                 ? CustomAction(bot.Brain.LastDecision.Value) ?? bot.Brain.LastDecision.Value.ToString() : null,
             Navigation = new NativeGhostNavigation(bot, _doors),

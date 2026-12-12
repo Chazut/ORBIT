@@ -22,6 +22,7 @@ public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskSc
     internal BaseBrain ManagedBrain;
     public bool IsLeader;
     public Squad Squad;
+    internal readonly Orbit.Navigation.EscortProgress EscortProgress = new();
 
     /// <summary>
     /// AI-limiter dormancy: the bot's GameObject is disabled (no BSG/SAIN cost) while ORBIT keeps thinking

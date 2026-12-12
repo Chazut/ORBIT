@@ -124,6 +124,7 @@ namespace Orbit.Entities
         public readonly List<int> OwnKillCorpseIds=new();
         public int OwnKillCorpseLocId; // Compiles historical dispatch for the baseline replay.
         public HashSet<int> ValueSkippedPoiIds=new();
+        internal readonly Orbit.Navigation.EscortProgress EscortProgress=new();
         public readonly Orbit.Navigation.MemberWaypointRejections AccessRejectedPoiIds=new();
         public Orbit.Looting.OrbitLootHandler LootHandler;
         public Vector3 Position { get=>Bot.Position;set=>Bot.Position=value; }
