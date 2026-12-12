@@ -51,6 +51,33 @@ internal static class StairLandingTests
             "No route retry at the lower end of the last Resort riser");
         NavMesh.Sampler = null;
 
+        // A slightly different angle can hit a beam 57 cm below the joint, producing
+        // unsafe-drop instead of no-floor. Both upper surfaces must still be present.
+        var lab = new Vector3(81.3342f, 4.644205f, -143.7571f);
+        var approach = new Vector3(-.289385f, 0f, -.957213f);
+        foreach (var mode in new[] { "beam", "reverse", "actual-drop", "high-lip", "no-contact", "lower-only" })
+        {
+            Physics.Reset();
+            Physics.FloorY = 4.66824f;
+            NavMesh.Available = true;
+            Physics.Support = (origin, radius) =>
+            {
+                float d = Vector3.Dot(origin - lab, approach);
+                float y = d < 0 ? 4.6446f : 4.66636f;
+                if (radius > 0) y = mode == "no-contact" ? 4.07726f : 4.6633f;
+                else if (MathF.Abs(d) < .005f || mode == "lower-only" || mode == "actual-drop" && d > 0)
+                    y = 4.07726f;
+                else if (mode == "high-lip" && d > 0) y += .18f;
+                return new RaycastHit { point = new Vector3(origin.x, y, origin.z),
+                    normal = Vector3.up, distance = origin.y - y - radius };
+            };
+            var dir = mode == "reverse" ? approach * -1f : approach;
+            var position = lab - dir * .45f;
+            if (mode == "reverse") position.y = 4.73f;
+            bool refused = BotGroundPlacement.IsLedgeAhead(new Player { Position = position }, dir, .45f, out _, out _);
+            check(refused == (mode != "beam" && mode != "reverse"), $"Customs beam: {mode}");
+        }
+
         // Customs, Abandoned Lab. The centre ray reaches the lower storey through
         // a gap between colider_ladder2 and custom_Abandoned_Lab_exterior_COLLIDER.
         var seam = new Vector3(81.35914f, 4.64286f, -143.7025f);
