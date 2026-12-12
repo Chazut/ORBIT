@@ -201,7 +201,7 @@ namespace SPT.Reflection.Patching
 }
 
 namespace Orbit.Helpers {public static class PerfMonitor {public static int NavJobsQueuedPeak,SpawnIslandProbes;}}
-namespace Orbit.Navigation {public enum WaypointCategory{Synthetic,Exfil,Corpse} public class Waypoint {public int Id;public UnityEngine.Vector3 Position;}}
+namespace Orbit.Navigation {public enum WaypointCategory{Synthetic,Exfil,Corpse,LooseLoot,ContainerLoot} public class Waypoint {public int Id;public UnityEngine.Vector3 Position;}}
 namespace Orbit.Systems {
  public class WaypointSystem {
   internal readonly FrameSearchQueue SearchQueue=new();

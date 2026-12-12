@@ -891,6 +891,12 @@ public partial class MovementSystem
             var objective = agent.Objective;
             bool preciseArrival = agent.PatrolCare.Surgery.Requested || objective?.Status == ObjectiveStatus.Moving
                 && (objective.Location?.Category == WaypointCategory.Corpse || objective.WallApproach?.Stand != null);
+            // The broad stop radius can end a loot trip a few steps below a landing. Keep walking
+            // to the final path corner until level with it. Leave horizontal reach and sight to the loot action.
+            if (objective?.Status == ObjectiveStatus.Moving
+                && objective.Location?.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot
+                && Mathf.Abs(moveVector.y) > 0.35f)
+                preciseArrival = true;
             var stopRadiusSqr = preciseArrival ? CornerWalkEpsSqr : TargetEpsSqr;
             if ((movement.Path[movement.CurrentCorner] - agent.Player.Position).sqrMagnitude <= stopRadiusSqr)
             {

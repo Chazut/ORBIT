@@ -114,6 +114,7 @@ Check(recovery.BeginProbe(new(14,132,10)),"meaningful physical movement permits 
     DirectionalMineSafety.Block = route=>false;
     NavMesh.Sample=(p,r)=>new(p.x,0,p.z);
 }
+StairArrivalTests.Run(Check);
 ReturnTests.Run(Check);
 IdleTests.Run(Check, args.Contains("--baseline-idle"));
 Raid150Tests.Run(Check);
