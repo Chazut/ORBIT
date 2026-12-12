@@ -14,6 +14,23 @@ using UnityEngine;
 int checks = 0;
 void Check(bool value, string message) { if (!value) throw new Exception(message); checks++; }
 
+{
+    float streetClock = Time.time;
+    var history = new MovementFailureHistory();
+    var edgePoint = new Vector3(-192.78f,3.46f,328.64f);
+    var far = new Vector3(-154,2.09f,201);
+    Time.time = 10;
+    Check(!history.SameTruncatedEnd(edgePoint,far),"first partial route gets another chance");
+    Time.time += .02f;
+    Check(history.SameTruncatedEnd(edgePoint,far),"identical Streets dead end must stop");
+    Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far),"different floor is progress");
+    Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far+Vector3.up),"new destination");
+    Time.time += 4;
+    Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far+Vector3.up),"temporary obstruction expires");
+    history.Reset();
+    Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far+Vector3.up),"rescue clears the failure");
+    Time.time = streetClock;
+}
 var avoidedEdges = new AvoidPoints();
 var longPath = new[] { Vector3.zero, new Vector3(150, 0, 0) };
 avoidedEdges.Add(new Vector3(95, 0, 0));

@@ -343,6 +343,34 @@ public partial class MovementSystem
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void RetryShortPath(Agent agent, Vector3 end)
+    {
+        var movement = agent.Movement;
+        if (!movement.Failures.SameTruncatedEnd(end, movement.Target))
+        {
+            MoveRetry(agent, movement.Target);
+            return;
+        }
+        Log.Debug($"{agent} truncated path repeated: end={end} target={movement.Target} ghost={agent.IsDormant}");
+        FailStalledRoute(agent);
+    }
+
+    private static void FailStalledRoute(Agent agent)
+    {
+        var position = agent.Position;
+        var failures = agent.Movement.Failures;
+        failures.FailedRoute(position);
+        ResetPath(agent, MovementStatus.Failed);
+        if (!failures.RepeatedFailures(position)) return;
+        // A fresh objective can reset the ordinary idle timer every few frames.
+        // Keep the existing safe, paced search across those objective changes.
+        var stuck = agent.Stuck;
+        stuck.IdleRescueAnchor = position;
+        stuck.IdleRescueSince = Time.time - IdleRescueThresholdSeconds;
+        stuck.IdleRescueLastObservedAt = Time.time;
+        stuck.IdleRescueIntent = true;
+    }
+
     private void MoveRetry(Agent agent, Vector3 destination)
     {
         // Replanning is still travel. Stopped made GotoObjectiveAction fail the
@@ -562,18 +590,27 @@ public partial class MovementSystem
 
         if (dist <= step)
         {
-            // Final corner reached — same truncated-path retry rule as the live walker.
-            transform.position = corner;
             if ((movement.Target - corner).sqrMagnitude > TargetEpsSqr)
             {
-                MoveRetry(agent, movement.Target);
+                RetryShortPath(agent, corner);
                 return;
             }
+            transform.position = corner;
             Log.Debug($"{agent} ghost movement destination reached");
             ResetPath(agent);
             return;
         }
 
+        // Do not pile the whole sleeping squad onto one disconnected boundary.
+        // Ordinary arrivals, including shared objectives, keep their original radius.
+        if (dist < 2f && movement.CurrentCorner + 1 == movement.Path.Length &&
+            (movement.Target - corner).sqrMagnitude > TargetEpsSqr && agent.Squad != null)
+            foreach (var mate in agent.Squad.Members)
+                if (mate != agent && mate.IsDormant && (mate.Position - corner).sqrMagnitude < 1f)
+                {
+                    RetryShortPath(agent,corner);
+                    return;
+                }
         var next = pos + toCorner * (step / dist);
         var grounded = Orbit.Navigation.GhostPathHeight.Project(next, Time.time, Time.frameCount, ref movement.NextGhostHeightCheck);
         if (Mathf.Abs(grounded.y - next.y) >= .3f && Time.time >= movement.NextGhostHeightLog)
@@ -902,7 +939,7 @@ public partial class MovementSystem
             {
                 if ((movement.Target - movement.Path[movement.CurrentCorner]).sqrMagnitude > TargetEpsSqr)
                 {
-                    MoveRetry(agent, movement.Target);
+                    RetryShortPath(agent, movement.Path[movement.CurrentCorner]);
                     return;
                 }
 

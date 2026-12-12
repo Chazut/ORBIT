@@ -38,7 +38,7 @@ public partial class MovementSystem
         {
             // The same route led to the same ledge twice; ask the objective for a new destination instead.
             movement.Target = target;
-            ResetPath(agent, MovementStatus.Failed);
+            FailStalledRoute(agent);
             return;
         }
         MoveRetry(agent, target);

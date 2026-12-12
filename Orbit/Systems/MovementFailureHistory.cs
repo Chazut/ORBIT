@@ -9,7 +9,20 @@ internal sealed class MovementFailureHistory
     private float _lastFailure = -1f;
     private int _failures;
 
-    internal void Reset() { _failures = 0; _lastFailure = -1f; }
+    private Vector3 _end, _goal;
+    private float _endAt = -1f;
+
+    internal void Reset() { _failures = 0; _lastFailure = _endAt = -1f; }
+
+    internal bool SameTruncatedEnd(Vector3 end, Vector3 goal)
+    {
+        bool repeated = _endAt >= 0f && Time.time >= _endAt && Time.time - _endAt < 3f &&
+            (end - _end).sqrMagnitude <= .25f && (goal - _goal).sqrMagnitude <= .25f;
+        _end = end;
+        _goal = goal;
+        _endAt = Time.time;
+        return repeated;
+    }
 
     internal void FailedRoute(Vector3 position)
     {

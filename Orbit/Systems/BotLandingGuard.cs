@@ -38,7 +38,7 @@ internal static class BotLandingGuard
     {
         internal Vector3 Origin;
         internal Vector3 LastChecked;
-        internal int Candidate, Attempts, Probes;
+        internal int Candidate, Attempts, Probes, LateralProbes;
         internal float RetryAt, LogAt, Started;
     }
     private static readonly Dictionary<BotOwner, WakeSearch> WakeSearches = new();
@@ -218,7 +218,11 @@ internal static class BotLandingGuard
             // its own bodies on the first batch, not wait through three inner rings.
             var ring=index%4;
             var radius = ring==0 ? .5f : ring==1 ? 1f : ring==2 ? 2f : WakeRadius;
-            var angle = index / 4 * Mathf.PI / 4f;
+            // A stationary sleeper used to retry the same 32 samples indefinitely.
+            // Offset later sweeps to find narrow strips between the original spokes.
+            var sweep = search.LateralProbes / 32;
+            if (probe != 0) search.LateralProbes++;
+            var angle = index / 4 * Mathf.PI / 4f + (sweep % 4) * Mathf.PI / 16f;
             var candidate = index==32 ? origin : origin + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
             // Ghost bodies can be above the mesh within the permitted floor band.
             // A .35 m sample discarded those meshes before the .65 m floor check.
