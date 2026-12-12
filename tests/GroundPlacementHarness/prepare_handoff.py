@@ -16,8 +16,9 @@ public class AICoreLayer<T>(string name) { public int Priority=20; public string
 namespace Orbit.Brain {
 internal class HandoffAgent {
  public bool IsActive=true,IsDormant=false;public EFT.BotOwner Bot=new();public UnityEngine.Vector3 Position=>Bot.GetPlayer.Position;
- public HandoffStuck Stuck=new();
+ public HandoffStuck Stuck=new(); public HandoffCare PatrolCare=new();
 }
+internal class HandoffCare { public int Releases; public void Release() => Releases++; }
 internal class HandoffStuck { public OrbitMovementRecovery Recovery=new(); }
 internal class OrbitBrainLayer(HandoffAgent agent) {
  private EFT.BotOwner BotOwner => agent.Bot;

@@ -272,6 +272,7 @@ public class Plugin : BaseUnityPlugin
 
         // Custom factions borrow these brains. Rogues use their own opt-out; Gluhar and his scouts
         // remain excluded by role. Keep native LootPatrol on these shared brains for excluded bots.
+        brains.Add(nameof(BsgBrain.Killa));
         brains.Add(nameof(BsgBrain.ExUsec));
         brains.Add(nameof(BsgBrain.BossGluhar));
         brains.Add(nameof(BsgBrain.FollowerGluharScout));

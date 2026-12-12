@@ -117,10 +117,18 @@ public class OrbitBrainLayer : CustomLayer
         }
     }
 
+    private static bool IsPlayerScav(Profile profile) => profile != null &&
+        (profile.WillBeAPlayerScav() || !string.IsNullOrEmpty(profile.Info?.MainProfileNickname) ||
+         profile.Info?.Nickname?.Contains(" (") == true);
+
     private static bool IsExcludedRole(BotOwner botOwner)
     {
         var role = botOwner?.Profile?.Info?.Settings?.Role;
         if (!role.HasValue) return false;
+
+        // A player scav may borrow Killa's brain. Never claim its native owner or other roles.
+        if (botOwner.Brain?.BaseBrain?.ShortName() == nameof(Orbit.Interop.BsgBrain.Killa) &&
+            (role.Value != EFT.WildSpawnType.assault || !IsPlayerScav(botOwner.Profile))) return true;
 
         // White Tusks always keep ISB's behaviour, independently of the takeover toggle.
         if (IsbRolePolicy.IsWhiteTusk((int)role.Value))
@@ -134,6 +142,7 @@ public class OrbitBrainLayer : CustomLayer
         // fall through to the toggle logic below.
         switch (role.Value)
         {
+            case EFT.WildSpawnType.bossKilla:
             case EFT.WildSpawnType.bossGluhar:
             case EFT.WildSpawnType.followerGluharScout:
                 return true;
@@ -160,7 +169,7 @@ public class OrbitBrainLayer : CustomLayer
 
         if (_vanillaScavs && role.Value.IsScav())
         {
-            var isPlayerScav = botOwner?.Profile != null && botOwner.Profile.WillBeAPlayerScav();
+            var isPlayerScav = IsPlayerScav(botOwner?.Profile);
             if (!isPlayerScav) return true;
         }
 

@@ -23,6 +23,7 @@ internal static class HandoffTests
             mover.Pause=true;var layer=new OrbitBrainLayer(agent);layer.Handoff();
             check((agent.Position-position).sqrMagnitude==0,$"handoff preserves body position: {history} {position.x}");
             check(mover.NativePlacements==0 && agent.Bot.GetPlayer.Teleports==0,"handoff never invokes native relocation or teleport fallback");
+            check(agent.PatrolCare.Releases==1,"patrol treatment releases ownership before the combat layer starts");
             check(!agent.IsActive && !mover.Pause && mover.Stops==1,"native layer gets released movement and a cleared old route");
             check((mover.PositionOnWayInner-position).sqrMagnitude<.01f,"native path starts at current local navigation point");
             check(!recovery.HasAnchor,"handoff cannot certify a stable recovery anchor");
