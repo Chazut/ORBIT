@@ -33,6 +33,24 @@ internal static class StairLandingTests
             }
         }
 
+        // A probe from the lower tread sees the sloped mesh 17 cm away in 3D.
+        // Querying between the measured treads keeps a tight radius without rejecting it.
+        var lower = new Vector3(-203.3666f, 7.17530f, -101.62024f);
+        var probe = new Vector3(-203.80196f, lower.y, -101.50642f);
+        Physics.Support = (origin, radius) =>
+        {
+            if (radius == 0 && MathF.Abs(origin.x - probe.x) < .01f) return null;
+            var y = origin.x < probe.x || radius > 0 ? 7.48198f : 7.17518f;
+            return new RaycastHit { point = new Vector3(origin.x, y, origin.z),
+                normal = Vector3.up, distance = origin.y - y - radius };
+        };
+        NavMesh.Sampler = (p, r) => p.y < 7.25f
+            ? new Vector3(-203.6717f, 7.286945f, -101.520004f)
+            : new Vector3(-203.76656f, 7.39761f, -101.520004f);
+        check(!BotGroundPlacement.IsLedgeAhead(new Player { Position = lower }, probe - lower, .45f, out _, out _),
+            "No route retry at the lower end of the last Resort riser");
+        NavMesh.Sampler = null;
+
         // Customs, Abandoned Lab. The centre ray reaches the lower storey through
         // a gap between colider_ladder2 and custom_Abandoned_Lab_exterior_COLLIDER.
         var seam = new Vector3(81.35914f, 4.64286f, -143.7025f);

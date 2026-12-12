@@ -201,30 +201,35 @@ internal static class BotGroundPlacement
 
     // The Customs lab stairs and the landing are separate colliders. A thin ray can reach the
     // storey below through their joint. Require support on BOTH sides along the actual step,
-    // a contact at the joint and a mesh point at foot level. A sphere alone can catch a cliff lip.
+    // a contact at the joint and a mesh point between the treads. A sphere alone can catch a cliff lip.
     private static bool HasLandingSeamSupport(Vector3 feet, Vector3 point, int mask)
     {
         var direction = (point - feet).normalized;
         var origin = point + Vector3.up * 0.5f;
         // A very narrow joint can span one stair riser (Resort). If either tread is farther
         // away, require a nearly flush landing on both sides (Customs).
-        if (!HasTreads(origin, direction * 0.045f, mask, 0.32f)
-            && !HasTreads(origin, direction * 0.12f, mask, 0.08f)) return false;
+        if (!HasTreads(origin, direction * 0.045f, mask, 0.32f, out var middle)
+            && !HasTreads(origin, direction * 0.12f, mask, 0.08f, out middle)) return false;
 
+        // The mesh slopes between treads. The feet can still be on the lower one.
+        var centre = new Vector3(point.x, middle, point.z);
         const float meshRadius = 0.15f;
         return Physics.SphereCast(origin, 0.08f, Vector3.down, out var joint, 0.82f, mask, QueryTriggerInteraction.Ignore)
             && joint.normal.y >= 0.7f && Mathf.Abs(joint.point.y - point.y) <= 0.32f
-            && NavMesh.SamplePosition(point, out var mesh, meshRadius, NavMesh.AllAreas)
-            && (mesh.position - point).sqrMagnitude <= meshRadius * meshRadius;
+            && NavMesh.SamplePosition(centre, out var mesh, meshRadius, NavMesh.AllAreas)
+            && (mesh.position - centre).sqrMagnitude <= meshRadius * meshRadius;
     }
 
-    private static bool HasTreads(Vector3 origin, Vector3 offset, int mask, float maxRise)
+    private static bool HasTreads(Vector3 origin, Vector3 offset, int mask, float maxRise, out float middle)
     {
+        middle = 0f;
         float height = origin.y - 0.5f;
-        return Physics.Raycast(origin + offset, Vector3.down, out var far, 0.5f + maxRise, mask, QueryTriggerInteraction.Ignore)
-            && far.normal.y >= 0.7f && Mathf.Abs(far.point.y - height) <= maxRise
-            && Physics.Raycast(origin - offset, Vector3.down, out var near, 0.5f + maxRise, mask, QueryTriggerInteraction.Ignore)
-            && near.normal.y >= 0.7f && Mathf.Abs(near.point.y - height) <= maxRise
+        if (!Physics.Raycast(origin + offset, Vector3.down, out var far, 0.5f + maxRise, mask, QueryTriggerInteraction.Ignore)
+            || !Physics.Raycast(origin - offset, Vector3.down, out var near, 0.5f + maxRise, mask, QueryTriggerInteraction.Ignore))
+            return false;
+        middle = (near.point.y + far.point.y) * 0.5f;
+        return far.normal.y >= 0.7f && near.normal.y >= 0.7f
+            && Mathf.Abs(far.point.y - height) <= maxRise && Mathf.Abs(near.point.y - height) <= maxRise
             && Mathf.Abs(far.point.y - near.point.y) <= maxRise;
     }
 
