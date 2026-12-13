@@ -383,7 +383,9 @@ public class OrbitBrainLayer : CustomLayer
         {
             bool btrDanger = false;
             try { btrDanger = BotOwner.BewareBTR?.ShallRunAway() == true; } catch { }
-            if (btrDanger || _nativeDangerLayer) _nativeDangerGrace.Observe(Time.time);
+            // AvoidDanger has higher priority. When we are polled it has already declined
+            // this tick. Its cached name can persist until we take over again.
+            if (btrDanger) _nativeDangerGrace.Observe(Time.time);
             if (_nativeDangerGrace.Blocks(Time.time))
             {
                 if (Time.time >= _dangerReportAt)

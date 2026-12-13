@@ -1,6 +1,20 @@
 namespace Orbit
 {
-    internal static class Plugin { internal static bool CometLoaded { get; set; } }
+    internal static class Plugin
+    {
+        internal static bool CometLoaded { get; set; }
+        internal static readonly Handoff TacticalHandoff = new();
+    }
+    internal class Handoff
+    {
+        internal bool Standalone => false;
+        internal Interop.HandoffCapabilities For(string id) =>
+            Plugin.CometLoaded ? Interop.HandoffCapabilities.Recovery : 0;
+    }
+}
+namespace Orbit.Interop
+{
+    internal enum HandoffCapabilities { Recovery = 1 }
 }
 namespace Orbit.Sain
 {

@@ -63,7 +63,14 @@ namespace Orbit.Entities
         public Loot LootHandler = new();
         public Squad Squad;
         public Stuck Stuck = new();
+        public PatrolTreatment PatrolCare = new();
         public object Position => this;
+    }
+    public class PatrolTreatment
+    {
+        public bool OwnsTreatment;
+        public void ObserveHands(bool medicine, bool hands) { }
+        public void Release() => OwnsTreatment = false;
     }
     public class Squad { public List<Agent> Members=new(); }
     public class Stuck { public Recovery Recovery=new(); }

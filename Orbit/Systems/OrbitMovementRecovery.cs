@@ -23,7 +23,9 @@ internal sealed class OrbitMovementRecovery
     private readonly Vector3[] _rescuePoints = new Vector3[16];
     private readonly float[] _rescueTimes = new float[16];
     private int _rescueCount, _rescueIndex;
-    internal bool HandoffPending { get; private set; }
+    // Animation can run between registration and the first layer selection.
+    // Constrain the very first native fallback just like a later handoff.
+    internal bool HandoffPending { get; private set; } = true;
     private float _nextHandoffProbe, _nextHandoffReport;
 
     // Support-loss tracking; the trigger names are what the recovery log lines print.
