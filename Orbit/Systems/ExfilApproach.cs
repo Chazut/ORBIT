@@ -143,7 +143,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
                 if (_lastStall is { } previous && (previous - feet).sqrMagnitude <= 25f
                     && _progress.TryBlockedStep(feet, out var blocked, _walkedPath))
                 {
-                    agent.Stuck.Recovery.Avoid.Add(blocked);
+                    agent.Stuck.Recovery.Avoid.AddHint(blocked);
                     Report("detour", $"repeated physical stall feet={feet} avoid={blocked}");
                 }
                 _lastStall = feet;

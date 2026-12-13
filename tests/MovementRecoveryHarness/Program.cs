@@ -132,6 +132,30 @@ Check(recovery.BeginProbe(new(14,132,10)),"meaningful physical movement permits 
     Check(!stop.Parked(departure, 1400, false, 900), "no stale samples after a gap");
     Check(!stop.Parked(departure, 0, true, 900), "a new raid starts guarded");
 }
+{
+    float previous = Time.time;
+    Time.time = 721;
+    var warnings = new AvoidPoints();
+    var sill = new Vector3(103.77f, .61f, -15.03f);
+    var route = new[] { new Vector3(104f,.61f,-15.16f), new Vector3(101.73f,-.09f,-13.56f) };
+    warnings.AddHint(sill);
+    Check(warnings.Touches(route, out _), "Umov: try a detour around a refused sill first");
+    Time.time = 730;
+    warnings.AddHint(new Vector3(103.77f,.62f,-15.02f));
+    Time.time = 732;
+    Check(!warnings.Active && !warnings.Touches(route, out _), "blocked extraction cannot renew a provisional step");
+    warnings.AddHint(sill);
+    var away = new[] { sill, sill + new Vector3(.9f,.6f,0) };
+    Check(!warnings.Touches(away, out _), "allow a route leaving the warning along a rising step");
+    warnings.Add(sill);
+    for (int i = 0; i < 16; i++) warnings.AddHint(new Vector3(i*3,0,0));
+    Time.time = 900;
+    warnings.AddHint(sill);
+    Check(warnings.Touches(away, out _), "a fall upgrades the hint for 180s and cannot be displaced by hints");
+    Time.time = 913;
+    Check(!warnings.Active, "a hint cannot renew a real fall either");
+    Time.time = previous;
+}
 StairArrivalTests.Run(Check);
 ReturnTests.Run(Check);
 IdleTests.Run(Check, args.Contains("--baseline-idle"));

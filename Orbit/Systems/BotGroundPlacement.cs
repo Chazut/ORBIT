@@ -191,12 +191,39 @@ internal static class BotGroundPlacement
         // (a probe inside a mesh wall or pillar has no floor under it, and CheckSphere cannot see it).
         var knee = Vector3.up * LedgeKneeHeight;
         if (Physics.Linecast(feet + knee, point + knee, mask, QueryTriggerInteraction.Ignore)
-            || HasLandingSeamSupport(feet, point, mask, reason == "no-floor"))
+            || HasLandingSeamSupport(feet, point, mask, reason == "no-floor")
+            || reason == "unsafe-drop" && HasSupportedSill(feet, point, mask))
         {
             reason = null;
             return false;
         }
         return true;
+    }
+
+    // A thin threshold may expose a lower collider between two supported steps.
+    // Require a top contact at the joint and floor beyond it, not just a mesh
+    // polygon that extends over the edge or a sphere clipping the near side.
+    private static bool HasSupportedSill(Vector3 feet, Vector3 point, int mask)
+    {
+        var direction = (point - feet).normalized;
+        var origin = point + Vector3.up * .5f;
+        const float span = .07f;
+        if (!Physics.Raycast(origin - direction * span, Vector3.down, out var near, .82f, mask, QueryTriggerInteraction.Ignore)
+            || !Physics.Raycast(origin + direction * span, Vector3.down, out var far, .82f, mask, QueryTriggerInteraction.Ignore)
+            || near.normal.y < .7f || far.normal.y < .7f
+            || Mathf.Abs(near.point.y - feet.y) > .32f || Mathf.Abs(far.point.y - feet.y) > .32f
+            || Mathf.Abs(far.point.y - near.point.y) > .32f) return false;
+
+        float top = Mathf.Max(near.point.y, far.point.y);
+        if (!Physics.SphereCast(origin, .08f, Vector3.down, out var joint, .82f, mask, QueryTriggerInteraction.Ignore)
+            || joint.normal.y < .7f || Mathf.Abs(joint.point.y - top) > .055f
+            || !Physics.Raycast(origin + direction * .24f, Vector3.down, out var beyond, .82f, mask, QueryTriggerInteraction.Ignore)
+            || beyond.normal.y < .7f || Mathf.Abs(beyond.point.y - far.point.y) > .09f) return false;
+
+        var middle = new Vector3(point.x, (near.point.y + far.point.y) * .5f, point.z);
+        return NavMesh.SamplePosition(middle, out var mesh, .16f, NavMesh.AllAreas)
+            && (mesh.position - middle).sqrMagnitude <= .16f * .16f
+            && OrbitMovementRecovery.OnMeshAt(beyond.point);
     }
 
     // The Customs lab stairs and the landing are separate colliders. A thin ray can reach the

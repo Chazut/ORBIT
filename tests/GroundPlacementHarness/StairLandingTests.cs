@@ -7,6 +7,35 @@ internal static class StairLandingTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        // Reconstruct the two observed approach heights at the Streets planter.
+        // The narrow collider gap and lower hit are synthetic, not a map dump.
+        var sill = new Vector3(103.77f, .61f, -15.03f);
+        var travel = (sill - new Vector3(103.47f, .61f, -14.69f)).normalized;
+        foreach (var reverse in new[] { false, true })
+        foreach (var mode in new[] { "supported", "missing-far", "edge", "lower", "wall", "other-floor", "bad-contact" })
+        {
+            Physics.Reset();
+            var dir = reverse ? travel * -1f : travel;
+            var start = sill - dir * .45f;
+            if (reverse) start.y = .33f;
+            NavMesh.Available = true;
+            NavMesh.Sampler = (p,r) => p.y < .15f ? null :
+                mode == "other-floor" ? p - Vector3.up * 3f : p;
+            Physics.Support = (origin, radius) =>
+            {
+                float d = Vector3.Dot(origin - sill, dir);
+                float y = d < 0 ? start.y : reverse ? .61f : .33f;
+                if (radius > 0) y = mode == "bad-contact" ? .33f : .61f;
+                else if (MathF.Abs(d) < .02f) y = start.y - .85f;
+                else if (mode == "missing-far" && d > 0 || mode == "edge" && d > .15f) return null;
+                else if (mode == "lower" && d > 0) y = start.y - .51f;
+                return new RaycastHit { point = new Vector3(origin.x, y, origin.z),
+                    normal = mode == "wall" && d > .02f ? dir : Vector3.up, distance = origin.y - y - radius };
+            };
+            check(BotGroundPlacement.IsLedgeAhead(new Player { Position = start }, dir, .45f, out _, out _) ==
+                (mode != "supported"), $"Streets sill reverse={reverse}: {mode}");
+        }
+
         // Shoreline west fire escape. The last two boxes differ in height by one step
         // and a vertical ray can pass between them at the top corner.
         var west = new Vector3(-203.79747f, 7.3711133f, -101.50863f);
