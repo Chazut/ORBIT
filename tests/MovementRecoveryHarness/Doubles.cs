@@ -51,7 +51,8 @@ namespace UnityEngine.AI
 namespace EFT
 {
     public class Profile {public string Nickname="Test";}
-    public class BotOwner { public Lay BotLay=new();public AIData AIData=new();public AimManager AimingManager=new();public void SetPose(float p)=>GetPlayer.PoseLevel=p; public Profile Profile=new();public int Id;public bool IsDead; public Transform Transform=new();public Vector3 Position {get=>Transform.position;set=>Transform.position=value;} public BotMover Mover; private Player _player;public Player GetPlayer=>_player??=new(){Owner=this};public void SetPlayer(Player p)=>_player=p; public Memory Memory=new(); }
+    public class TestBrain { public object BaseBrain = new(); }
+    public class BotOwner { public TestBrain Brain=new(); public Lay BotLay=new();public AIData AIData=new();public AimManager AimingManager=new();public void SetPose(float p)=>GetPlayer.PoseLevel=p; public Profile Profile=new();public int Id;public bool IsDead; public Transform Transform=new();public Vector3 Position {get=>Transform.position;set=>Transform.position=value;} public BotMover Mover; private Player _player;public Player GetPlayer=>_player??=new(){Owner=this};public void SetPlayer(Player p)=>_player=p; public Memory Memory=new(); }
     public class Memory { public bool IsUnderFire; public object GoalEnemy; }
     public class Health { public bool IsAlive=true; }
     public class Transform { public Vector3 position; public Vector3 forward=new(0,0,1); }
@@ -189,14 +190,48 @@ namespace Orbit.Core
         public Orbit.Entities.Agent GetAgent(EFT.BotOwner bot)=>bot==null?null:Agents.GetValueOrDefault(bot.Id);
     }
 }
+public enum EBtrState { Stop, StopPaid, Running }
+namespace EFT.Vehicle
+{
+    public class BTRVehicle { public EFT.Transform transform = new(); public EBtrState BtrState; }
+    public class BtrController
+    {
+        public static BtrController Instance;
+        public BTRVehicle BtrVehicle;
+    }
+}
+public class BotBewareBTR
+{
+    public EFT.BotOwner _owner = new();
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public bool ShallRunAway()
+    {
+        var btr = EFT.Vehicle.BtrController.Instance?.BtrVehicle;
+        return btr != null && (btr.transform.position - _owner.Position).sqrMagnitude < 40 * 40;
+    }
+}
+namespace Orbit.Patches
+{
+    internal static class BypassGate
+    {
+        internal static bool IsManaged(EFT.BotOwner owner, object brain) => brain != null;
+    }
+}
 namespace Comfort.Common { public static class Singleton<T> { public static T Instance; } }
 namespace SPT.Reflection.Patching
 {
     public class PatchPrefixAttribute:Attribute { }
+    public class PatchPostfixAttribute:Attribute { }
     public abstract class ModulePatch
     {
         protected abstract MethodBase GetTargetMethod();
-        public void Enable()=>new Harmony(GetType().FullName).Patch(GetTargetMethod(),new HarmonyMethod(GetType().GetMethod("Prefix")));
+        public void Enable()
+        {
+            var pre = GetType().GetMethod("Prefix");
+            var post = GetType().GetMethod("Postfix");
+            new Harmony(GetType().FullName).Patch(GetTargetMethod(),
+                pre == null ? null : new HarmonyMethod(pre), post == null ? null : new HarmonyMethod(post));
+        }
     }
 }
 

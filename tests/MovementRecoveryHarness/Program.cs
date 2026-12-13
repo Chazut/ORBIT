@@ -116,13 +116,36 @@ Check(recovery.BeginProbe(new(14,132,10)),"meaningful physical movement permits 
 }
 {
     var stop = new BtrStopWatch();
+    var native = new BotBewareBTR();
+    var vehicle = new EFT.Vehicle.BTRVehicle { BtrState = EBtrState.StopPaid };
+    EFT.Vehicle.BtrController.Instance = new() { BtrVehicle = vehicle };
+    var before = Time.time;
+    Check(native.ShallRunAway(), "unpatched game votes solely by radius");
+    new ParkedBtrPatch().Enable();
     // Umov, Streets. The parked vehicle drifted about 20 cm during the two-minute stop.
     for (int i = 0; i <= 120; i++)
     {
         var btr = new Vector3(126.22f - i / 600f, -2.72f, 35.47f);
+        Time.time = 1150 + i;
+        vehicle.transform.position = btr;
+        native._owner.Position = btr + Vector3.forward * 31;
+        Check(native.ShallRunAway() == (i < 4), "Harmony applies the stop check to the native proximity vote");
         Check(stop.Parked(btr, 1150 + i, true, 31 * 31) == (i >= 4), "parked BTR releases distant traffic");
         Check(stop.Parked(btr, 1150 + i, true, 6 * 6) == (i >= 10), "close bots have time to clear the vehicle");
     }
+    native._owner.Memory.IsUnderFire = true;
+    Check(native.ShallRunAway(), "do not suppress an under-fire reaction");
+    native._owner.Memory.IsUnderFire = false;
+    native._owner.Brain = null;
+    Check(native.ShallRunAway(), "unmanaged bot retains the original result");
+    native._owner.Brain = new();
+    vehicle.BtrState = EBtrState.Running;
+    Check(native.ShallRunAway(), "protection returns before actual displacement");
+    native._owner.Position += Vector3.forward * 30;
+    Check(!native.ShallRunAway(), "outside the radius the patch never creates a danger");
+    EFT.Vehicle.BtrController.Instance = null;
+    Check(!native.ShallRunAway(), "vehicle teardown");
+    Time.time = before;
     var departure = new Vector3(126.02f, -2.72f, 35.47f);
     Check(!stop.Parked(departure, 1270.1f, false, 900), "departure immediately re-arms protection");
     for (int i = 1; i < 25; i++)
