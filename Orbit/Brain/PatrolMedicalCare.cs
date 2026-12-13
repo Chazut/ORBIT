@@ -25,6 +25,32 @@ internal sealed class PatrolMedicalCare
     internal bool FollowUp { get; private set; }
     internal bool OwnsTreatment { get; private set; }
     private EBodyPart? _repairedPart;
+    private Meds _lastAid;
+    private EBodyPart _lastPart;
+    private float _retryAfter;
+    private double _hpBefore, _stockBefore;
+    private bool _pendingAid;
+    private int _effectsBefore;
+
+    private static int Effects(Agent agent, EBodyPart part)
+    {
+        var health = agent.Player.HealthController;
+        return (health.FindActiveEffect<IFracture>(part) != null ? 1 : 0) |
+            (health.FindActiveEffect<ILightBleeding>(part) != null ? 2 : 0) |
+            (health.FindActiveEffect<IHeavyBleeding>(part) != null ? 4 : 0);
+    }
+
+    private void ObserveResult(Agent agent, float now)
+    {
+        _pendingAid = false;
+        double hp = agent.Player.HealthController.GetBodyPartHealth(_lastPart, false).Current;
+        int effects = Effects(agent, _lastPart);
+        double stock = _lastAid.MedKitComponent?.HpResource ?? _lastAid.StackObjectsCount;
+        bool useful = hp > _hpBefore || (_effectsBefore & ~effects) != 0;
+        Log.Debug($"{agent} patrol medicine result: part={_lastPart}, hp={_hpBefore:F4}->{hp:F4}, effects={_effectsBefore}->{effects}, spent={_stockBefore-stock:F3}, useful={useful}");
+        _retryAfter = useful ? 0f : now + 12f;
+        if (useful) _lastAid = null;
+    }
     private float _keepAwakeUntil;
     internal bool AwaitingCare(float now) => Surgery.Requested || FollowUp && now < _keepAwakeUntil;
     private enum Need { None, Hp, Surgery, RepairedHp, VitalHp, Fracture, LightBleed, HeavyBleed }
@@ -65,6 +91,8 @@ internal sealed class PatrolMedicalCare
             return;
         }
 
+        if (_pendingAid) ObserveResult(agent, now);
+        if (now >= _retryAfter) _lastAid = null;
         FollowUp = false;
         bool canUseFirstAid = med.FirstAid.CanUseByTime();
         Need best = Need.None;
@@ -79,12 +107,16 @@ internal sealed class PatrolMedicalCare
             {
                 var hp = health.GetBodyPartHealth(part, false);
                 double missing = Math.Max(0, hp.Maximum - hp.Current);
+                // Discard float residue, but retain real fractional top-ups after surgery.
+                if (missing < .001) missing = 0;
                 bool destroyed = health.IsBodyPartDestroyed(part);
                 bool heavy = health.FindActiveEffect<IHeavyBleeding>(part) != null;
                 bool light = health.FindActiveEffect<ILightBleeding>(part) != null;
                 bool fracture = health.FindActiveEffect<IFracture>(part) != null;
                 if (_repairedPart == part && (destroyed || missing <= 0)) _repairedPart = null;
-                wounded |= !destroyed && missing > 0;
+                bool retryBlocked = !heavy && !light && !destroyed && _lastAid != null &&
+                    _lastPart == part && _hpBefore == hp.Current && _effectsBefore == (fracture ? 1 : 0);
+                wounded |= !destroyed && missing > 0 && !retryBlocked;
                 if (!heavy && !light && !fracture && !destroyed && missing <= 0) continue;
                 if (!scanned)
                 {
@@ -94,6 +126,7 @@ internal sealed class PatrolMedicalCare
                 foreach (var item in _items)
                 {
                     if (item is Stimulator) continue; // Do not inject a buff just because a limb is damaged.
+                    if (retryBlocked && ReferenceEquals(item, _lastAid)) continue;
                     var kit = item.MedKitComponent;
                     double available = kit?.HpResource ?? item.StackObjectsCount;
                     if (!(available > 0) || double.IsInfinity(available)) continue;
@@ -157,6 +190,12 @@ internal sealed class PatrolMedicalCare
             {
                 med.FirstAid.CurUsingMeds = selected;
                 med.FirstAid._bodyPartToHeal = target;
+                _hpBefore = health.GetBodyPartHealth(target, false).Current;
+                _effectsBefore = Effects(agent, target);
+                _stockBefore = selected.MedKitComponent?.HpResource ?? selected.StackObjectsCount;
+                _lastPart = target;
+                _lastAid = selected;
+                _pendingAid = true;
                 med.FirstAid.TryApplyToCurrentPart();
                 OwnsTreatment = med.FirstAid.Using;
                 if (OwnsTreatment && Surgery.Requested) Surgery.Cancel();

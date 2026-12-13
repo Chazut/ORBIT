@@ -100,9 +100,20 @@ internal static class CareScenarios
             "heal the repaired limb over several native uses, then the remaining wound");
         check(health.Parts[(int)EBodyPart.LeftLeg] == (38f, 38f) && health.Parts[(int)EBodyPart.RightArm] == (50f,50f)
             && supplies.MedKitComponent.HpResource == 25.75f && !care.FollowUp, "only real charges restore the post-surgery maximum");
+        health.Parts[(int)EBodyPart.RightArm] = (49.99999f,50);
+        Tick(79);
+        check(!care.OwnsTreatment && !care.FollowUp, "rounding noise does not trigger a separate heal");
         health.Parts[(int)EBodyPart.Chest] = (49.75f,50);
         Tick(80);
         check(meds.FirstAid._bodyPartToHeal == EBodyPart.Chest && care.OwnsTreatment, "fractional missing HP is eligible");
+        int attempts = meds.FirstAid.Calls;
+        meds.FirstAid.Using = false;
+        care.ObserveHands(false, false);
+        Tick(80.25f);
+        check(meds.FirstAid.Calls == attempts, "unchanged HP pauses the failed item");
+        health.Parts[(int)EBodyPart.Chest] = (45,50);
+        Tick(80.5f);
+        check(meds.FirstAid.Calls == attempts+1, "new damage bypasses the failed item pause");
         care.Release();
         check(!care.OwnsTreatment && !OrbitControlPolicy.CanTakeControl(false, false, false, 20, true, true),
             "a handoff never lets patrol take another controller's treatment");
