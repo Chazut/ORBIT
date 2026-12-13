@@ -52,6 +52,7 @@ internal sealed partial class RushPlan : IObjectiveWork
     private string _lastSiteName;
     private Waypoint _loot;
     private MarkedRoomScope _room;
+    private readonly MarkedRoomProgress _roomProgress;
     private OperationStep _doorStep;
     private EDoorState? _lastDoorRequest;
     private const float DoorArrivalRadius = .25f;
@@ -71,6 +72,7 @@ internal sealed partial class RushPlan : IObjectiveWork
 
     internal RushPlan(string kind, List<RushPoint> sites, float searchScale, RushStyle style = null)
     { Kind = kind; _sites = new List<RushPoint>(sites); _states = new string[sites.Count]; _sequence = new int[sites.Count]; _searchScale = searchScale;
+        if (kind == "Marked") _roomProgress = new();
         if (kind == "Sniper") Sniper = new SniperPlan(sites[0], style ?? new()); }
 
     internal bool Owns(Agent agent) => Sniper != null ? Sniper.Owns(agent) : !Main.Completed && !_paused && !agent.SoloExtractRequested
@@ -80,6 +82,12 @@ internal sealed partial class RushPlan : IObjectiveWork
         && _sites[_current].CustomMode is "Loot" or "CampThenLoot";
     internal bool OwnsMarkedLoot(Agent agent, Waypoint point) => CollectingMarkedRoom && !_paused
         && agent == _actor && point != null && point == _loot;
+
+    internal void RecordRoomLoot(Agent agent, Waypoint point, bool taken, bool noPlacement, bool blocked, bool failed)
+    {
+        if (OwnsMarkedLoot(agent, point))
+            _roomProgress.Transfer(point.Id, taken, noPlacement, blocked, failed);
+    }
 
     internal bool Tick(Squad squad, WaypointSystem waypoints, bool combat)
     {
@@ -207,21 +215,23 @@ internal sealed partial class RushPlan : IObjectiveWork
                 Release(squad, waypoints); _route.Reset(); _voron = null; SetStatus(squad, "returning to room"); return true;
             }
             HoldRoomMembers(squad, waypoints);
-            _loot = waypoints.OperationLoot(_actor, RoomCenter(site), _attempted, out var exhausted, _room?.Radius ?? site.Radius, _room);
+            _loot = waypoints.OperationLoot(_actor, RoomCenter(site), _attempted, out var exhausted, _room?.Radius ?? site.Radius, _room, _roomProgress);
             if (_loot != null) { _roomIdle = 0; SetOrder(_actor, _loot, waypoints); }
             else if (exhausted)
             {
                 _roomLooters.Add(_actor);
-                var remaining = waypoints.RemainingMarkedLoot(_room);
-                if (remaining > 0)
-                    foreach (var member in squad.Members)
-                        if (member.IsActive && !member.Bot.IsDead && !member.SoloExtractRequested && !_roomLooters.Contains(member))
-                        {
-                            _actor = member; _attempted.Clear(); Release(squad, waypoints); _route.Reset(); _voron = null;
-                            SetStatus(squad, "entering room"); return true;
-                        }
+                Agent next = null;
+                foreach (var member in squad.Members)
+                    if (member.IsActive && !member.Bot.IsDead && !member.SoloExtractRequested && !_roomLooters.Contains(member))
+                    { next = member; break; }
+                var remaining = waypoints.RemainingMarkedLoot(_room, next == null ? _roomProgress : null, squad);
+                if (remaining > 0 && next != null)
+                {
+                    _actor = next; _attempted.Clear(); Release(squad, waypoints); _route.Reset(); _voron = null;
+                    SetStatus(squad, "entering room"); return true;
+                }
                 Log.Info($"RUSH ROOM: {squad} site={site.Name} state=collection finished members={_roomLooters.Count} remaining={remaining}");
-                if (remaining > 0) return Skip(squad, waypoints, "room loot remaining: capacity or access");
+                if (remaining > 0) return Skip(squad, waypoints, MarkedRoomProgress.Remainder(remaining));
                 return Visit(squad, waypoints);
             }
             return true;
@@ -750,6 +760,11 @@ internal sealed partial class RushPlan : IObjectiveWork
             }
         }
         if (_current < 0) return End(squad, waypoints, "failed: " + reason);
+        if (_roomProgress?.Incomplete(reason) is string partial)
+        {
+            _states[_current] = partial;
+            return Advance(squad, waypoints);
+        }
         _lastFailure = reason; _skipped++;
         _states[_current] = "skipped: " + reason; return Advance(squad, waypoints);
     }
@@ -761,6 +776,7 @@ internal sealed partial class RushPlan : IObjectiveWork
         _current = -1; _retries = _attempts = 0; _lastDoorRequest = null; ResetRanking();
         _customArrived = _customCampDone = false; _customCampHeld = _customLootHeld = 0;
         _recorded.Reset(); _searchingRecorded = false; _voron = null;
+        _roomProgress?.NextRoom();
         _elapsed = _held = _interactAt = _roomIdle = 0; _inside = _doorApproach = false; _loot = null; _room = null; _roomLooters.Clear(); _attempted.Clear(); _route.Reset();
         _roomEntryIdle = 0; _roomEntryBestDistance = float.MaxValue;
         if (_visited >= Count || _processed >= _sites.Count) return End(squad, waypoints, FinishReason());
@@ -777,7 +793,7 @@ internal sealed partial class RushPlan : IObjectiveWork
 
     private string FinishReason() => Kind == "Boss"
         ? _skipped > 0 ? "failed: incomplete boss search" : "boss not found"
-        : _visited >= Count ? "completed" : "failed: " + (_lastFailure ?? "no reachable sector");
+        : _roomProgress?.Summary(_skipped) ?? (_visited >= Count ? "completed" : "failed: " + (_lastFailure ?? "no reachable sector"));
 
     private void RememberApproach(Vector3 point)
     {

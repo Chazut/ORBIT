@@ -256,9 +256,9 @@ namespace Orbit.Systems
         public bool ActualRoomSelection;
         private List<EFT.Interactive.Door> _rawLockedDoors;
         private readonly UnityEngine.AI.NavMeshPath _operationPath=new();
-        internal Waypoint OperationLoot(Agent a,Vector3 pos,HashSet<int> attempted,out bool exhausted,float radius=15,MarkedRoomScope room=null)
-        { if(ActualRoomSelection)return ActualOperationLoot(a,pos,attempted,out exhausted,radius,room); exhausted=Exhausted;return Loot!=null&&!attempted.Contains(Loot.Id)?Loot:null; }
-        internal int RemainingMarkedLoot(MarkedRoomScope room)=>ActualRoomSelection?ActualRemainingMarkedLoot(room):0;
+        internal Waypoint OperationLoot(Agent a,Vector3 pos,HashSet<int> attempted,out bool exhausted,float radius=15,MarkedRoomScope room=null,MarkedRoomProgress progress=null)
+        { if(ActualRoomSelection)return ActualOperationLoot(a,pos,attempted,out exhausted,radius,room,progress); exhausted=Exhausted;return Loot!=null&&!attempted.Contains(Loot.Id)?Loot:null; }
+        internal int RemainingMarkedLoot(MarkedRoomScope room,MarkedRoomProgress finalPass=null,Squad squad=null)=>ActualRoomSelection?ActualRemainingMarkedLoot(room,finalPass,squad):0;
         public bool IsUnavailableLooseLoot(Waypoint point)=>point.Target==null || !_cells[WorldToCell(point.Position).x,WorldToCell(point.Position).y].Waypoints.Contains(point);
         public void Consume(Waypoint point)=>_cells[WorldToCell(point.Position).x,WorldToCell(point.Position).y].Waypoints.Remove(point);
         public void Portal(Audio.SpatialSystem.SpatialAudioPortal p)=>_rushPortals[p.DoorID]=p;

@@ -5,6 +5,7 @@
     <Compile Include="../../Orbit/Navigation/AuthoredPointSearch.cs" />
     <Compile Include="../../Orbit/Systems/WaypointPointRepair.cs" />
     <Compile Include="../../Orbit/Systems/BossRushLoot.cs" />
+    <Compile Include="../../Orbit/Systems/MarkedRoomProgress.cs" />
     <Compile Include="../../Orbit/Systems/RushPlan.Custom.cs" />
     <Compile Include="../../Orbit/Systems/WaypointCustomCamp.cs" />
     <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperReturnRecovery.cs" />

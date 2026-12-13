@@ -6,6 +6,7 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Systems/MarkedRoomProgress.cs" />
     <Compile Include="../../Orbit/Systems/BossRushLoot.cs" />
     <Compile Include="../../Orbit/Systems/AmbushSearchBudget.cs" />
     <Compile Include="../../Shared/SquadLootWaitStyle.cs" Link="SquadLootWaitStyle.cs" />

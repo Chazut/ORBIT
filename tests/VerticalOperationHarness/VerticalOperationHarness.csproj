@@ -18,6 +18,7 @@
     <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Entities/MainObjective.cs" />
     <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Tasks/RaidTimeExtraction.cs" />
     <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Sain/MainObjectiveBuilder.cs" />
+    <Compile Include="../../Orbit/Systems/MarkedRoomProgress.cs" />
   <Compile Include="$(RushPlanSource)" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointRush.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/OperationRouteSearch.cs" /><Reference Include="Newtonsoft.Json"><HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath></Reference><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperPlan.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperEquipment.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/SniperCombat.cs" /><Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/ObjectiveWorkQueue.cs" />
 <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/WaypointObjectiveWork.cs" />
 <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Systems/ExtractCampApproach.cs" />

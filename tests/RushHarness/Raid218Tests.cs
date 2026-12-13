@@ -49,7 +49,7 @@ internal static class Raid218Tests
             w.Add(new(999,WaypointCategory.LooseLoot,"milk downstairs",new(179.35f,-.1f,180.37f),1,new(),new(),new MonoBehaviour()));
             return(s,w,m,items);
         }
-        void Tick(Squad s,WaypointSystem w,bool consume=true,bool firstFull=false,bool combat=false)
+        void Tick(Squad s,WaypointSystem w,bool consume=true,bool firstFull=false,bool combat=false,int leave=-1)
         {
             Time.time+=1;Time.frameCount++;w.TickRush(s,combat);w.PumpWork();
             foreach(var a in s.Members)
@@ -60,11 +60,25 @@ internal static class Raid218Tests
                 {
                     check(p.Id!=999,"room planner never assigns the ground-floor sweep");
                     if(!consume){a.Objective.Status=ObjectiveStatus.Looting;continue;}
-                    if(!firstFull||a.Id!=1)w.Consume(p);
+                    bool taken = (!firstFull || a.Id != 1) && p.Id != leave;
+                    s.Rush.RecordRoomLoot(a,p,taken,!taken,false,false);
+                    if(taken) w.Consume(p);
                     s.CompletedPoiIds.Add(p.Id);
                 }
                 a.Objective.Status=ObjectiveStatus.Finished;
             }
+        }
+        // Streets: an actual pickup and one inaccessible remainder must survive member handoffs.
+        foreach (var ghost in new[] { false, true })
+        {
+            var (s,w,m,items) = Setup();
+            foreach (var member in s.Members) member.IsDormant = ghost;
+            for (var i=0; i<180 && !m.Completed; i++) Tick(s,w,leave:800);
+            check(m.Completed && m.Rush.Status == "partial: 1 loot point remaining", $"partial room outcome: {m.Rush.Status}");
+            check(m.Rush.Snapshot()[0].State == m.Rush.Status, "room snapshot and main status agree");
+            check(w.RemainingMarkedLoot(scope)==1, "uncollected point stays available");
+            check(Orbit.Log.Messages.Any(x=>x.Contains("RUSH REMAINDER:") && x.Contains("point=800 ") && x.Contains("NoPlacement")),
+                "remaining point has pickup evidence");
         }
         // Raid231: an opened room without an interior route must not consume eight minutes.
         foreach(var ghost in new[]{false,true})
@@ -118,7 +132,7 @@ internal static class Raid218Tests
             for(var i=0;i<100&&m.Rush.Status!="looting";i++)Tick(s,w,false);
             NavMesh.Route=p=>[scope.Center,new(179,6,183),p];
             for(var i=0;i<150&&!m.Completed;i++)Tick(s,w);
-            check(m.Completed&&m.Rush.Status.Contains("room loot remaining"),"inaccessible leftovers produce failure rather than a false success");
+            check(m.Completed&&m.Rush.Status=="failed: 13 loot points remaining","inaccessible leftovers produce failure rather than a false success");
             NavMesh.Route=null;
         }
         {

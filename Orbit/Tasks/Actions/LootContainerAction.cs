@@ -1023,6 +1023,8 @@ internal class BotLootState
             // The backpack continuation can notice combat before this tick. Release the container and pose as usual.
             if (_brain.LastSessionCancelled && inCombat) { Cancel(combat: true); return; }
             ItemsTaken = ItemsTaken || _brain.Stats?.LastItemsTaken == true || lootedNow > _lootedAtStart;
+            _agent.Squad?.Rush?.RecordRoomLoot(_agent, _location, ItemsTaken, _brain.LastSessionNoPlacement,
+                _brain.LastSessionWallBlocked, _brain.LastSessionFailed);
             if (_brain.LastSessionRetryable && !_brain.LastSessionCancelled && !targetMissing && _inventoryRetries < 3)
             {
                 _inventoryRetries++;

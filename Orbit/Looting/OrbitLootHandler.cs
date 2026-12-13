@@ -116,6 +116,13 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     /// forever (observed: 'doom' looping 6 times on the same sewing kit).</summary>
     public bool LastSessionCancelled { get; private set; }
     internal bool LastSessionWallBlocked { get; private set; }
+    internal bool LastSessionNoPlacement { get; private set; }
+
+    private bool RecordPlacementFailure(CancellationToken ct)
+    {
+        if (OwnsSession(ct) && LootTaskRunning) LastSessionNoPlacement = true;
+        return false;
+    }
     public bool LastSessionFailed { get; private set; }
     public bool LastSessionRetryable { get; private set; }
 
@@ -202,6 +209,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         LastSessionCancelled = false;
         LastSessionFailed = false;
         LastSessionWallBlocked = false;
+        LastSessionNoPlacement = false;
         LastSessionRetryable = false;
         Stats.LastItemsTaken = false;
         Stats.LastMaxPerSlotSeen = 0f;
@@ -1463,7 +1471,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
         if (!ValidatePickup(entry, out var name, out var price, out var pricePerSlot, out var inventoryController, out bool medicine)) return false;
         var place = await FindCargoPlaceAsync(entry.Item, inventoryController, ct);
-        if (!place.Succeeded) return false;
+        if (!place.Succeeded) return RecordPlacementFailure(ct);
 
         Log.Debug($"OrbitLootHandler.Transfer({Nick}): TRY {name} at {entry.Path} (price={price:N0}₽, perSlot={pricePerSlot:N0}₽)");
         var success = await RunTransactionAsync(place, name, ct);
@@ -1562,7 +1570,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             await Task.Delay(500, ct); // kneel-time equivalent — the animation can't play on a disabled body
             CheckSession(ct);
             var place = await FindCargoPlaceAsync(item, inventoryController, ct);
-            if (!place.Succeeded) return false;
+            if (!place.Succeeded) return RecordPlacementFailure(ct);
             var taken = await RunTransactionAsync(place, name, ct);
             CheckSession(ct);
             if (taken) RecordPickup(item, name, price, entry.Path, medicine);
@@ -1582,7 +1590,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
 
             var place = await FindCargoPlaceAsync(item, inventoryController, ct);
-            if (!place.Succeeded) return false;
+            if (!place.Succeeded) return RecordPlacementFailure(ct);
             Log.Debug($"OrbitLootHandler.Loose({Nick}): TRY {name} (price={price:N0}₽, perSlot={pricePerSlot:N0}₽, kneel done)");
             var success = await RunTransactionAsync(place, name, ct);
             CheckSession(ct);

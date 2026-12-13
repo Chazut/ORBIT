@@ -134,6 +134,7 @@ namespace Orbit.Looting
     public static class LootConfig { public static float LootTimeout=180,ExtractAtLootValuePmc=1000; }
     public class OrbitLootHandler : ILootHandler
     {
+        internal bool LastSessionNoPlacement;
         internal bool ReviewedCorpse;
         internal readonly HashSet<int> Eligible = new();
         internal bool HasCorpseRemainderFor(Orbit.Entities.Agent member) => Eligible.Contains(member.Id);

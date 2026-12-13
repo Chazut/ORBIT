@@ -10,6 +10,31 @@ static class MarkedRoomDispatchTests
 {
     internal static void Run(Action<bool,string> check)
     {
+        var room = new MarkedRoomProgress();
+        check(room.Incomplete("unreachable") == null, "unopened door must still fail");
+        room.Transfer(491, false, true, false, false);
+        check(room.Incomplete(MarkedRoomProgress.Remainder(1)) == null, "no transfer cannot count as partial");
+        room.NextRoom();
+        // Streets, Abandoned factory. Two members collected loot and left one point.
+        room.Transfer(490, true, false, false, false);
+        room.Transfer(491, false, true, false, false);
+        room.Transfer(490, false, false, false, false);
+        room.Transfer(491, true, false, false, false);
+        check(room.At(491).HasFlag(MarkedRoomProgress.Evidence.NoPlacement) &&
+            room.At(491).HasFlag(MarkedRoomProgress.Evidence.Taken), "retain both members' observations");
+        check(room.Incomplete(MarkedRoomProgress.Remainder(1)) == "partial: 1 loot point remaining", "partial site");
+        room.NextRoom();
+        check(room.At(491) == MarkedRoomProgress.Evidence.None && room.Incomplete("no access") == null, "fresh site");
+        check(room.Summary(0) == "partial: 1 loot point remaining", "partial status survives final cleanup");
+        room.Transfer(500, true, false, true, true);
+        check(room.At(500).HasFlag(MarkedRoomProgress.Evidence.Blocked) && !room.At(500).HasFlag(MarkedRoomProgress.Evidence.NoPlacement),
+            "access is separate from inventory placement");
+        check(room.Incomplete("room loot stalled") == "partial: room loot stalled" &&
+            room.Summary(1) == "partial: 2 partially looted, 1 skipped", "multiple site outcomes");
+        var cleared = new MarkedRoomProgress();
+        cleared.Transfer(490, true, false, false, false);
+        cleared.NextRoom();
+        check(cleared.Summary(0) == null, "cleared room keeps normal completion");
         foreach(var ghost in new[]{true,false}) foreach(var solo in new[]{true,false})
         {
             Time.time=10;
