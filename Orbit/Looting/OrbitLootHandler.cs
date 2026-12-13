@@ -722,7 +722,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             await Task.Delay(2500, ct);
             CheckSession(ct);
             Log.Info($"OrbitLootHandler.Container({Nick}, {container.name}): phase4 perform armor equip → {bestArmor.Value.item.LocalizedName()}");
-            await ArmorSwapper.TryEquipOnlyAsync(_bot, bestArmor.Value.item, EquipmentSlot.ArmorVest, ct);
+            if (await ArmorSwapper.TryEquipOnlyAsync(_bot, bestArmor.Value.item, EquipmentSlot.ArmorVest, ct) == ArmorSwapper.Outcome.Swapped)
+                RecordEquipmentTransfer(ct);
             CheckSession(ct);
             _bot.AIData?.CalcPower();
         }
@@ -733,7 +734,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             await Task.Delay(2500, ct);
             CheckSession(ct);
             Log.Info($"OrbitLootHandler.Container({Nick}, {container.name}): phase4 perform helmet equip → {bestHelmet.Value.item.LocalizedName()}");
-            await ArmorSwapper.TryEquipOnlyAsync(_bot, bestHelmet.Value.item, EquipmentSlot.Headwear, ct);
+            if (await ArmorSwapper.TryEquipOnlyAsync(_bot, bestHelmet.Value.item, EquipmentSlot.Headwear, ct) == ArmorSwapper.Outcome.Swapped)
+                RecordEquipmentTransfer(ct);
             CheckSession(ct);
             _bot.AIData?.CalcPower();
         }
@@ -744,7 +746,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             await Task.Delay(2500, ct);
             CheckSession(ct);
             Log.Info($"OrbitLootHandler.Container({Nick}, {container.name}): phase4 perform rig equip → {bestRig.Value.item.LocalizedName()}");
-            await RigSwapper.TryEquipOnlyAsync(_bot, bestRig.Value.item, ct);
+            if (await RigSwapper.TryEquipOnlyAsync(_bot, bestRig.Value.item, ct) == RigSwapper.Outcome.Swapped)
+                RecordEquipmentTransfer(ct);
             CheckSession(ct);
             _bot.AIData?.CalcPower();
         }
@@ -755,7 +758,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             await Task.Delay(2500, ct);
             CheckSession(ct);
             Log.Info($"OrbitLootHandler.Container({Nick}, {container.name}): phase4 perform backpack equip → {bestBackpack.Value.item.LocalizedName()}");
-            await BackpackSwapper.TryEquipOnlyAsync(_bot, bestBackpack.Value.item, ct);
+            if (await BackpackSwapper.TryEquipOnlyAsync(_bot, bestBackpack.Value.item, ct) == BackpackSwapper.Outcome.Swapped)
+                RecordEquipmentTransfer(ct);
             CheckSession(ct);
         }
         if (bestHeadset != null)
@@ -765,7 +769,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             await Task.Delay(2500, ct);
             CheckSession(ct);
             Log.Info($"OrbitLootHandler.Container({Nick}, {container.name}): phase4 perform headset equip → {bestHeadset.Value.item.LocalizedName()}");
-            await HeadsetSwapper.TryEquipOnlyAsync(_bot, bestHeadset.Value.item, ct);
+            if (await HeadsetSwapper.TryEquipOnlyAsync(_bot, bestHeadset.Value.item, ct) == HeadsetSwapper.Outcome.Swapped)
+                RecordEquipmentTransfer(ct);
             CheckSession(ct);
         }
     }
@@ -1190,7 +1195,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             else
             {
                 Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 perform armor swap → {bestArmor.Value.candidate.LocalizedName()}");
-                await ArmorSwapper.TryHandleAsync(_bot, bestArmor.Value.candidate, bestArmor.Value.slotKind, ct);
+                if (await ArmorSwapper.TryHandleAsync(_bot, bestArmor.Value.candidate, bestArmor.Value.slotKind, ct) == ArmorSwapper.Outcome.Swapped)
+                    RecordEquipmentTransfer(ct);
                 CheckSession(ct);
                 _bot.AIData?.CalcPower();
             }
@@ -1215,7 +1221,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             else
             {
                 Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 perform helmet swap → {bestHelmet.Value.candidate.LocalizedName()}");
-                await ArmorSwapper.TryHandleAsync(_bot, bestHelmet.Value.candidate, bestHelmet.Value.slotKind, ct);
+                if (await ArmorSwapper.TryHandleAsync(_bot, bestHelmet.Value.candidate, bestHelmet.Value.slotKind, ct) == ArmorSwapper.Outcome.Swapped)
+                    RecordEquipmentTransfer(ct);
                 CheckSession(ct);
                 _bot.AIData?.CalcPower();
             }
@@ -1242,7 +1249,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             else
             {
                 Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 perform rig swap → {bestRig.Value.candidate.LocalizedName()}");
-                await RigSwapper.TryHandleAsync(_bot, bestRig.Value.candidate, ct);
+                if (await RigSwapper.TryHandleAsync(_bot, bestRig.Value.candidate, ct) == RigSwapper.Outcome.Swapped)
+                    RecordEquipmentTransfer(ct);
                 CheckSession(ct);
                 _bot.AIData?.CalcPower();
             }
@@ -1269,7 +1277,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             else
             {
                 Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 perform backpack swap → {bestBackpack.Value.candidate.LocalizedName()}");
-                await BackpackSwapper.TryHandleAsync(_bot, bestBackpack.Value.candidate, ct);
+                if (await BackpackSwapper.TryHandleAsync(_bot, bestBackpack.Value.candidate, ct) == BackpackSwapper.Outcome.Swapped)
+                    RecordEquipmentTransfer(ct);
                 CheckSession(ct);
             }
         }
@@ -1293,7 +1302,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             else
             {
                 Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 perform headset swap → {bestHeadset.Value.candidate.LocalizedName()}");
-                await HeadsetSwapper.TryHandleAsync(_bot, bestHeadset.Value.candidate, ct);
+                if (await HeadsetSwapper.TryHandleAsync(_bot, bestHeadset.Value.candidate, ct) == HeadsetSwapper.Outcome.Swapped)
+                    RecordEquipmentTransfer(ct);
                 CheckSession(ct);
             }
         }
@@ -1721,6 +1731,15 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             Log.Warning($"OrbitLootHandler.Pickup({Nick}, {name}): tx THREW {e}");
             return false;
         }
+    }
+
+    // Equipped gear replaces an existing item. The inventory refresh accounts for
+    // the net value, while the session still needs a successful transfer result.
+    private void RecordEquipmentTransfer(CancellationToken ct)
+    {
+        CheckSession(ct);
+        Stats.LastItemsTaken = true;
+        BumpLootActivity();
     }
 
     private void RecordPickup(Item item, string name, float price, string path, bool medicine = false)
