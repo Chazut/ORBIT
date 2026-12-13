@@ -114,6 +114,24 @@ Check(recovery.BeginProbe(new(14,132,10)),"meaningful physical movement permits 
     DirectionalMineSafety.Block = route=>false;
     NavMesh.Sample=(p,r)=>new(p.x,0,p.z);
 }
+{
+    var stop = new BtrStopWatch();
+    // Umov, Streets. The parked vehicle drifted about 20 cm during the two-minute stop.
+    for (int i = 0; i <= 120; i++)
+    {
+        var btr = new Vector3(126.22f - i / 600f, -2.72f, 35.47f);
+        Check(stop.Parked(btr, 1150 + i, true, 31 * 31) == (i >= 4), "parked BTR releases distant traffic");
+        Check(stop.Parked(btr, 1150 + i, true, 6 * 6) == (i >= 10), "close bots have time to clear the vehicle");
+    }
+    var departure = new Vector3(126.02f, -2.72f, 35.47f);
+    Check(!stop.Parked(departure, 1270.1f, false, 900), "departure immediately re-arms protection");
+    for (int i = 1; i < 25; i++)
+        Check(!stop.Parked(departure + Vector3.forward * i, 1271 + i, false, 900), "moving vehicle remains dangerous");
+    for (int i = 0; i <= 10; i++)
+        Check(stop.Parked(departure, 1300 + i, false, 900) == (i >= 8), "stuck running vehicle also releases");
+    Check(!stop.Parked(departure, 1400, false, 900), "no stale samples after a gap");
+    Check(!stop.Parked(departure, 0, true, 900), "a new raid starts guarded");
+}
 StairArrivalTests.Run(Check);
 ReturnTests.Run(Check);
 IdleTests.Run(Check, args.Contains("--baseline-idle"));

@@ -199,6 +199,7 @@ public class Plugin : BaseUnityPlugin
         EnableSafe(new DormantGroundCollisionPatch());
         EnableSafe(new DormantAvoidDangerBypassPatch());
         EnableSafe(new DormantBoarAvoidDangerBypassPatch());
+        EnableSafe(new ParkedBtrPatch());
 
         // Inventory subsystem patches
         EnableSafe(new AirdropLandedPatch());
