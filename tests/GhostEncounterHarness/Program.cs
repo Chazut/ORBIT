@@ -32,7 +32,7 @@ foreach(var nativeMovement in new[]{false,true})
     busy.Medecine.Using=false;sys.TrySleepNative(new object(),new(){first,busy});
     Check(sys._vanillaDormant.Count==2,"ready group still sleeps in either mode");
 }
-foreach(var blocker in new[]{"none","combat","under-fire","targeted","human","scope","floor","cooldown","meds","inventory","damage","extract","hands","loot-animation","door-animation"})
+foreach(var blocker in new[]{"none","combat","under-fire","targeted","human","scope","floor","cooldown","meds","awaiting-care","inventory","damage","extract","hands","loot-animation","door-animation"})
 {
     var sys=new DormancySystem(); var ghost=Make(320,true); var awake=Make(300);
     var gs=new Squad{Members=new(){ghost}}; var candidate=new Squad{Members=new(){awake}};
@@ -45,6 +45,7 @@ foreach(var blocker in new[]{"none","combat","under-fire","targeted","human","sc
         case "floor":sys._minAwakeBots=1;break;
         case "cooldown":candidate.DormancySleepAllowedAt=Time.time+20;break;
         case "meds":awake.Bot.Medecine.Using=true;break;
+        case "awaiting-care":awake.PatrolCare.FollowUpUntil=Time.time+3;break;
         case "inventory":awake.BusyInventory=true;break;
         case "damage":awake.LastHpDropTime=Time.time-5;break;
         case "extract":awake.SoloExtractRequested=awake.NearExfil=true;break;
