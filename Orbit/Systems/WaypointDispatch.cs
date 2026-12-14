@@ -222,6 +222,31 @@ public partial class WaypointSystem
             foreach (var point in SearchCell(search, entity, cell))
             { yield return point; if (point != null) yield break; }
     }
+
+    /// <summary>
+    /// The squad's own and neighbouring cells gave nothing <see cref="IslandedFailureThreshold"/> times in a
+    /// row. A squad that may not roam the map (or is pinned) then looks outward once per pin cycle, nearest
+    /// ring of cells first, instead of idling: on Interchange five scav squads stood the whole raid next to
+    /// cells whose only points were unreachable. Success, a relocation or a 3 m move resets the counter.
+    /// </summary>
+    private static bool LocalAreaExhausted(Entity entity)
+        => entity is Squad squad && squad.ConsecutiveDispatchFailures == IslandedFailureThreshold;
+
+    private IEnumerable<Waypoint> SearchOutward(DispatchSearch search, Entity entity, Vector2Int center)
+    {
+        Log.Info($"{entity} local area exhausted after {IslandedFailureThreshold} dispatch failures: searching outward from cell {center}");
+        var maxRing = Mathf.Max(_gridSize.x, _gridSize.y);
+        for (var ring = 2; ring <= maxRing; ring++)
+            for (var dx = -ring; dx <= ring; dx++)
+                for (var dy = -ring; dy <= ring; dy++)
+                {
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != ring) continue;
+                    var coords = center + new Vector2Int(dx, dy);
+                    if (!IsValidCell(coords) || !_cells[coords.x, coords.y].HasWaypoints) continue;
+                    foreach (var point in SearchCell(search, entity, coords))
+                    { yield return point; if (point != null) yield break; }
+                }
+    }
     private IEnumerable<Waypoint> SearchInvestigation(DispatchSearch search, Entity entity, Vector3 position)
     {
         var center = WorldToCell(position);
@@ -294,12 +319,16 @@ public partial class WaypointSystem
         // If this squad has been failing to find anything reachable for a while (scavs spawned on an island,
         // PMC trapped behind a closed door), don't let the dispatcher keep handing them neighbour/ map-wide
         // cells they can't reach either. Pin them to their own cell only, until a dispatch succeeds, a member
-        // is relocated or the leader moves 3 m from the last failure (Squad.ReleaseIslandPin).
+        // is relocated or the leader moves 3 m from the last failure (Squad.ReleaseIslandPin). The first
+        // pinned request also searches outward once (SearchOutward).
         if (IsSquadIslanded(entity))
         {
             var currentCell = _cells[requestCoords.x, requestCoords.y];
-            if (!currentCell.HasWaypoints) yield break;
-            foreach (var point in SearchCell(search, entity, requestCoords)) yield return point;
+            if (currentCell.HasWaypoints)
+                foreach (var point in SearchCell(search, entity, requestCoords))
+                { yield return point; if (point != null) yield break; }
+            if (LocalAreaExhausted(entity))
+                foreach (var point in SearchOutward(search, entity, requestCoords)) yield return point;
             yield break;
         }
 
@@ -368,6 +397,8 @@ public partial class WaypointSystem
             }
             if (!FactionLocalOnly(entity))
                 foreach (var point in SearchFar(search, entity)) yield return point;
+            else if (LocalAreaExhausted(entity))
+                foreach (var point in SearchOutward(search, entity, requestCoords)) yield return point;
             yield break;
         }
 
@@ -399,6 +430,8 @@ public partial class WaypointSystem
         }
         if (!FactionLocalOnly(entity))
             foreach (var point in SearchFar(search, entity)) yield return point;
+        else if (LocalAreaExhausted(entity))
+            foreach (var point in SearchOutward(search, entity, requestCoords)) yield return point;
     }
 
 

@@ -6,7 +6,7 @@ namespace UnityEngine {
  public record struct Vector2(float x,float y) { public static Vector2 zero=>default;public void Normalize(){}public static float Angle(Vector2 a,Vector2 b)=>0; public static Vector2 operator +(Vector2 a,Vector2 b)=>new(a.x+b.x,a.y+b.y);public static Vector2 operator *(Vector2 a,float b)=>new(a.x*b,a.y*b); }
  public record struct Vector2Int(int x,int y) { public static Vector2Int operator +(Vector2Int a,Vector2Int b)=>new(a.x+b.x,a.y+b.y);public static Vector2Int operator -(Vector2Int a,Vector2Int b)=>new(a.x-b.x,a.y-b.y);public static implicit operator Vector2(Vector2Int v)=>new(v.x,v.y); }
  public static class Random { public static Vector2 insideUnitCircle=>default; }
- public static class Mathf { public static float Abs(float f)=>Math.Abs(f);public static float Min(float a,float b)=>Math.Min(a,b); }
+ public static class Mathf { public static float Abs(float f)=>Math.Abs(f);public static float Min(float a,float b)=>Math.Min(a,b);public static float Max(float a,float b)=>Math.Max(a,b);public static int Max(int a,int b)=>Math.Max(a,b); }
  public static class Time { public static float time;public static int frameCount; }
  public class Bounds { public Vector3 min,max;public Vector3 size=>max-min;public Vector3 center=>(max+min)*.5f;public Vector3 extents=>size*.5f;public bool Contains(Vector3 p)=>p.x>=min.x&&p.y>=min.y&&p.z>=min.z&&p.x<=max.x&&p.y<=max.y&&p.z<=max.z; }
  public class Collider { public string name="wall";public Transform transform=new();public GameObject gameObject=new();public bool isTrigger;public Bounds bounds=new(){min=new(-5,-2,-5),max=new(5,2,5)}; public Vector3 ClosestPoint(Vector3 p)=>new(Math.Clamp(p.x,bounds.min.x,bounds.max.x),Math.Clamp(p.y,bounds.min.y,bounds.max.y),Math.Clamp(p.z,bounds.min.z,bounds.max.z)); }
@@ -38,7 +38,7 @@ namespace Orbit.Entities {
  public class Agent:Entity {public Vector3 Position;public Bot Bot=new();public AgentObjective Objective=new();}
  public class AgentObjective {public ObjectiveStatus Status;}
  public class MainObjective {public bool Completed, AreaReturnDeferred; public float AreaStartedAt; public Vector2Int CellCoords;}
- public class Squad:Entity {public int Id;public Agent Leader=new();public List<Agent> Members=[];public List<MainObjective> MainObjectives=[];public Objective Objective=new();public bool ExtractRequested,PendingDispatchCompletedCurrent,Combat;public HashSet<int> CompletedPoiIds=new();}
+ public class Squad:Entity {public int Id;public Agent Leader=new();public List<Agent> Members=[];public List<MainObjective> MainObjectives=[];public Objective Objective=new();public bool ExtractRequested,PendingDispatchCompletedCurrent,Combat;public HashSet<int> CompletedPoiIds=new();public int ConsecutiveDispatchFailures;}
 }
 namespace Orbit.Navigation {
  public enum WaypointCategory {Quest,LooseLoot}
@@ -51,7 +51,7 @@ namespace Orbit.Systems {
  public static class MultiStepAccess {public static bool IsConditional(EFT.Interactive.ExfiltrationPoint e)=>e.Conditional;}
  public partial class WaypointSystem {
   private Cell[,] _cells=new Cell[3,3];private Vector2[,] _advectionField=new Vector2[3,3],_convergenceField=new Vector2[3,3];
-  private Dictionary<int,int> _corpseKillerSquadId=new(),_claims=new();private Dictionary<int,Vector2Int> _waypointCells=new();private HashSet<int> _pathReachable=new(),_unreachable=new();private Queue<Vector2Int> _validCellQueue=new();private const int OwnKillCorpseMaxCellDistance=3;
+  private Dictionary<int,int> _corpseKillerSquadId=new(),_claims=new();private Dictionary<int,Vector2Int> _waypointCells=new();private HashSet<int> _pathReachable=new(),_unreachable=new();private Queue<Vector2Int> _validCellQueue=new();private const int OwnKillCorpseMaxCellDistance=3;private const int IslandedFailureThreshold=3;private Vector2Int _gridSize=new(3,3);public bool Islanded;
   public int Queries;public bool Reachable;public WaypointSystem(){for(int x=0;x<3;x++)for(int y=0;y<3;y++){_cells[x,y]=new();_validCellQueue.Enqueue(new(x,y));}}
   public void Add(int id,Vector2Int cell){var p=new Waypoint{Id=id,Position=new(cell.x,0,cell.y)};_cells[cell.x,cell.y].Waypoints.Add(p);_waypointCells.Add(id,cell);}
   public void Claim(int id)=>_claims[id]=99;
@@ -80,7 +80,7 @@ namespace Orbit.Systems {
   private void PruneMemberAccess(){}
   public Vector2Int WorldToCell(Vector3 p)=>new((int)p.x,(int)p.z);
   private bool IsValidCell(Vector2Int c)=>c.x>=0&&c.y>=0&&c.x<3&&c.y<3;
-  private bool FactionLocalOnly(Entity e)=>true;private bool IsCurrentCellAnchorOfPendingMain(Squad s,Vector2Int c)=>false;private bool IsSquadIslanded(Entity e)=>false;
+  private bool FactionLocalOnly(Entity e)=>true;private bool IsCurrentCellAnchorOfPendingMain(Squad s,Vector2Int c)=>false;private bool IsSquadIslanded(Entity e)=>Islanded;
   private Vector2 ScopedAttraction(Squad s,Vector2Int c)=>default;private Vector2 ComputeHomeAttraction(Entity e,Vector2Int c)=>default;private Vector2 ComputeMainObjectiveAttraction(Entity e,Vector2Int c)=>default;
  }
 }

@@ -204,6 +204,7 @@ public partial class WaypointSystem
                         < (exit.ExfilGate.transform.position - exit.Position).sqrMagnitude)
                         exit.ExfilGate = door;
         Log.Debug("Populating cells with synthetic waypoints");
+        CollectConnectivityAnchors();
         _validCellQueue = new Queue<Vector2Int>();
         for (var x = 0; x < _gridSize.x; x++)
         {
@@ -233,6 +234,7 @@ public partial class WaypointSystem
                 Log.Debug($"Cell {cellCoords}: no reachable synthetic waypoints found");
             }
         }
+        LogConnectivitySummary();
 
         _assignments = new Dictionary<Entity, Vector2Int>();
 
@@ -2912,6 +2914,10 @@ public partial class WaypointSystem
                 // No patrol points inside minefields / border zones — that is how dormant ghosts kept
                 // walking into the map-edge mines.
                 if (Orbit.Navigation.DangerZones.IsInside(hit.position))
+                    continue;
+
+                // Last: the most expensive filter (path queries to the nearest player entries and exfils).
+                if (!ReachesConnectivityAnchor(hit.position))
                     continue;
 
                 RegisterWaypointInCell(cellCoords, _waypointGatherer.CreateSyntheticWaypoint(hit.position));

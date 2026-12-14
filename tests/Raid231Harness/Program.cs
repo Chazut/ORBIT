@@ -56,6 +56,19 @@ Time.frameCount++;wp.RequestForInvestigation(squad,new(1,0,1));
 wp.Claim(1);Waypoint picked=null;
 for(int i=0;i<10;i++){Time.frameCount++;picked=wp.RequestForInvestigation(squad,new(1,0,1));if(!wp.DispatchPending(squad))break;}
 Check(picked==null,"live claim prevents returning stale async result");
+// Interchange 2026-12-14: a local-only squad whose own and neighbouring cells hold nothing reachable looks
+// outward once per pin cycle (the third consecutive failure), nearest ring first, instead of idling all raid.
+Waypoint Near(WaypointSystem w,Squad s){Waypoint r=null;for(int i=0;i<40;i++){Time.frameCount++;r=w.RequestNear(s,new(0,0,0),null);if(!w.DispatchPending(s))break;}return r;}
+foreach(var islanded in new[]{false,true})
+{
+    foreach(var failures in new[]{0,2,3,4})
+    {
+        wp=new(){Reachable=true,Islanded=islanded};wp.Add(7,new(2,2));squad=new(){ConsecutiveDispatchFailures=failures};
+        Log.Messages.Clear();var far=Near(wp,squad);
+        Check((far?.Id==7)==(failures==3),$"outward search only on the third failure (islanded={islanded}, failures={failures})");
+        Check(Log.Messages.Any(m=>m.Contains("local area exhausted"))==(failures==3),"outward search is logged once");
+    }
+}
 Console.WriteLine($"PASS {checks} raid231 extraction/navigation/dispatch checks; 108 paths took {frames} frames");
 var observer=new EFT.BotOwner();var enemy=new EnemyInfo{Owner=observer,Person=new(){Position=new(0,0,1)}};observer.Memory.GoalEnemy=enemy;
 var manager=new VisionManager();var sain=new VisionBot{BotOwner=observer};sain.EnemyController.Enemies["enemy"]=new VisionEnemy();manager.Bots["observer"]=sain;

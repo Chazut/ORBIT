@@ -36,4 +36,16 @@ internal sealed class SpawnEntryPoints
         }
         return entry;
     }
+
+    /// <summary>The positions of the active player entry markers: ground on the map's walkable area.</summary>
+    internal void CollectPositions(System.Collections.Generic.List<Vector3> into)
+    {
+        for (var i = 0; i < _markers.Length; i++)
+        {
+            var marker = _markers[i];
+            if (marker == null || !marker.gameObject.activeInHierarchy || marker.SpawnPoint == null) continue;
+            if (string.IsNullOrEmpty(marker.SpawnPoint.Infiltration)) continue;
+            into.Add(marker.Position);
+        }
+    }
 }
