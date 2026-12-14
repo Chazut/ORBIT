@@ -60,18 +60,18 @@ public partial class MovementSystem
         if (progress.Ready && Time.time >= progress.NextRouteCheck)
         {
             RefreshEscapeBudget();
-            if (_escapePaths < EscapeQueryBudget)
+            if (_escapePaths + PartialPathChain.MaxQueries <= EscapeQueryBudget)
             {
-                _escapePaths++;
                 progress.NextRouteCheck = Time.time + 5f;
                 var complete = IsPathComplete(agent.Position, target);
+                _escapePaths += _rescueQueries;
                 if (complete)
                 {
                     Log.Info($"{agent} RESCUE VERIFY: confirmed objective={goal.Id} target={target} travelled={progress.Distance:F1}m failures={progress.Failures}");
                     progress.Confirm();
                     return;
                 }
-                Log.Debug($"{agent} RESCUE VERIFY: route-rejected objective={goal.Id} target={target} path={_rescuePath.status}");
+                Log.Debug($"{agent} RESCUE VERIFY: route-rejected objective={goal.Id} target={target} path={_rescueStatus}");
             }
         }
         if (!paused && progress.Expired)
@@ -162,7 +162,7 @@ public partial class MovementSystem
         var rejectedRoute = 0;
         var rejectedGround = 0;
         while (search.Cursor < EscapeCandidateCount && _escapeSamples < EscapeQueryBudget
-            && _escapePaths + search.ReferenceCount <= EscapeQueryBudget)
+            && _escapePaths + search.ReferenceCount * PartialPathChain.MaxQueries <= EscapeQueryBudget)
         {
             var index = search.Cursor++;
             var alternateFloor = index >= 32;
@@ -190,8 +190,9 @@ public partial class MovementSystem
                     var connected = false;
                     for (var i = 0; i < search.ReferenceCount; i++)
                     {
-                        _escapePaths++;
-                        if (IsPathComplete(point, search.References[i])) { connected = true; break; }
+                        var complete = IsPathComplete(point, search.References[i]);
+                        _escapePaths += _rescueQueries;
+                        if (complete) { connected = true; break; }
                     }
                     if (!connected) rejectedRoute++;
                     else if (!BotGroundPlacement.TryResolve(agent.Player, point, out _, out _)) rejectedGround++;

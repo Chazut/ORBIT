@@ -39,6 +39,7 @@
     <Compile Include="../../Orbit/Navigation/AirdropVisibility.cs" Link="AirdropVisibility.cs" />
     <Compile Include="../../Orbit/Systems/RescueProgress.cs" Link="RescueProgress.cs" />
     <Compile Include="../../Orbit/Systems/MovementSystem.LocalEscape.cs" Link="MovementSystem.LocalEscape.cs" />
+    <Compile Include="../../Orbit/Navigation/PartialPathChain.cs" Link="PartialPathChain.cs" />
     <Compile Include="../../Orbit/Systems/QuestArrival.cs" Link="QuestArrival.cs" />
     <Compile Include="../../Orbit/Tasks/QuestObjectiveRecovery.cs" Link="QuestObjectiveRecovery.cs" />
     <Compile Include="../../Orbit/Entities/MainObjective.cs" Link="MainObjective.cs" />

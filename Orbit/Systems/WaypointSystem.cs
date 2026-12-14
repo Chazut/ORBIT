@@ -2269,18 +2269,26 @@ public partial class WaypointSystem
     // Scratch path reused across calls — this runs in bursts (exfil scans, island-rescue probes) and a fresh
     // NavMeshPath per call was pure garbage. Main-thread only, like every navmesh query here.
     private readonly NavMeshPath _reachabilityScratchPath = new();
+    private readonly NavMeshPath _reachabilityLegPath = new();
 
     public bool IsReachableFromPosition(Vector3 from, Vector3 to)
-    {
-        return CalculateTimedPath(from, to, _reachabilityScratchPath, TransitionPhase.WaypointPath, "position reachability", -1)
-               && _reachabilityScratchPath.status == NavMeshPathStatus.PathComplete;
-    }
+        => CalculateReachabilityPath(from, to, "position reachability", -1, out var status, out _, out _)
+           && status == NavMeshPathStatus.PathComplete;
 
     private static bool CalculateTimedPath(Vector3 from, Vector3 to, NavMeshPath path,
         TransitionPhase phase, string detail, int squad)
     {
         using var timing = PerformanceJournal.Measure(phase, "path-query", detail, squad);
         return NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path);
+    }
+
+    // A reachability verdict follows a long route past Unity's search limit (PartialPathChain).
+    private bool CalculateReachabilityPath(Vector3 from, Vector3 to, string detail, int squad,
+        out NavMeshPathStatus status, out Vector3[] corners, out int queries)
+    {
+        using var timing = PerformanceJournal.Measure(TransitionPhase.WaypointPath, "path-query", detail, squad);
+        return PartialPathChain.Calculate(from, to, _reachabilityScratchPath, _reachabilityLegPath,
+            out status, out corners, out queries);
     }
 
     private bool IsWaypointReachable(Waypoint loc, Squad squad, Vector3? memberOrigin = null, Agent member = null)
@@ -2308,13 +2316,13 @@ public partial class WaypointSystem
         var leaderBot = squad?.Leader?.Bot;
         if (leaderBot == null) return true; // can't verify yet — let the caller proceed
 
-        var path = _reachabilityScratchPath;
         var origin = memberOrigin ?? leaderBot.Position;
-        var reachable = CalculateTimedPath(origin, loc.Position, path, TransitionPhase.WaypointPath, loc.Name, squadId)
-                        && path.status == NavMeshPathStatus.PathComplete;
+        var reachable = CalculateReachabilityPath(origin, loc.Position, loc.Name, squadId, out var status, out var corners, out var queries)
+                        && status == NavMeshPathStatus.PathComplete;
+        if (queries > 1 && status == NavMeshPathStatus.PathComplete)
+            Log.Debug($"{loc.Category} {loc} chained path from {origin}: complete after {queries} queries end={(corners.Length > 0 ? corners[corners.Length - 1].ToString() : "none")}");
         // Unity can report Complete after snapping the destination to another surface. Both
         // endpoints are ground positions: a route stopping below the target is not an arrival.
-        var corners = path.corners;
         reachable = reachable && corners.Length > 0
                     && (corners[corners.Length - 1] - loc.Position).sqrMagnitude <= 1f;
         // A partial approach from the power station facade stops too far from the lock
@@ -2358,7 +2366,7 @@ public partial class WaypointSystem
             {
                 loc.LockedDoorsOnPath = nearbyLocked;
                 _pathReachable.Add(loc.Id);
-                Log.Debug($"{loc.Category} {loc} unreachable by direct path (status={path.status}) but {nearbyLocked?.Count ?? 0} locked door(s), Voron entrance={loc.VoronLootDoor != null}; keeping as PMC force-unlock candidate (origin={origin}, member={memberOrigin.HasValue}, squad={squadId}, endpoint={(corners.Length > 0 ? corners[corners.Length - 1].ToString() : "none")})");
+                Log.Debug($"{loc.Category} {loc} unreachable by direct path (status={status}) but {nearbyLocked?.Count ?? 0} locked door(s), Voron entrance={loc.VoronLootDoor != null}; keeping as PMC force-unlock candidate (origin={origin}, member={memberOrigin.HasValue}, squad={squadId}, endpoint={(corners.Length > 0 ? corners[corners.Length - 1].ToString() : "none")})");
                 return true;
             }
         }
@@ -2375,7 +2383,7 @@ public partial class WaypointSystem
             }
             unreachableForSquad.Add(loc.Id);
         }
-        Log.Debug($"{loc.Category} {loc} unreachable from {member ?? squad?.Leader} pos {origin} (path status={path.status}, personalLootRoute={personalLootRoute})");
+        Log.Debug($"{loc.Category} {loc} unreachable from {member ?? squad?.Leader} pos {origin} (path status={status}, personalLootRoute={personalLootRoute})");
         return false;
     }
 

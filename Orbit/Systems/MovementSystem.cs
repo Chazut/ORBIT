@@ -32,6 +32,9 @@ public partial class MovementSystem
     private readonly DoorSystem _doorSystem;
     internal OldGasRailGate RailGate;
     private readonly NavMeshPath _rescuePath = new();
+    private readonly NavMeshPath _rescueLegPath = new();
+    private NavMeshPathStatus _rescueStatus;
+    private int _rescueQueries;
     private readonly List<Waypoint> _wpScratch = new();
 
     public MovementSystem(NavJobExecutor navJobExecutor, List<Player> humanPlayers, WaypointSystem waypointSystem, DoorSystem doorSystem)
@@ -2069,8 +2072,7 @@ public partial class MovementSystem
                 if (!NavMesh.SamplePosition(candidate, out var hit, 2f, NavMesh.AllAreas)) continue;
                 if (!TryLocalRescuePoint(agent, hit.position, out var point)) continue;
                 // Require a point CONNECTED to the objective; SamplePosition alone could snap back onto the island.
-                if (!NavMesh.CalculatePath(point, objectivePos, NavMesh.AllAreas, _rescuePath)) continue;
-                if (_rescuePath.status != NavMeshPathStatus.PathComplete) continue;
+                if (!IsPathComplete(point, objectivePos)) continue;
 
                 if (!CompleteLocalRescue(agent, point)) continue;
                 var dest = agent.Position;
@@ -2336,9 +2338,12 @@ public partial class MovementSystem
         return true;
     }
 
+    // A connection test follows a long route past Unity's search limit (PartialPathChain).
     private bool IsPathComplete(Vector3 from, Vector3 to)
-        => NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _rescuePath)
-           && _rescuePath.status == NavMeshPathStatus.PathComplete;
+    {
+        if (!PartialPathChain.Calculate(from, to, _rescuePath, _rescueLegPath, out _rescueStatus, out _, out _rescueQueries)) return false;
+        return _rescueStatus == NavMeshPathStatus.PathComplete;
+    }
 
     private bool IsClearOfPlayersAndBots(Vector3 dest, Agent self, List<Agent> liveAgents)
     {

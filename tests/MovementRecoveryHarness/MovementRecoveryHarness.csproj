@@ -14,6 +14,7 @@
 <Compile Include="../../Orbit/Systems/SpawnRescueProgress.cs" Link="SpawnRescueProgress.cs" />
 <Compile Include="../../Orbit/Navigation/NavJobExecutor.cs" Link="NavJobExecutor.cs" />
 <Compile Include="../../Orbit/Navigation/ArrivalFailureHistory.cs" Link="ArrivalFailureHistory.cs" />
+<Compile Include="../../Orbit/Navigation/PartialPathChain.cs" Link="PartialPathChain.cs" />
     <PackageReference Include="HarmonyX" Version="2.16.1" />
     <Compile Include="../../Orbit/Systems/MovementSystem.Avoid.cs" />
     <Compile Include="../../Orbit/Systems/AvoidPoints.cs" />

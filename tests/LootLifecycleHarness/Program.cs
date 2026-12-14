@@ -422,6 +422,7 @@ static class Program
             var wp=new WaypointSystem();Check(!LooseLootRecovery.PrepareSquad(a.Squad,wp),"other category not blocked");
             Check(a.Objective.Location==w && a.Objective.Status==ObjectiveStatus.Failed,"other category retry preserved");
         }
+        PathChainTests.Run(Check);
         Console.WriteLine($"Loot lifecycle: {checks} checks passed (real action, state, recovery and claim methods; engine/handler doubles).");
     }
 }
