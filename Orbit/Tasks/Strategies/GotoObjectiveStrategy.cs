@@ -989,7 +989,14 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                 // leaves the agent pinned at Status=Failed forever: ExtractRequested keeps re-confirming the
                 // SAME exfil reference each tick, alignment stays true, and no per-agent re-assignment fires
                 // to clear the failed flag. Agent never tries to move again.
-                if (agentObjective.Status == ObjectiveStatus.Failed)
+                // A squadmate already entered the shared trigger. Count this failed
+                // approach as settled for the guard timer, without pretending that
+                // this member arrived or sending it back into the same trigger.
+                if (agentObjective.Status == ObjectiveStatus.Failed &&
+                    !(agentObjective.Location.Category == WaypointCategory.Quest &&
+                      agentObjective.Location == squadObjective.Location &&
+                      squadObjective.Status == SquadObjectiveState.Wait &&
+                      squad.CompletedPoiIds.Contains(agentObjective.Location.Id)))
                     agentObjective.Status = ObjectiveStatus.None;
             }
 

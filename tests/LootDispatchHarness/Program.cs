@@ -120,6 +120,25 @@ static class Program
             var(s,wp,st,a)=Setup();wp.Roam=Point(77,WaypointCategory.ContainerLoot,20);
             st.Tick(s);Check(wp.Requests==0 && s.Members[0].Objective.Location==wp.Roam,"new local loot keeps the member busy");
         }
+        {
+            var (s,wp,st,_)=Setup(false);
+            var point=Point(50,WaypointCategory.Quest);
+            s.MainObjectives.Clear();
+            s.Objective.Location=point;
+            foreach(var member in s.Members){ member.Objective.Location=point; member.Objective.SplinterParent=null; }
+            var leader=s.Members[0];
+            leader.Objective.Status=ObjectiveStatus.Moving;
+            st.Tick(s);
+            Check(s.CompletedPoiIds.Contains(point.Id) && s.Objective.Status==SquadObjectiveState.Wait,
+                "another member reached the shared quest trigger");
+            leader.Objective.Status=ObjectiveStatus.Failed;
+            for(int i=0;i<3;i++) st.Tick(s);
+            Check(leader.Objective.Status==ObjectiveStatus.Failed && s.Objective.Location==point,
+                "a missed trigger after squad completion is neither retried nor counted as a personal arrival");
+            s.CompletedPoiIds.Clear();
+            st.Tick(s);
+            Check(leader.Objective.Status==ObjectiveStatus.None,"a quest without completion evidence still retries");
+        }
         foreach(var category in new[]{WaypointCategory.Quest,WaypointCategory.Exfil})
         {
             var(s,wp,st,a)=Setup();var anchor=Point(21,category);s.Objective.Location=anchor;
