@@ -32,6 +32,43 @@ static class CorpseEscortTests
 
     internal static void Run(Action<bool,string> check)
     {
+        foreach (var mode in new[]{"complete","active","interrupt","refused","absent","pending"})
+        {
+            var (s,wp,st,anchor,corpse)=Setup(false);
+            var agent=s.Members[0]; var other=s.Members[1]; var owner=s.Members[2];
+            st.Tick(s);
+            agent.Position=other.Position=owner.Position=corpse.Position;
+            owner.Objective.Status=ObjectiveStatus.Looting;
+            var pickup=new Waypoint(213,WaypointCategory.ContainerLoot,"local",corpse.Position,1,new(),new(),new MonoBehaviour());
+            if (mode!="absent") wp.EscortPick=pickup;
+            wp.AccessPending=mode=="pending";
+            wp.PrepareMember=(_,_)=>mode!="refused";
+            st.Tick(s);
+            if(mode=="pending")
+            {
+                check(!wp.Claims.Contains(pickup.Id),"pending validation does not reserve a real item");
+                wp.AccessPending=false;
+                st.Tick(s);
+            }
+            if(mode is "absent" or "refused")
+            {
+                check(agent.Objective.Location!=pickup && !wp.Claims.Contains(pickup.Id),"no reachable pickup leaves escort cover available");
+                continue;
+            }
+            check(agent.Objective.Location==pickup && other.Objective.Location!=pickup && wp.Claims.Contains(pickup.Id),"one companion reserves a nearby pickup");
+            check(owner.Objective.Location==corpse && s.Objective.Location==anchor,"owner and mission unchanged");
+            if(mode=="complete")
+            {
+                agent.Objective.Status=ObjectiveStatus.Finished;
+                s.CompletedPoiIds.Add(pickup.Id);
+                st.Tick(s);
+                check(agent.Objective.Location!=pickup && s.CompletedPoiIds.Contains(pickup.Id),"pickup stays completed while cover resumes");
+            }
+            if(mode=="active") agent.Objective.Status=ObjectiveStatus.Looting;
+            s.CorpseEscort.End(s,wp,"test");
+            check(mode=="active" ? agent.Objective.Location==pickup && wp.Claims.Contains(pickup.Id)
+                : !wp.Claims.Contains(pickup.Id) && agent.Objective.Location==anchor,"ending escort preserves only active transfers");
+        }
         foreach(var ghost in new[]{false,true})
         foreach(var mission in new[]{WaypointCategory.Synthetic,WaypointCategory.Quest})
         {

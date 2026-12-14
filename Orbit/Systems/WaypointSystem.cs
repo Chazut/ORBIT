@@ -1305,7 +1305,7 @@ public partial class WaypointSystem
         }
     }
 
-    public Waypoint FindNearbySweepTarget(Vector3 botPos, Agent agent, float radius)
+    public Waypoint FindNearbySweepTarget(Vector3 botPos, Agent agent, float radius, bool escort = false)
     {
         var squad = agent?.Squad;
         var agentSkips = agent?.ValueSkippedPoiIds;
@@ -1332,6 +1332,9 @@ public partial class WaypointSystem
                 {
                     var loc = locs[i];
                     if (!MatchesDestinationFloor(zoneFloor, loc)) continue;
+                    if (escort && (loc.Category is not (WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot)
+                        || loc.Target == null || Mathf.Abs(loc.Position.y - botPos.y) > 2f
+                        || loc == squad?.Objective.Location || loc.LockedDoorsOnPath is { Count: > 0 })) continue;
                     // All loot categories chain through sweep, excluding containers broke the chain and
                     // zigzagged the bot to a cell-wide random pick after each container loot.
                     if (!IsLootCategory(loc.Category)) continue;

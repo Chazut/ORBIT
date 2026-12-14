@@ -25,6 +25,19 @@ var adjacent = new Waypoint(4, WaypointCategory.ContainerLoot, new(75,0,0));
 var locked = new Waypoint(5, WaypointCategory.ContainerLoot, new(20,0,0))
     { LockedDoorsOnPath = [new Door { DoorState = EDoorState.Locked }] };
 foreach (var point in new[] { far, corpse, adjacent, near, locked }) world.Add(point);
+var escortMap = new WaypointSystem();
+escortMap.Add(corpse);
+escortMap.Add(new Waypoint(60, WaypointCategory.LooseLoot, new(2, 4, 1)));
+escortMap.Add(locked);
+leader.Squad=squad;
+Check(escortMap.FindNearbySweepTarget(corpse.Position,leader,24,true)==null,
+    "escort excludes corpses, other floors and locked routes");
+escortMap.Add(near);
+Check(escortMap.FindNearbySweepTarget(corpse.Position,leader,12,true)==near,
+    "escort can use nearby unclaimed same-floor loot");
+squad.Objective.Location=near;
+Check(escortMap.FindNearbySweepTarget(corpse.Position,leader,12,true)==null,"escort preserves mission anchor");
+squad.Objective.Location=null;
 Check(world.ReservedForFullLootSweep(squad, near) && !world.ReservedForFullLootSweep(squad, adjacent),
     "coverage misses cannot blacklist a future full-search cell");
 strategy.Tick(squad,main,10);
