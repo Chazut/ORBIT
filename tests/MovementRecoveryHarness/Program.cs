@@ -133,6 +133,17 @@ Check(recovery.BeginProbe(new(14,132,10)),"meaningful physical movement permits 
         Check(stop.Parked(btr, 1150 + i, true, 31 * 31) == (i >= 4), "parked BTR releases distant traffic");
         Check(stop.Parked(btr, 1150 + i, true, 6 * 6) == (i >= 10), "close bots have time to clear the vehicle");
     }
+    for (int pass = 0; pass < 3; pass++)
+    {
+        native._owner.Position = vehicle.transform.position + Vector3.forward * 43;
+        for (int j = 0; j < 9; j++)
+        {
+            Time.time += 1;
+            ParkedBtrPatch.ObserveVehicle();
+        }
+        native._owner.Position = vehicle.transform.position + Vector3.forward * 39;
+        Check(!native.ShallRunAway(), "crossing the radius does not reset a stationary BTR");
+    }
     native._owner.Memory.IsUnderFire = true;
     Check(native.ShallRunAway(), "do not suppress an under-fire reaction");
     native._owner.Memory.IsUnderFire = false;

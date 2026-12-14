@@ -17,6 +17,17 @@ public sealed class ParkedBtrPatch : ModulePatch
     protected override MethodBase GetTargetMethod()
         => AccessTools.Method(typeof(BotBewareBTR), nameof(BotBewareBTR.ShallRunAway));
 
+    // Sample independently of the 40 m vote. A bot can step out of range
+    // and back in without the parked vehicle having moved at all.
+    internal static void ObserveVehicle()
+    {
+        var controller = BtrController.Instance;
+        var vehicle = controller == null ? null : controller.BtrVehicle;
+        if (vehicle == null) return;
+        Stops.GetValue(vehicle, static _ => new BtrStopWatch()).Parked(vehicle.transform.position, Time.time,
+            vehicle.BtrState is EBtrState.Stop or EBtrState.StopPaid, float.MaxValue);
+    }
+
     [PatchPostfix]
     public static void Postfix(BotBewareBTR __instance, ref bool __result)
     {
