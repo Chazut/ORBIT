@@ -130,7 +130,7 @@ internal sealed class PatrolMedicalCare
                 double missing = Math.Max(0, hp.Maximum - hp.Current);
                 // Discard float residue, but retain real fractional top-ups after surgery.
                 if (missing < .001) missing = 0;
-                bool destroyed = health.IsBodyPartDestroyed(part);
+                bool destroyed = hp.Current <= 0 || health.IsBodyPartDestroyed(part);
                 bool heavy = health.FindActiveEffect<IHeavyBleeding>(part) != null;
                 bool light = health.FindActiveEffect<ILightBleeding>(part) != null;
                 bool fracture = health.FindActiveEffect<IFracture>(part) != null;
@@ -163,7 +163,7 @@ internal sealed class PatrolMedicalCare
                         if (now >= med.SurgicalKit._nextPosibleUseTime && Treats(item, EDamageEffectType.DestroyedPart, available))
                             priority = Need.Surgery;
                     }
-                    else if (canUseFirstAid)
+                    else if (canUseFirstAid && (!destroyed || !(kit?.HpResourceRate > 0)))
                     {
                         double hpSpend = destroyed ? 0 : Math.Min(missing, Math.Max(0, kit?.HpResourceRate ?? 0));
                         if (heavy && Treats(item, EDamageEffectType.HeavyBleeding, available - hpSpend))
