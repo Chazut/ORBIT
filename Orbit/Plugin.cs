@@ -270,9 +270,12 @@ public class Plugin : BaseUnityPlugin
 
         // Custom factions borrow these brains. Rogues use their own opt-out; Gluhar and his scouts
         // remain excluded by role. Keep native LootPatrol on these shared brains for excluded bots.
+        // SPT also hands player scavs (role assault) the Killa brain (bot.json playerScavBrainType,
+        // Interchange weight 1 of 6), so ORBIT registers on it too; the real Killa stays excluded by role.
         brains.Add(nameof(BsgBrain.ExUsec));
         brains.Add(nameof(BsgBrain.BossGluhar));
         brains.Add(nameof(BsgBrain.FollowerGluharScout));
+        brains.Add(nameof(BsgBrain.Killa));
         BrainManager.AddCustomLayer(typeof(OrbitBrainLayer), brains, 19);
         if (CometLoaded) BrainManager.AddCustomLayer(typeof(OrbitTreatmentLayer), brains, 0);
 

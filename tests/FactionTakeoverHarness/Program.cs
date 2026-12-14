@@ -18,6 +18,8 @@ foreach(var rogues in new[]{false,true})
     Check(OrbitBrainLayer.Excluded(Bot(WildSpawnType.exUsec))==rogues,"Rogue exclusion matrix, no hard-coded override");
     Check(OrbitBrainLayer.Excluded(Bot(WildSpawnType.bossGluhar)),"Gluhar remains native");
     Check(OrbitBrainLayer.Excluded(Bot(WildSpawnType.followerGluharScout)),"Gluhar scout remains native");
+    Check(OrbitBrainLayer.Excluded(Bot(WildSpawnType.bossKilla)),"Killa remains native on the Killa brain ORBIT borrows for player scavs");
+    Check(!OrbitBrainLayer.Excluded(Bot(WildSpawnType.assault)),"A scav on the Killa brain remains controlled");
     Check(!OrbitBrainLayer.Excluded(Bot(WildSpawnType.pmcUSEC)),"PMCs remain controlled");
     Check(OrbitBrainLayer.Excluded(Bot((WildSpawnType)13702)),"White Tusk remains native");
     Check(!OrbitBrainLayer.Excluded(Bot(WildSpawnType.pmcBot,"untar_hunt")),"Owned faction hunt obeys faction toggle");

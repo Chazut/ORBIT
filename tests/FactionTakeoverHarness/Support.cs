@@ -1,6 +1,6 @@
 namespace EFT
 {
-    public enum WildSpawnType {pmcBot,exUsec,bossGluhar,followerGluharScout,assault,assaultGroup,pmcUSEC,pmcBEAR,bossKnight,followerBigPipe,followerBirdEye,sectantPriest,sectantWarrior,cursedAssault,arenaFighter,arenaFighterEvent,crazyAssaultEvent,ruafTrooper}
+    public enum WildSpawnType {pmcBot,exUsec,bossGluhar,followerGluharScout,bossKilla,assault,assaultGroup,pmcUSEC,pmcBEAR,bossKnight,followerBigPipe,followerBirdEye,sectantPriest,sectantWarrior,cursedAssault,arenaFighter,arenaFighterEvent,crazyAssaultEvent,ruafTrooper}
     public class BotOwner { public Profile Profile=new(); public SpawnProfileData SpawnProfileData=new(); }
     public class Profile { public Info Info=new(); public string Nickname="fixture"; public bool PlayerScav; public bool WillBeAPlayerScav()=>PlayerScav; }
     public class Info { public Settings Settings=new(); }

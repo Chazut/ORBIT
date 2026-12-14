@@ -137,6 +137,7 @@ public class OrbitBrainLayer : CustomLayer
         {
             case EFT.WildSpawnType.bossGluhar:
             case EFT.WildSpawnType.followerGluharScout:
+            case EFT.WildSpawnType.bossKilla:
                 return true;
         }
 
