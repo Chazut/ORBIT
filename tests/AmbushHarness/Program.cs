@@ -490,7 +490,7 @@ Reset();{
  var director=new AmbushDirector(ws);Start(director,squad);
  site.Covers.Add(new(site.Position+new Vector3(75,-5,0),new(1,0,0),CoverCategory.Hard,CoverLevel.Sit));
  Time.time+=16;Check(!Start(director,squad),"second attempt refuses cover beyond its67.5m ring");
- Physics.LinecastQuery=(eye,target)=>target.x<eye.x-1;Time.time+=16;Check(Start(director,squad),"third attempt accepts75m cover with a lateral view");
+ Physics.LinecastQuery=(eye,target)=>target.z<site.Position.z+1;Time.time+=16;Check(Start(director,squad),"third attempt accepts 75m cover with a view of the exit perimeter");
  Physics.LinecastQuery=null;
  Check(main.CampSearchAttempt==3&&main.CampState=="approach","RR records successful attempt as approach");
  Arrive(squad);squad.Camp.Tick(squad,ws);Check(main.CampState=="holding","RR enters holding only after reaching cover");

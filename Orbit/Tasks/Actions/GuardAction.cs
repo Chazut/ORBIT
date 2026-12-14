@@ -244,13 +244,18 @@ public class GuardAction(AgentData dataset, MovementSystem movementSystem, float
         {
             if (agent.Look.Target == null)
                 Log.Debug($"{agent} extract camp watching approach from {eye} to {target}");
-            LookSystem.LookToPoint(agent, target, 90f);
+            // ToCustomPoint recomputes yaw from an animated pivot. Hold a
+            // stable bearing from the feet while the crouched eye verifies it.
+            var bearing = (target - (agent.Position + Vector3.up)).normalized;
+            if (agent.Look.Type != LookType.Direction || agent.Look.Target is not Vector3 previous ||
+                (previous - bearing).sqrMagnitude > .0001f)
+                LookSystem.LookToDirection(agent, bearing, 90f);
             guard.WatchTimeout = Time.time + Random.Range(3f, 8f);
             guard.ExtractWatchMisses = 0;
             return;
         }
         // Doors and the actual crouched eye position can differ from the formation search.
-        // Check one other heading per tick. Exhaustion hands the slot back to the camp planner.
+        // Check one other exit sample per tick. Exhaustion hands the slot back to the camp planner.
         agent.Look.Target = null;
         guard.ExtractWatchProbe = (guard.ExtractWatchProbe + 1) % ExtractAmbushWatch.WatchProbeCount;
         if (++guard.ExtractWatchMisses < ExtractAmbushWatch.WatchProbeCount) return;
