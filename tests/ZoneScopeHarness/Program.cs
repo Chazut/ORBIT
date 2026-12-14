@@ -138,6 +138,16 @@ smallZone.Add(new WaypointSystem.Zone(new Vector2(4.45f,4.45f),1,1,1,pmc,new Vec
 Check(smallZone.Floor(squad,new(4,4))=="2nd-floor","Small zone near cell corner keeps its floor");
 Check(smallZone.Floor(squad,new(6,6))==null,"Small zone does not constrain distant cells");
 system.Add(below);system.Add(upstairs);
+var sliced=new List<WaypointSystem.ZoneAnchor>();
+var simultaneous=new List<WaypointSystem.ZoneAnchor>();
+using(var a=system.ProbeZoneAnchors(squad,sliced).GetEnumerator())
+using(var b=system.ProbeZoneAnchors(squad,simultaneous).GetEnumerator())
+{
+    Check(a.MoveNext() && b.MoveNext(),"independent zone probes yield after one path check");
+    while(a.MoveNext()) {}
+    while(b.MoveNext()) {}
+    Check(sliced.Count==1 && simultaneous.Count==1,"resumed squads retain distinct candidates");
+}
 var anchors=system.GetPositiveForceZoneAnchors(squad);
 Check(anchors.Count==1&&anchors[0].Position.y==4&&anchors[0].FloorId=="2nd-floor","Kill main anchors to actual floor POI");
 upstairs.Reachable=false;

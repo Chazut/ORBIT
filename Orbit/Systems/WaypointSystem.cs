@@ -278,7 +278,7 @@ public partial class WaypointSystem
         PumpDispatchSearches();
         if (_objectiveWork.CanPump(Time.frameCount))
         {
-            using var timing = PerformanceJournal.Measure(TransitionPhase.StrategyObjectives, "deferred-objective", this, -1);
+            using var timing = PerformanceJournal.Measure(TransitionPhase.StrategyObjectives, "deferred-objective", _objectiveWork.Next, -1);
             _objectiveWork.Pump(Time.frameCount);
         }
         // Before the pacing gate so the deferred door-routing after-samples fire every frame.

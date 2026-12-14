@@ -9,7 +9,7 @@ namespace Orbit.Navigation;
 internal sealed class OperationRouteSearch
 {
     private readonly NavMeshPath _path = new();
-    private int _candidate;
+    private int _candidate, _transitProbe;
     // Reserve space for both kinds: attractive partial endpoints must not evict known complete legs.
     private readonly List<Approach> _complete = new(MaxApproachesPerKind);
     private readonly List<Approach> _partial = new(MaxApproachesPerKind);
@@ -59,7 +59,7 @@ internal sealed class OperationRouteSearch
 
     internal void Reset()
     {
-        _candidate = Samples = PartialPaths = InvalidPaths = 0;
+        _transitProbe = _candidate = Samples = PartialPaths = InvalidPaths = 0;
         LocalDestinations = 0; InvalidDestination = false;
         _complete.Clear(); _partial.Clear();
         _completePaths = _checks = _rejected = _invalidQueries = 0;
@@ -97,25 +97,33 @@ internal sealed class OperationRouteSearch
         var totalCandidates = DirectCandidates + (nearbyAccess ? 16 : expansion * expandedCandidates);
         var separation = nearbyAccess ? 2f : 5f;
         var work = 0;
+        // One synchronous Unity query can exceed the budget on Streets. In that case
+        // resume at the next probe instead of starting two more on the same frame.
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool SliceSpent() => work >= 3 || work > 0 &&
+            System.Diagnostics.Stopwatch.GetTimestamp() - started >= System.Diagnostics.Stopwatch.Frequency / 500;
         // With an outdoor transit point, prefer an already-connected path to the
         // real destination. Count this query against the same three-probe slice.
         if (onwardDestination is { } onward)
         {
-            if (_candidate == 0)
+            if (_candidate == 0 && _transitProbe == 0)
             {
+                _transitProbe++;
                 work++;
                 if (TryOnwardDestination(origin, onward, allowedPoint, finalPoint, out point))
                 { final = true; return true; }
-                if (entranceShortcut is { } entrance)
-                {
-                    work++;
-                    if (TryOnwardDestination(origin, entrance, allowedPoint, null, out point)) return true;
-                }
+            }
+            if (_candidate == 0 && _transitProbe == 1 && entranceShortcut is { } entrance)
+            {
+                if (SliceSpent()) { Pending = true; return false; }
+                _transitProbe++;
+                work++;
+                if (TryOnwardDestination(origin, entrance, allowedPoint, null, out point)) return true;
             }
             // Gate/trigger interaction checks belong only to the onward destination.
             finalPoint = null;
         }
-        while (_candidate < totalCandidates && work < 3)
+        while (_candidate < totalCandidates && !SliceSpent())
         {
             if (MissingDestination(requireLocalDestination && !stageDisconnectedTarget)) return false;
             work++;
@@ -254,7 +262,7 @@ internal sealed class OperationRouteSearch
         // These calls consume the same slice as enumeration, including after a deferred resume.
         while (_complete.Count + _partial.Count > 0)
         {
-            if (work >= 3) { Pending = true; return false; }
+            if (SliceSpent()) { Pending = true; return false; }
             work++;
             var candidates = _partial.Count == 0 || _complete.Count > 0 && (floorAware || _complete[0].Score <= _partial[0].Score)
                 ? _complete : _partial;

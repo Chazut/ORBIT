@@ -15,6 +15,27 @@ int checks = 0;
 void Check(bool value, string message) { if (!value) throw new Exception(message); checks++; }
 
 {
+    var sampler = UnityEngine.AI.NavMesh.Sampler;
+    var route = UnityEngine.AI.NavMesh.Route;
+    int attempts = 0;
+    UnityEngine.AI.NavMesh.Sampler = (point, _) => point;
+    UnityEngine.AI.NavMesh.Route = (from, to, path) =>
+    {
+        if (++attempts == 1) { System.Threading.Thread.Sleep(5); return false; }
+        path.status = UnityEngine.AI.NavMeshPathStatus.PathComplete;
+        path.corners = new[] { from, to };
+        return true;
+    };
+    var search = new OperationRouteSearch();
+    bool Probe(out Vector3 result) => search.Find(Vector3.zero, new(40,0,0), out result, out _,
+        onwardDestination: new Vector3(80,0,0), entranceShortcut: new Vector3(20,0,0));
+    Check(!Probe(out _) && search.Pending && attempts == 1, "an expensive navigation call ends this slice");
+    Check(Probe(out var destination) && attempts == 2 && destination.x == 20,
+        "resume at the shortcut without replaying or skipping the deferred probe");
+    UnityEngine.AI.NavMesh.Sampler = sampler;
+    UnityEngine.AI.NavMesh.Route = route;
+}
+{
     float streetClock = Time.time;
     var history = new MovementFailureHistory();
     var edgePoint = new Vector3(-192.78f,3.46f,328.64f);

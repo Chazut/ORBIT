@@ -63,7 +63,11 @@ var json=System.Text.Json.JsonSerializer.Serialize(oldConfig);Check(!json.Contai
 // Each main has its own one-shot mode; extract camps take a share of main slots, not detours.
 foreach(var archetype in Enum.GetValues<PersonalityArchetype>()) {
  Reset();var ws=new WaypointSystem();var s=Squad();s.Personality=new(){Archetype=archetype};var style=AmbushDirector.Style(s);style.ExtractMainChance=0;style.KillAmbushChance=1;
- MainObjectiveBuilder.Generate(s,ws);Check(s.MainObjectives.Count==1&&s.MainObjectives[0].Type==MainObjectiveType.Kills&&s.MainObjectives[0].KillAmbush,"kill ambush generation "+archetype);
+ var previous=s.MainObjectives;
+ using var steps=MainObjectiveBuilder.GenerateSteps(s,ws,null).GetEnumerator();
+ Check(steps.MoveNext() && ReferenceEquals(previous,s.MainObjectives),"deferred probes never publish a partial mission");
+ while(steps.MoveNext()) {}
+ Check(s.MainObjectives.Count==1&&s.MainObjectives[0].Type==MainObjectiveType.Kills&&s.MainObjectives[0].KillAmbush,"kill ambush generation "+archetype);
  Check(s.MainObjectives[0].KillsRoamTargetDuration==60&&s.MainObjectives[0].KillZoneRadius==80,"kill budget and zone preserved "+archetype);
  style.KillAmbushChance=0;MainObjectiveBuilder.Generate(s,ws);Check(!s.MainObjectives[0].KillAmbush,"zero chance means roam "+archetype);
  style.ExtractMainChance=1;ws.Add(Point(33,new(160,0,100),WaypointCategory.Exfil,new ExfiltrationPoint()));MainObjectiveBuilder.Generate(s,ws);

@@ -24,11 +24,16 @@ public static class MainObjectiveBuilder
 {
     public static void Generate(Squad squad, WaypointSystem waypointSystem, ISet<int> reachableQuests = null)
     {
-        if (squad?.Leader?.Bot?.Profile?.Info?.Settings == null) return;
+        foreach (var _ in GenerateSteps(squad, waypointSystem, reachableQuests)) { }
+    }
+
+    internal static IEnumerable<bool> GenerateSteps(Squad squad, WaypointSystem waypointSystem, ISet<int> reachableQuests)
+    {
+        if (squad?.Leader?.Bot?.Profile?.Info?.Settings == null) yield break;
         if (!ServerConfig.MainObjectives.Enabled)
         {
             Log.Debug($"{squad} skipping main objectives — master toggle OFF");
-            return;
+            yield break;
         }
         var role = squad.Leader.Bot.Profile.Info.Settings.Role;
 
@@ -38,17 +43,17 @@ public static class MainObjectiveBuilder
         if (!isPmc && !isPlayerScav)
         {
             Log.Info($"{squad} skipping main objectives — role {role} is not PMC or PlayerScav");
-            return;
+            yield break;
         }
         if (isPmc && !ServerConfig.MainObjectives.EnabledForPmc)
         {
             Log.Debug($"{squad} skipping main objectives — PMC opt-out toggle");
-            return;
+            yield break;
         }
         if (isPlayerScav && !ServerConfig.PlayerScav.Enabled)
         {
             Log.Debug($"{squad} skipping main objectives — PlayerScav opt-out toggle");
-            return;
+            yield break;
         }
 
         // Per-squad count source. PMC with SAIN personality → already rolled into
@@ -67,7 +72,7 @@ public static class MainObjectiveBuilder
             var maxCount = Mathf.Max(minCount, rawMax);
             count = Random.Range(minCount, maxCount + 1);
         }
-        squad.MainObjectives = new List<MainObjective>(count);
+        var draft = new List<MainObjective>(count);
 
         // Lazy pools — only compute the ones we need.
         List<Vector2Int> topLootCells = null;
@@ -115,7 +120,7 @@ public static class MainObjectiveBuilder
         var style = AmbushDirector.Style(squad);
         var extractChance = ambush.Allows(squad.Leader.BotCategory) && ambush.Extracts.Enabled ? style.ExtractMainChance : 0f;
         var rush = isPmc && !isPlayerScav ? waypointSystem.RollRushMain(squad) : null;
-        if (rush != null) squad.MainObjectives.Add(rush);
+        if (rush != null) draft.Add(rush);
         for (var i = rush == null ? 0 : 1; i < count; i++)
         {
             var roll = Random.value;
@@ -144,10 +149,15 @@ public static class MainObjectiveBuilder
                         break;
                     case MainObjectiveType.Quest:
                         questPool ??= waypointSystem.BuildQuestDraw(squad, BuildQuestPool(waypointSystem), reachableQuests);
-                        candidate = RollQuest(questPool, waypointSystem, squad, usedCells);
+                        candidate = RollQuest(questPool, waypointSystem, squad, draft, usedCells);
                         break;
                     case MainObjectiveType.Kills:
-                        killZoneAnchors ??= waypointSystem.GetPositiveForceZoneAnchors(squad);
+                        if (killZoneAnchors == null)
+                        {
+                            killZoneAnchors = new List<WaypointSystem.ZoneAnchor>();
+                            foreach (var step in waypointSystem.ProbeZoneAnchors(squad, killZoneAnchors))
+                                yield return step;
+                        }
                         candidate = RollKills(killZoneAnchors, waypointSystem, squad);
                         break;
                 }
@@ -176,18 +186,19 @@ public static class MainObjectiveBuilder
                     var chance = ServerConfig.MainObjectives.FullLootSweepChance;
                     main.FullLootSweep = chance >= 1f || chance > 0f && Random.value < chance;
                 }
-                squad.MainObjectives.Add(main);
+                draft.Add(main);
                 // One final camp can last until departure; additional camps could never be pursued.
                 if (main.Type == MainObjectiveType.ExtractCamp) extractChance = 0f;
                 usedCells.Add(Anchor(main));
             }
         }
 
+        squad.MainObjectives = draft;
         if (squad.MainObjectives.Count == 0)
         {
             squad.MainObjectives = null;
             Log.Warning($"{squad} generated zero main objectives (no eligible anchors); will behave like baseline dispatch");
-            return;
+            yield break;
         }
 
         for (var i = 0; i < squad.MainObjectives.Count - 1; i++)
@@ -264,12 +275,12 @@ public static class MainObjectiveBuilder
         => main.Operation?.Definition.Id is { } operation ? (default, null, operation)
             : (main.CellCoords, main.ZoneFloorId ?? "", null);
 
-    private static MainObjective RollQuest(QuestMainPool pool, WaypointSystem waypoints, Squad squad,
+    private static MainObjective RollQuest(QuestMainPool pool, WaypointSystem waypoints, Squad squad, List<MainObjective> draft,
         HashSet<(Vector2Int Cell, string Floor, string Operation)> usedCells)
     {
         int level = squad.Leader.Bot.Profile.Info.Level;
         var point = pool.Pick(level, p =>
-            !SquadAlreadyHasQuest(squad, p.Name) && (usedCells.Count == 0 || !usedCells.Contains((waypoints.WorldToCell(p.Position), "", null))),
+            !SquadAlreadyHasQuest(draft, p.Name) && (usedCells.Count == 0 || !usedCells.Contains((waypoints.WorldToCell(p.Position), "", null))),
             () => Random.value, out var quest);
         if (point == null) return null;
         Log.Debug($"QUEST DRAW: {squad} botLevel={level} questLevel={quest.Level} activeStep={quest.Active} target={point.Name} quest={quest.Title}");
@@ -279,12 +290,11 @@ public static class MainObjectiveBuilder
         };
     }
 
-    private static bool SquadAlreadyHasQuest(Squad squad, string triggerId)
+    private static bool SquadAlreadyHasQuest(List<MainObjective> draft, string triggerId)
     {
-        if (squad?.MainObjectives == null) return false;
-        for (var i = 0; i < squad.MainObjectives.Count; i++)
+        for (var i = 0; i < draft.Count; i++)
         {
-            var m = squad.MainObjectives[i];
+            var m = draft[i];
             if (m.Type == MainObjectiveType.Quest && m.QuestTriggerId == triggerId) return true;
         }
         return false;
