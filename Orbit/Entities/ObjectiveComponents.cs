@@ -44,6 +44,25 @@ public class Objective
     public float DispatchTime;
 
     internal WallLootApproachState WallApproach;
+    // The approach is recreated on redispatch. Remember only physical
+    // interaction failures, per member, for a bounded time.
+    private (Waypoint Point, Vector3 Stand, float Time)[] _blockedStands;
+    private int _nextBlocked;
+    internal void RejectStand(Waypoint point, Vector3 stand, float now)
+    {
+        _blockedStands ??= new (Waypoint, Vector3, float)[8];
+        _blockedStands[_nextBlocked] = (point, stand, now);
+        _nextBlocked = (_nextBlocked + 1) % _blockedStands.Length;
+    }
+
+    internal bool StandBlocked(Waypoint point, Vector3 stand, float now)
+    {
+        if (_blockedStands == null) return false;
+        foreach (var old in _blockedStands)
+            if (old.Point == point && now >= old.Time && now - old.Time < 60f &&
+                (stand - old.Stand).sqrMagnitude < .35f * .35f) return true;
+        return false;
+    }
     internal Vector3? CorpseApproachPosition;
     internal Vector3? CorpseLastStand;
     internal int CorpseProbeIndex;

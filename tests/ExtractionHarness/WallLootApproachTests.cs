@@ -98,6 +98,17 @@ internal static class WallLootApproachTests
                 bot.Position = stand;
                 scene.Tick(26);
                 check(bot.Objective.Status == ObjectiveStatus.Looting, "claims the suitcase on its side, outside original waypoint radius");
+                var poi = bot.Objective.Location;
+                WallLootApproach.ResumeAfterBlockedSession(bot);
+                bot.Objective.WallApproach = WallLootApproach.CreateDetour(bot);
+                check(bot.Objective.StandBlocked(poi, stand, Time.time), "Sparja: redispatch keeps the failed stand");
+                check(!new Objective().StandBlocked(poi, stand, Time.time), "Teammates retain independent access");
+                check(!bot.Objective.StandBlocked(poi, stand + new Vector3(0,0,.7f), Time.time), "A different approach remains eligible");
+                check(!bot.Objective.StandBlocked(poi, stand, Time.time + 60), "A changed scene can be retried later");
+                int dispatched = scene.Movement.Orders;
+                scene.Tick(27);
+                check(scene.Movement.Orders == dispatched && bot.Objective.Status == ObjectiveStatus.Moving,
+                    "A failed interaction cannot reclaim or dispatch the same snapped stand");
             }
             finally { Physics.SegmentHit = null; NavMesh.Route = null; NavMesh.Sampler = null; }
         }

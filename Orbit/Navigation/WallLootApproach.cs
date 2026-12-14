@@ -37,6 +37,8 @@ internal static class WallLootApproach
             objective.WallApproach = CreateDetour(agent);
         var state = objective.WallApproach;
         state.RejectedStand = state.Stand ?? agent.Position;
+        if ((state.RejectedStand.Value - agent.Position).sqrMagnitude <= 1f)
+            objective.RejectStand(state.Location, state.RejectedStand.Value, Time.time);
         state.Stand = null;
         state.RequireNewStand = true;
         state.DispatchSprint = null;
@@ -61,7 +63,8 @@ internal static class WallLootApproach
                 ? agent.Bot.LookSensor.HeadPoint : agent.Position + Vector3.up;
             // A room search can begin with a stale Stopped status from the previous
             // pickup. Only a dispatched stand can benefit from nav-snap recovery.
-            if (InReach(target, agent.Position, centre, state.NextSample, roomLoot && !state.Stand.HasValue) && IsLootStand(agent.Position)
+            if (!agent.Objective.StandBlocked(state.Location, agent.Position, Time.time)
+                && InReach(target, agent.Position, centre, state.NextSample, roomLoot && !state.Stand.HasValue) && IsLootStand(agent.Position)
                 && LootVisibility.Check(head, target, out _)) return Result.Arrived;
         }
 
@@ -86,6 +89,7 @@ internal static class WallLootApproach
         if (NavMesh.SamplePosition(seed, out var hit, 1.5f, NavMesh.AllAreas)
             && (hit.position - agent.Position).sqrMagnitude >= .04f
             && (!state.RejectedStand.HasValue || (hit.position - state.RejectedStand.Value).sqrMagnitude >= .04f)
+            && !agent.Objective.StandBlocked(state.Location, hit.position, Time.time)
             && InReach(target, hit.position, centre, state.NextSample, roomLoot)
             && IsLootStand(hit.position)
             && LootVisibility.Check(hit.position + Vector3.up, target, out _)

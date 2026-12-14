@@ -491,6 +491,12 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                             if (!TryStartVoronLoot(agent)) objective.Status = ObjectiveStatus.Failed;
                             break;
                         }
+                        if (objective.StandBlocked(objective.Location, agent.Position, Time.time))
+                        {
+                            objective.WallApproach ??= WallLootApproach.CreateDetour(agent);
+                            objective.WallApproach.RequireNewStand = true;
+                            break;
+                        }
                         agent.ArrivalFailures.Forget(objective.Location.Id);
                         // If this is a lootable POI and we can grab the claim, chain straight into Looting
                         // state. Otherwise (claim held, or non-lootable category) fall through to Finished —
