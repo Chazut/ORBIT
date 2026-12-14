@@ -236,11 +236,7 @@ public partial class MovementSystem
         { agent.Stuck.LocalEscape.Reset(); return false; }
         agent.Stuck.Recovery.RecordLocalRescue(from, agent.Position);
         BeginRescueVerification(agent, "local-escape");
-        if (agent.Squad != null)
-        {
-            agent.Squad.NextDispatchAttemptAt = 0f;
-            if (resume) _waypointSystem?.ClearSquadUnreachability(agent.Squad);
-        }
+        if (resume && agent.Squad != null) _waypointSystem?.ClearSquadUnreachability(agent.Squad);
         ResetAfterRescue(agent, resume);
         Log.Info($"{agent} local escape rescue: teleported {Vector3.Distance(from, agent.Position):F1}m from={from} to={agent.Position} alternateFloor={alternateFloor}");
         return true;

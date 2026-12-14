@@ -1878,6 +1878,9 @@ public partial class MovementSystem
 
     private void ResetAfterRescue(Agent agent, bool resume = true)
     {
+        // A relocation invalidates the islanded pin: it was earned at the old place. Without this a scav
+        // squad pinned to an empty cell stays pinned after every rescue hop (raid 117, nine idle scavs).
+        agent.Squad?.ReleaseIslandPin();
         CancelSpawnWaypointSearch(agent);
         agent.Movement.Failures.Reset();
         ResetPath(agent);
