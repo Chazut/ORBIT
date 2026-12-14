@@ -144,6 +144,7 @@ namespace Orbit.Systems
         internal bool Eligible(Squad s)=>CanSleep(s);
         internal bool NativeEligible(BotOwner b)=>CanVanillaSleep(b,new(){b});
         internal int Pending=>_stagedWakes.Count;
+        internal int Spare(List<Squad> squads) => SpareAwakeSlots(squads);
         internal void Pump()=>PumpStagedWakes();
         internal void ClearPending()=>ClearStagedWakes();
         internal void Human(Player p) { BeginWakeHumanScan(); TrackWakeHuman(p); }

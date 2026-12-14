@@ -97,6 +97,7 @@ foreach(var state in new EBotState?[]{null,EBotState.PreActive,EBotState.NonActi
     Check(ghost.IsDormant==(state!=EBotState.Active),"spawning neighbour cannot wake ghost: "+state);
     Check(awake.IsDormant==(state!=EBotState.Active),"spawning neighbour cannot block sleep: "+state);
 }
+AwakeLimitTests.Run(Check);
 WakeDiagnosticTests.Run(Check);
 LifecycleTests.Run(Check);
 TargetingTests.Run(Check);

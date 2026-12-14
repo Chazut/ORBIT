@@ -12,6 +12,7 @@ public partial class DormancySystem
     private void UpdateSleepPreferred(List<Agent> liveAgents, List<Squad> squads)
     {
         CollectVanillaGroups();
+        PlanAwakeLimit(squads);
         // Damage, targeting, player proximity, scope and native fallbacks always take precedence.
         foreach (var squad in squads)
         {
@@ -38,21 +39,20 @@ public partial class DormancySystem
             if (!agent.IsDormant) awakeStandard++;
         }
         CountNativeStandard(ref totalStandard, ref awakeStandard);
-        var floor = Mathf.Min(_minAwakeBots, (totalStandard + 1) / 2);
+        var floor = PopulationFloor(totalStandard);
         _encounterPlan.Clear();
         foreach (var squad in squads)
         {
             if (squad == null || squad.Members.Count == 0) continue;
             var dormant = SquadDormantCount(squad);
             if (dormant == squad.Members.Count) continue;
-            UpdateHpTracking(squad);
             if (!CanSleep(squad, joining: dormant > 0)) continue;
             var scoped = false;
             foreach (var agent in squad.Members)
                 if (InScopedView(agent.Position, out _)) { scoped = true; break; }
             if (scoped) continue;
             var standard = SquadAwakeStandardCount(squad);
-            if (standard > 0 && awakeStandard - standard < floor) { _blockedFloor++; continue; }
+            if (WouldBreakFloor(awakeStandard, standard, floor)) { _blockedFloor++; continue; }
             var unit = _encounterPlan.Add(squad);
             foreach (var agent in squad.Members) _encounterPlan.Member(unit, agent.Bot, agent.Position);
             awakeStandard -= standard;
@@ -63,7 +63,7 @@ public partial class DormancySystem
             if (dormant == kv.Value.Count || NativeAwakeCount(kv.Value) == 0
                 || !CanVanillaSleep(kv.Key, kv.Value, joining: dormant > 0)) continue;
             var standard = NativeAwakeCount(kv.Value, standardOnly: true);
-            if (standard > 0 && awakeStandard - standard < floor) { _blockedFloor++; continue; }
+            if (WouldBreakFloor(awakeStandard, standard, floor)) { _blockedFloor++; continue; }
             var unit = _encounterPlan.Add(kv.Key);
             foreach (var bot in kv.Value) _encounterPlan.Member(unit, bot, bot.Position);
             awakeStandard -= standard;
@@ -76,7 +76,7 @@ public partial class DormancySystem
             if (!IsActivatedNeighbour(player)) continue;
             _encounterPlan.Awake(player.AIData.BotOwner, player.Position);
         }
-        _encounterPlan.Resolve(_hostileWakeDistanceSqr);
+        _encounterPlan.Resolve(EncounterRangeSqr);
         for (var i = 0; i < _encounterPlan.Count; i++)
         {
             var unit = _encounterPlan[i];

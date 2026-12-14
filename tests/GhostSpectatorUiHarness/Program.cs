@@ -27,6 +27,28 @@ foreach(var reset in new[]{"ResetLimiter","ResetPage"})
     Check(config.Config.GhostMode.WakeForSpectators, reset+" restores spectator default");
 }
 Check(System.Text.Json.JsonDocument.Parse(config.ToJson()).RootElement.GetProperty("ai_limiter").GetProperty("wake_for_spectators").GetBoolean(),"UI field uses published config key");
+foreach (bool fullSleep in new[] { true, false })
+{
+    config.Config.GhostMode.FullSleep = fullSleep;
+    var limit = page.Controls(typeof(OrbitSlider<int>)).Single(control => (string)control["Label"]! == "Maximum awake bots");
+    Check((int)limit["Value"]! == 0 && (int)limit["Min"]! == 0, "Maximum defaults to unlimited with either minimum policy");
+    await ((EventCallback<int>)limit["ValueChanged"]!).InvokeAsync(12);
+    Check(config.Config.GhostMode.MaxAwakeBots == 12, "Maximum sets a shared bot count");
+    Check(System.Text.Json.JsonDocument.Parse(config.ToJson()).RootElement.GetProperty("ai_limiter").GetProperty("max_awake_bots").GetInt32() == 12,
+        "Server serializes the maximum using the client key");
+    var reset = fullSleep ? "ResetLimiter" : "ResetPage";
+    typeof(GhostMode).GetMethod(reset, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
+    Check(config.Config.GhostMode.MaxAwakeBots == 0, reset + " restores unlimited population");
+}
+foreach (var value in new[] { -1, 0, 1, 100, 101 })
+{
+    config.Config.GhostMode.MaxAwakeBots = value;
+    var accepted = true;
+    try { BehaviorValidation.Validate(config.Config); }
+    catch (ArgumentException e) when (e.Message.Contains("Maximum awake bots")) { accepted = false; }
+    Check(accepted == (value >= 0 && value <= 100), $"Validating maximum {value}");
+}
+config.Config.GhostMode.MaxAwakeBots = 0;
 var ranges = page.Controls(typeof(MudNumericField<float>));
 var rangeProps = new[] { "PlayersRange", "PlayersSuppressedRange", "VanillaRange", "VanillaSuppressedRange", "FactionsRange", "FactionsSuppressedRange" };
 Check(ranges.Count == 6, "Compact hearing editor exposes six numeric distances");

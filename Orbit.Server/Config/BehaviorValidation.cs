@@ -19,6 +19,7 @@ public static class BehaviorValidation
     {
         if (c.Ambush == null) throw new InvalidDataException("Ambush settings must be an object.");
         c.Ambush.Validate();
+        MapBehaviorOverride.Range(c.GhostMode.MaxAwakeBots, 0, 100, "Maximum awake bots");
         if (c.MultiStep == null) throw new InvalidDataException("Multi-step settings must be an object.");
         c.MultiStep.Validate();
         if (c.Rush == null) throw new InvalidDataException("Rush settings must be an object.");

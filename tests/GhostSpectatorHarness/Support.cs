@@ -9,7 +9,7 @@ namespace EFT
     public class Health { public bool IsAlive = true; }
     public class Player { public bool IsAI, IsYourPlayer; public Health HealthController = new(); }
     public class GameWorld { public Player MainPlayer; public List<Player> AllAlivePlayersList = new(); }
-    public class BotOwner { public bool Sleeping = true; }
+    public class BotOwner { public bool Sleeping = true; public string ProfileId { get; set; } }
 }
 namespace Comfort.Common { public class Singleton<T> { public static T Instance { get; set; } } }
 namespace BepInEx.Bootstrap
@@ -98,6 +98,11 @@ namespace Orbit.Systems
 namespace Orbit.Helpers
 {
     internal enum TransitionPhase { GhostWeaponVisuals, GhostSpectator, GhostNativeMove }
+    internal static class PerformanceJournal
+    {
+        internal static bool Enabled => false;
+        internal static void NativeMovement(string profileId, long start, int gcStart) { }
+    }
     internal static class TransitionPerformance { internal static IDisposable Measure(TransitionPhase phase) => null; }
     internal static class GhostWeaponVisuals { internal static void Tick() { } }
     internal static class GhostHandsRecovery { internal static void Tick(Agent agent) { } }
