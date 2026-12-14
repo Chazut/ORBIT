@@ -21,6 +21,7 @@ generated = [
     method(routing, "    private bool CanDiscoverCorpse("),
     method(routing, "    private static bool CanSeeCorpse("),
     method(routing, "    public Waypoint FindLootSplinterForFollower("),
+    method(routing, "    private static bool MemberRejected("),
     method(routing, "    public Waypoint FindNearbySweepTarget("),
     "} }",
     "public sealed class Strategy(WaypointSystem waypointSystem) {",

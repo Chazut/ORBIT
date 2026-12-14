@@ -57,11 +57,35 @@ public sealed class MemberWaypointRejections
         edgeAttempts[id] = new Entry { Origin = origin, Target = target, Minimum = now + 3f, Until = now + 60f };
         return Record(id, origin, now, 10f, 0f, Reason.Edge, target);
     }
+    // A disconnected building can supply dozens of different loot IDs from one approach.
+    // Back off only the failed cluster, without consuming the points for another member.
+    private Vector3 clusterOrigin, clusterTarget;
+    private int clusterFailures;
+    private float clusterStart, clusterUntil;
+
     public bool RejectLootRoute(int id, Vector3 origin, Vector3 target, float now)
-        => Record(id, origin, now, RetryCooldown, MinimumRetryDelay, Reason.LootRoute, target);
+    {
+        if (!Record(id, origin, now, RetryCooldown, MinimumRetryDelay, Reason.LootRoute, target)) return false;
+        if (clusterFailures == 0 || now - clusterStart > 8f ||
+            (origin - clusterOrigin).sqrMagnitude >= 25f || (target - clusterTarget).sqrMagnitude > 625f)
+        {
+            clusterStart = now;
+            clusterFailures = 0;
+            clusterOrigin = origin;
+            clusterTarget = target;
+        }
+        if (++clusterFailures >= 3) clusterUntil = now + 20f;
+        return true;
+    }
+
+    internal bool DeferLoot(Vector3 origin, Vector3 target, float now)
+        => clusterFailures >= 3 && now < clusterUntil &&
+            (origin - clusterOrigin).sqrMagnitude < 25f && (target - clusterTarget).sqrMagnitude <= 625f;
 
     public void AccessOpenedNear(Vector3 door)
     {
+        if ((door - clusterOrigin).sqrMagnitude <= 144f || (door - clusterTarget).sqrMagnitude <= 625f)
+            clusterFailures = 0;
         expired.Clear();
         foreach (var pair in edgeAttempts)
             if ((door - pair.Value.Target).sqrMagnitude <= 144f || (door - pair.Value.Origin).sqrMagnitude <= 144f)

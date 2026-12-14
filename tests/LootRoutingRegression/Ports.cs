@@ -52,7 +52,7 @@ namespace Orbit.Entities
         public HashSet<int> ValueSkippedPoiIds = [];
         public Rejections AccessRejectedPoiIds = new();
     }
-    public class Rejections : HashSet<int> { public bool BlockedApproach(int id, Vector3 pos, float time) => Contains(id); public bool Contains(int id, Vector3 pos, float time) => Contains(id); }
+    public class Rejections : HashSet<int> { public bool DeferLoot(Vector3 origin, Vector3 target, float now) => false; public bool BlockedApproach(int id, Vector3 pos, float time) => Contains(id); public bool Contains(int id, Vector3 pos, float time) => Contains(id); }
     public partial class Bot { public bool IsDead; }
 }
 namespace Orbit.Tasks.Actions

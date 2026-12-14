@@ -9,7 +9,7 @@ def method(signature):
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
 names=['    internal static bool AllAliveMembersValueSkipped(', '    private Waypoint AssignWaypoint(', '    private Vector2Int ChooseAssignmentCell(', '    private Waypoint CommitWaypoint(', '    private '+('bool' if 'private bool RollForceUnlockForPick' in source else 'void')+' RollForceUnlockForPick(',
-       '    internal bool TryPrepareMemberWaypoint(', '    private static bool CanSelectMemberDoorTarget(',
+       '    internal bool TryPrepareMemberWaypoint(', '    private static bool MemberRejected(', '    private static bool CanSelectMemberDoorTarget(',
        '    private static bool HasFailedDoorOnPath(', '    private bool IsWaypointReachable(', '    private static bool CategoryAllowsLockedDoorBypass(', '    private List<Door> CollectNearbyLockedDoors(', '    public Waypoint FindLootSplinterForFollower(',
        '    public Waypoint FindNearbySweepTarget(', '    public Waypoint FindRoamSplinterForMember(',
        '    private Waypoint PickFromCell(in Cell cell, Entity entity, Vector2Int coords, HashSet<float> exhaustedFloors)']

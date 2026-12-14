@@ -47,7 +47,7 @@ public partial class WaypointSystem
         }
     }
 
-    private void CancelMemberAccess(Agent member)
+    internal void CancelMemberAccess(Agent member)
     {
         if (_memberAccess.Remove(member, out var search)) CancelFrameSearch(search);
     }
@@ -92,7 +92,7 @@ public partial class WaypointSystem
             foreach(var door in pick.LockedDoorsOnPath)if(door!=null&&door.DoorState==EFT.Interactive.EDoorState.Locked){open=false;break;}
             if(open)member.AccessRejectedPoiIds.DoorOpened(pick.Id);
         }
-        if (member.AccessRejectedPoiIds.Contains(pick.Id, member.Position, Time.time))
+        if (MemberRejected(member, pick))
         {
             CancelMemberAccess(member);
             if (member.Squad != null && !CanSelectMemberDoorTarget(member.Squad, pick))

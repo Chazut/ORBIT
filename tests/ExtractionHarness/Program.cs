@@ -43,6 +43,18 @@ void Check(bool value, string message) { if (!value) throw new Exception(message
     waiting.Waiting(origin,81);
     waiting.Reachable();
     Check(!waiting.Released(origin,95),"a verified position cancels the hold");
+    var cluster = new MemberWaypointRejections();
+    var near = new Vector3(14, 0, 3);
+    cluster.RejectLootRoute(1,origin,near,1);
+    cluster.RejectLootRoute(2,origin,near,2);
+    cluster.RejectLootRoute(2,origin,near,3);
+    Check(!cluster.DeferLoot(origin,near,4),"a duplicate rejection is not a new loot failure");
+    cluster.RejectLootRoute(3,origin,near,4);
+    Check(cluster.DeferLoot(origin,new Vector3(25,0,3),5),"do not try every item behind the same obstruction");
+    Check(!cluster.DeferLoot(origin,new Vector3(150,0,3),5) && !cluster.DeferLoot(origin,near,25)
+        && !cluster.DeferLoot(new Vector3(6,0,0),near,5),"other destinations, new approaches and later retries stay available");
+    cluster.AccessOpenedNear(near);
+    Check(!cluster.DeferLoot(origin,near,6),"a nearby opened door unblocks the area");
     var denied = new MemberWaypointRejections();
     for (int i=0;i<140;i++) denied.RejectLootRoute(i,origin,origin,0);
     Check(denied.Contains(0,origin,20) && !denied.Contains(0,origin+Vector3.up*6,20),"dense loot preserves route refusals until movement");

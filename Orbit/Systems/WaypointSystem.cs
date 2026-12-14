@@ -934,7 +934,7 @@ public partial class WaypointSystem
                         if (squad.CompletedPoiIds.Contains(loc.Id)) continue;
                         // Per-agent (not squad-wide CompletedPoiIds): without this the same member re-detects
                         // its own value-skip on LoS and oscillates back forever; a keener member can still take it.
-                        if (member.ValueSkippedPoiIds.Contains(loc.Id) || member.AccessRejectedPoiIds.Contains(loc.Id, member.Position, Time.time)) continue;
+                        if (member.ValueSkippedPoiIds.Contains(loc.Id) || MemberRejected(member, loc)) continue;
                         if (_claims.ContainsKey(loc.Id)) continue;
 
                         var delta = loc.Position - memberPos;
@@ -1340,7 +1340,7 @@ public partial class WaypointSystem
                     if (squad != null && squad.CompletedPoiIds.Contains(loc.Id)) continue;
                     if (!CanSelectMemberDoorTarget(squad, loc)) continue;
                     if (agentSkips != null && agentSkips.Contains(loc.Id)) continue;
-                    if (agent != null && agent.AccessRejectedPoiIds.Contains(loc.Id, agent.Position, Time.time)) continue;
+                    if (agent != null && MemberRejected(agent, loc)) continue;
                     if (_claims.ContainsKey(loc.Id)) continue;
                     if (IsSquadKnownUnreachable(squad, loc.Id)) continue;
                     var distSqr = (loc.Position - botPos).sqrMagnitude;
@@ -1702,6 +1702,13 @@ public partial class WaypointSystem
         return !IsSquadPmc(squad) || RollForceUnlockForPick(squad, pick);
     }
 
+    private static bool MemberRejected(Agent member, Waypoint pick)
+    {
+        return member.AccessRejectedPoiIds.Contains(pick.Id, member.Position, Time.time)
+            || (pick.Category is WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot
+                && member.AccessRejectedPoiIds.DeferLoot(member.Position, pick.Position, Time.time));
+    }
+
     private static bool CanSelectMemberDoorTarget(Squad squad, Waypoint pick)
     {
         if (HasFailedDoorOnPath(squad, pick)) return false;
@@ -1718,7 +1725,7 @@ public partial class WaypointSystem
             alive = true;
             if (doorsOpened) member.AccessRejectedPoiIds.DoorOpened(pick.Id);
             if (!member.ValueSkippedPoiIds.Contains(pick.Id)
-                && !member.AccessRejectedPoiIds.Contains(pick.Id, member.Position, Time.time))
+                && !MemberRejected(member, pick))
             { available = true; break; }
         }
         if (alive && !available) return false;
