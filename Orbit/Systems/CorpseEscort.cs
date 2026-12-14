@@ -13,6 +13,8 @@ namespace Orbit.Systems;
 /// <summary>A temporary group detour. The mission anchor stays intact until the loot is finished.</summary>
 internal sealed class CorpseEscort
 {
+    private const float EscortLootRadius = 50f;
+
     private sealed class Slot
     {
         public Waypoint Assigned;
@@ -296,7 +298,8 @@ internal sealed class CorpseEscort
     private bool TryNearbyLoot(Squad squad, Agent agent, Slot slot, WaypointSystem waypoints)
     {
         if (Returning || Target.Category != WaypointCategory.Corpse || Looter.Objective.Status != ObjectiveStatus.Looting
-            || agent.IsDormant || agent.UnlockedRooms != null || (agent.Position - Target.Position).sqrMagnitude > 400f)
+            || agent.IsDormant || agent.UnlockedRooms != null
+            || (agent.Position - Target.Position).sqrMagnitude > EscortLootRadius * EscortLootRadius)
         {
             if (slot.Pending != null) waypoints.CancelMemberAccess(agent);
             slot.Pending = null;
@@ -305,9 +308,10 @@ internal sealed class CorpseEscort
         if (slot.Pending == null)
         {
             slot.CheckedLoot = true;
-            float radius = squad.Personality?.ScavengeSweepRadius ?? PersonalityFallback.ScavengeSweepRadius;
-            if (radius <= 0f || Random.value >= PersonalityFallback.LootCoverage) return false;
-            slot.Pending = waypoints.FindNearbySweepTarget(Target.Position, agent, Mathf.Min(12f, radius), escort: true);
+            // Respect disabled scavenging without limiting escorts to the ordinary pickup chain radius.
+            var sweepRadius = squad.Personality?.ScavengeSweepRadius ?? PersonalityFallback.ScavengeSweepRadius;
+            if (sweepRadius <= 0f || Random.value >= PersonalityFallback.LootCoverage) return false;
+            slot.Pending = waypoints.FindNearbySweepTarget(Target.Position, agent, EscortLootRadius, escort: true);
             if (slot.Pending == null) return false;
         }
         var pick = slot.Pending;
@@ -330,7 +334,9 @@ internal sealed class CorpseEscort
         ForgetSlot(squad, agent, slot);
         slot.Assigned = null;
         slot.Pickup = pick;
-        slot.PickupDeadline = Time.time + 15f;
+        // Allow a longer walk only while the owner is still busy. End() cancels unfinished approaches.
+        var walkSeconds = (pick.Position - agent.Position).magnitude / 2f;
+        slot.PickupDeadline = Time.time + Mathf.Clamp(walkSeconds + 5f, 15f, 30f);
         slot.WaitingFallback = false;
         agent.EscortProgress.Reachable();
         Assign(agent, pick, null, waypoints);

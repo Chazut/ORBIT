@@ -38,6 +38,23 @@ Check(escortMap.FindNearbySweepTarget(corpse.Position,leader,12,true)==near,
 squad.Objective.Location=near;
 Check(escortMap.FindNearbySweepTarget(corpse.Position,leader,12,true)==null,"escort preserves mission anchor");
 squad.Objective.Location=null;
+{
+    var grid = new WaypointSystem(cellSize: 20f);
+    var origin = new Vector3(5,0,0);
+    var member = new Agent { Position = new(40,0,0), Squad = squad };
+    Waypoint Pick() => grid.FindNearbySweepTarget(origin, member, 50f, escort: true);
+    grid.Add(new Waypoint(61, WaypointCategory.LooseLoot, new(55.1f,0,0)));
+    Check(Pick() == null, "escort rejects loot outside the corpse radius even when close to the companion");
+    var edge = new Waypoint(62, WaypointCategory.ContainerLoot, new(55,0,0));
+    grid.Add(edge);
+    Check(Pick() == edge, "escort includes loot exactly 50 m away across multiple cells");
+    grid.Add(new Waypoint(63, WaypointCategory.LooseLoot, new(6,0,0)));
+    var closest = new Waypoint(64, WaypointCategory.LooseLoot, new(42,0,0));
+    grid.Add(closest);
+    Check(Pick() == closest, "escort favors the closest pickup to the companion across all eligible cells");
+    grid._claims.Add(closest.Id,55);
+    Check(Pick() == edge, "escort skips a claimed item and chooses the next closest available pickup");
+}
 Check(world.ReservedForFullLootSweep(squad, near) && !world.ReservedForFullLootSweep(squad, adjacent),
     "coverage misses cannot blacklist a future full-search cell");
 strategy.Tick(squad,main,10);

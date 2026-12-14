@@ -32,6 +32,29 @@ static class CorpseEscortTests
 
     internal static void Run(Action<bool,string> check)
     {
+        foreach (var distance in new[] { 50f, 50.1f })
+        {
+            var (s,wp,st,anchor,corpse)=Setup(false);
+            var agent=s.Members[0]; var owner=s.Members[2];
+            st.Tick(s);
+            owner.Position=corpse.Position;
+            agent.Position=corpse.Position+new Vector3(0,0,25);
+            owner.Objective.Status=ObjectiveStatus.Looting;
+            var pickup=new Waypoint(214,WaypointCategory.LooseLoot,"edge",corpse.Position+new Vector3(distance,0,0),
+                1,new(),new(),new MonoBehaviour());
+            wp.EscortPick=pickup;
+            st.Tick(s);
+            check((agent.Objective.Location==pickup)==(distance<=50f) && wp.Claims.Contains(pickup.Id)==(distance<=50f),
+                $"escort uses the 50 m corpse radius at {distance} m independently of the ordinary sweep");
+            if (distance>50f) continue;
+            agent.Objective.Status=ObjectiveStatus.Moving;
+            Time.time+=16f;
+            st.Tick(s);
+            check(agent.Objective.Location==pickup && wp.Claims.Contains(pickup.Id),"longer approaches have time to reach the pickup");
+            Time.time+=20f;
+            st.Tick(s);
+            check(agent.Objective.Location!=pickup && !wp.Claims.Contains(pickup.Id),"distant pickup still times out");
+        }
         foreach (var mode in new[]{"complete","active","interrupt","refused","absent","pending"})
         {
             var (s,wp,st,anchor,corpse)=Setup(false);

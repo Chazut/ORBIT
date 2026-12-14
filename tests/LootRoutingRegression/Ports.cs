@@ -14,7 +14,11 @@ namespace UnityEngine
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
         public float sqrMagnitude => x*x+y*y+z*z;
     }
-    public static partial class Mathf { public static int Abs(int value) => Math.Abs(value); }
+    public static partial class Mathf
+    {
+        public static int Abs(int value) => Math.Abs(value);
+        public static int CeilToInt(float value) => (int)MathF.Ceiling(value);
+    }
     public static class Time { public static float time; }
 }
 namespace EFT.Interactive
@@ -81,6 +85,8 @@ namespace Orbit.Systems
     }
     public partial class WaypointSystem
     {
+        private readonly float _cellSize;
+        public WaypointSystem(float cellSize = 75f) => _cellSize = cellSize;
         private const int OwnKillCorpseMaxCellDistance = 3;
         public Vector2Int GridSize => new(3,1);
         private readonly Cell[,] _cells = { {new()}, {new()}, {new()} };
@@ -90,7 +96,7 @@ namespace Orbit.Systems
         public HashSet<int> Unreachable = [];
         public bool Pending;
         public int CoverageRolls;
-        public Vector2Int WorldToCell(Vector3 pos) => new((int)(pos.x/75),0);
+        public Vector2Int WorldToCell(Vector3 pos) => new((int)(pos.x/_cellSize),0);
         public bool IsValidCell(Vector2Int c) => c.x >= 0 && c.x < 3 && c.y == 0;
         public void Add(Waypoint point)
         {

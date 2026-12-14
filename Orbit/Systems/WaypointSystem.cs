@@ -1305,11 +1305,14 @@ public partial class WaypointSystem
         }
     }
 
-    public Waypoint FindNearbySweepTarget(Vector3 botPos, Agent agent, float radius, bool escort = false)
+    public Waypoint FindNearbySweepTarget(Vector3 searchCenter, Agent agent, float radius, bool escort = false)
     {
         var squad = agent?.Squad;
         var agentSkips = agent?.ValueSkippedPoiIds;
-        var center = WorldToCell(botPos);
+        var center = WorldToCell(searchCenter);
+        // Escorts search around the corpse but rank pickups from the companion's position.
+        var origin = escort && agent != null ? agent.Position : searchCenter;
+        var cellWindow = escort ? Mathf.Max(1, Mathf.CeilToInt(radius / _cellSize)) : 1;
         var zoneFloor = ZoneFloorForCell(squad, center);
         var radSqr = radius * radius;
         // Same-floor preference: track nearest same-floor and nearest overall in parallel, return same-floor
@@ -1321,9 +1324,9 @@ public partial class WaypointSystem
         var bestSameDist = float.MaxValue;
         Waypoint bestAny = null;
         var bestAnyDist = float.MaxValue;
-        for (var dx = -1; dx <= 1; dx++)
+        for (var dx = -cellWindow; dx <= cellWindow; dx++)
         {
-            for (var dy = -1; dy <= 1; dy++)
+            for (var dy = -cellWindow; dy <= cellWindow; dy++)
             {
                 var c = center + new Vector2Int(dx, dy);
                 if (!IsValidCell(c)) continue;
@@ -1331,9 +1334,16 @@ public partial class WaypointSystem
                 for (var i = 0; i < locs.Count; i++)
                 {
                     var loc = locs[i];
+                    var distSqr = (loc.Position - searchCenter).sqrMagnitude;
+                    if (distSqr > radSqr) continue;
+                    if (escort)
+                    {
+                        distSqr = (loc.Position - origin).sqrMagnitude;
+                        if (distSqr >= bestAnyDist && (!preferSameFloor || distSqr >= bestSameDist)) continue;
+                    }
                     if (!MatchesDestinationFloor(zoneFloor, loc)) continue;
                     if (escort && (loc.Category is not (WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot)
-                        || loc.Target == null || Mathf.Abs(loc.Position.y - botPos.y) > 2f
+                        || loc.Target == null || Mathf.Abs(loc.Position.y - searchCenter.y) > 2f
                         || loc == squad?.Objective.Location || loc.LockedDoorsOnPath is { Count: > 0 })) continue;
                     // All loot categories chain through sweep, excluding containers broke the chain and
                     // zigzagged the bot to a cell-wide random pick after each container loot.
@@ -1346,15 +1356,13 @@ public partial class WaypointSystem
                     if (agent != null && MemberRejected(agent, loc)) continue;
                     if (_claims.ContainsKey(loc.Id)) continue;
                     if (IsSquadKnownUnreachable(squad, loc.Id)) continue;
-                    var distSqr = (loc.Position - botPos).sqrMagnitude;
-                    if (distSqr > radSqr) continue;
                     if (!CanDiscoverCorpse(squad, loc)) continue;
                     if (distSqr < bestAnyDist)
                     {
                         bestAnyDist = distSqr;
                         bestAny = loc;
                     }
-                    if (preferSameFloor && Mathf.Abs(loc.Position.y - botPos.y) <= yTolerance
+                    if (preferSameFloor && Mathf.Abs(loc.Position.y - searchCenter.y) <= yTolerance
                         && distSqr < bestSameDist)
                     {
                         bestSameDist = distSqr;
