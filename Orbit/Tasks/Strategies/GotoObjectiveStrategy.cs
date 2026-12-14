@@ -1016,7 +1016,11 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                 Waypoint targetLoc;
                 Waypoint splinterParent;
                 var tookOwnKillCorpse = false;
-                var anchorReservedForOwnKill = squadObjective.Location != null
+                // Never re-offer a reserved anchor via a fallback after the
+                // nearest-target search has already ruled it out.
+                var anchorTaken = squadObjective.Location is { } anchor && IsLootPoi(anchor.Category)
+                    && waypointSystem.IsClaimedByOther(anchor.Id, agent.Id);
+                var anchorReservedForOwnKill = squadObjective.Location?.Category == WaypointCategory.Corpse
                                                && AnyMemberDesignatedForCorpse(squad, squadObjective.Location.Id);
                 // Persistent own-kill re-route (highest priority): resolved above, where it also broke this
                 // agent's sticky-splinter alignment so we reach here. A killer pulled off its body by combat /
@@ -1042,7 +1046,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                     _splinterScratch.Add(targetLoc.Id);
                 }
                 else if (i == 0
-                         && !anchorReservedForOwnKill
+                         && !anchorReservedForOwnKill && !anchorTaken
                          && squadObjective.Location != null
                          && (!fullSweep || waypointSystem.WorldToCell(squadObjective.Location.Position) == activeMain.CellCoords
                              && waypointSystem.SweepPointOutstanding(squad, squadObjective.Location)
@@ -1099,7 +1103,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                         splinterParent = squadObjective.Location;
                         _splinterScratch.Add(roamSplinter.Id);
                     }
-                    else if (fullSweep || localKillRoam || squadObjective.Location != null
+                    else if (fullSweep || localKillRoam || anchorTaken || squadObjective.Location != null
                              && (finishedAnchorInRoam
                                  || (squadObjective.Location.Position - agent.Position).sqrMagnitude <= squadObjective.Location.RadiusSqr
                                  || squadObjective.Location.Category == WaypointCategory.Synthetic
@@ -1147,7 +1151,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                     }
                     else
                     {
-                        targetLoc = squadObjective.Location;
+                        targetLoc = anchorTaken ? null : squadObjective.Location;
                         splinterParent = null;
                     }
                 }
@@ -1160,7 +1164,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                     && squadObjective.Location != null && targetLoc.Id == squadObjective.Location.Id
                     && !CorpseValueSkippedByAnyMember(squad, targetLoc.Id))
                 {
-                    if (i == 0 && !AnyMemberDesignatedForCorpse(squad, targetLoc.Id))
+                    if (i == 0 && !anchorReservedForOwnKill)
                     {
                         // No eligible killer is currently coming for this body. The leader may take it
                         // rather than parking the whole squad around an unreachable follower's queue.
@@ -1203,6 +1207,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
 
                 // Keep searching on later ticks (claims can be released and corpses can appear), but do not
                 // repeatedly reset/log the same empty assignment while another member is still looting.
+                if (targetLoc == null && anchorTaken && squad.Size == 1) squadObjective.RepickRequested = true;
                 if (targetLoc == null && agentObjective.Location == null
                     && agentObjective.SplinterParent == null && agentObjective.Status == ObjectiveStatus.None)
                     continue;

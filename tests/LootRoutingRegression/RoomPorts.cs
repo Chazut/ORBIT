@@ -85,6 +85,9 @@ namespace Orbit.Navigation
     public partial record Waypoint { public bool IsAirdrop; }
     internal static class LootVisibility
     {
+        internal static InteractableObject Occluded;
+        internal static bool Check(Vector3 origin, InteractableObject item,out object hit)
+        { hit=null; return item!=Occluded; }
         internal static Vector3 ItemPosition(InteractableObject item)=>item.Physical;
         internal static Vector3 Target(InteractableObject item)=>item.Physical + Vector3.up * .1f;
     }

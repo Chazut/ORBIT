@@ -1012,6 +1012,10 @@ public partial class WaypointSystem
                 for (var i = 0; i < locs.Count; i++)
                 {
                     var loc = locs[i];
+                    var distSqrCentre = XzDistanceSqr(loc.Position, searchCenter);
+                    if (distSqrCentre > radSqr) continue;
+                    var distSqrMember = (loc.Position - memberPos).sqrMagnitude;
+                    if (distSqrMember <= selfExclusionDistSqr) continue;
                     if (!MatchesDestinationFloor(zoneFloor, loc)) continue;
                     var ok = loc.Category switch
                     {
@@ -1031,10 +1035,6 @@ public partial class WaypointSystem
                     // sit at their real ground Y, so a 3D check would systematically over- filter when the
                     // search centre is the anchor. Self- exclusion still uses memberPos in 3D since both ends
                     // are real ground points.
-                    var distSqrCentre = XzDistanceSqr(loc.Position, searchCenter);
-                    if (distSqrCentre > radSqr) continue;
-                    var distSqrMember = (loc.Position - memberPos).sqrMagnitude;
-                    if (distSqrMember <= selfExclusionDistSqr) continue;
                     if (loc.Category == WaypointCategory.Synthetic)
                     {
                         // Patrol points have big arrival radii (10-15m). A candidate the bot already
@@ -1139,6 +1139,8 @@ public partial class WaypointSystem
                 for (var i = 0; i < locs.Count; i++)
                 {
                     var loc = locs[i];
+                    var distSqr = (loc.Position - mainObjective.Position).sqrMagnitude;
+                    if (distSqr > radSqr) continue;
                     if (!MatchesDestinationFloor(zoneFloor, loc)) continue;
                     if (!IsLootCategory(loc.Category)) continue;
                     if (loc.Id == mainObjective.Id) continue;
@@ -1147,8 +1149,6 @@ public partial class WaypointSystem
                     if (!CanSelectMemberDoorTarget(squad, loc)) continue;
                     if (_claims.ContainsKey(loc.Id)) continue;
                     if (IsSquadKnownUnreachable(squad, loc.Id)) continue;
-                    var distSqr = (loc.Position - mainObjective.Position).sqrMagnitude;
-                    if (distSqr > radSqr) continue;
                     if (!CanDiscoverCorpse(squad, loc)) continue;
                     if (loc.Category != mainObjective.Category)
                     {

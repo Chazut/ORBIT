@@ -39,7 +39,7 @@ internal static class RaidLootPlacement
         var equipment = inventory.Inventory.Equipment;
         var native = ItemManipulator.QuickFindAppropriatePlace(item, inventory, new[] { equipment },
             ItemManipulator.EMoveItemOrder.PickUp, true);
-        if (!native.Succeeded || !GoesIntoSecureSlot(native.Value, inventory)) return native;
+        if (native.Succeeded && !GoesIntoSecureSlot(native.Value, inventory)) return native;
 
         // Preserve EFT's equip and stack preferences. A secure destination can be chosen
         // even when a later pocket or backpack grid is still available.

@@ -19,7 +19,7 @@ namespace Orbit.Tasks.Actions
 {
     internal static class LootContainerAction { internal static void ReevaluateLootDeparture(Orbit.Entities.Squad squad) { } }
 }
-namespace Orbit.Navigation { internal static class LootVisibility { internal static Vector3 ItemPosition(EFT.Interactive.InteractableObject item)=>item.transform.position; } }
+namespace Orbit.Navigation { internal static class LootVisibility { internal static bool Check(Vector3 origin,EFT.Interactive.InteractableObject item,out object hit){hit=null;return true;} internal static Vector3 ItemPosition(EFT.Interactive.InteractableObject item)=>item.transform.position; } }
 namespace EFT.InventoryLogic
 {
     public class CompoundItem { public Slot[] Slots; public Grid[] Grids; }

@@ -98,6 +98,7 @@ namespace Orbit.Sain
     public static class SainPersonality { public static string GetBrainName(EFT.BotOwner b)=>"Chad"; public static int MapBrainToArchetype(string s)=>1; }
     public class PersonalityProfile
     {
+        public float LootCoverage = .7f;
         public float MiniLootValueThreshold=100,ScavengeSweepRadius=10,SplinterSearchRadius=10;
         public static float GetMiniLootThresholdFor(int a)=>100;
         public static float RollExtractThresholdFor(int a)=>1000;
@@ -211,6 +212,7 @@ namespace Orbit.Systems
     {
         public static Squad FullSweep;
         public static object EngagedLootSweep(Squad squad) => squad != null && FullSweep == squad ? squad : null;
+        public bool CoveredByMainRoll(Squad squad,Waypoint point) => ReservedForFullLootSweep(squad,point);
         public bool ReservedForFullLootSweep(Squad squad,Waypoint point) => EngagedLootSweep(squad) != null;
         private Dictionary<int,int> _waypointCells=new();
         private int _nextId=1000000;

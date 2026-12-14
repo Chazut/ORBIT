@@ -79,8 +79,22 @@ public partial class MovementSystem
             var delay = progress.Fail(Time.time);
             agent.Stuck.LocalEscape.Reset();
             CancelSpawnWaypointSearch(agent);
+            ReplanOrphanedLoot(agent);
             Log.Info($"{agent} RESCUE VERIFY: no-progress objective={goal?.Id ?? -1} status={objective?.Status} travelled={progress.Distance:F1}m failures={progress.Failures} retryIn={delay:F0}s");
         }
+    }
+
+    // A failed guard walk after the last pickup has no personal waypoint
+    // left to invalidate. Do not spend the original travel budget standing still.
+    internal static void ReplanOrphanedLoot(Agent agent)
+    {
+        if (agent.Objective?.Location != null || agent.Objective?.Status != ObjectiveStatus.None
+            || agent.UnlockedRooms != null || agent.SoloExtractRequested
+            || agent.Squad is not { Size: 1, ExtractRequested: false } squad
+            || squad.Objective.Location?.Category is not (WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot)
+            || agent.Bot.Memory.GoalEnemy != null || agent.Bot.Memory.IsUnderFire) return;
+        agent.Guard.CoverPoint = null;
+        squad.Objective.RepickRequested = true;
     }
 
     private void RefreshEscapeBudget()

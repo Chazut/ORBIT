@@ -161,6 +161,39 @@ internal static class RewindCottage
         check(remaining.Count==9 && !remaining.Contains(names["Cottage"]) && remaining.Contains(names["Laptop"]) && remaining.Contains(safePoint),
             "RewindUK at 03:27 resumes the nine remaining eligible pickups including the safe after the nuts have gone");
         w.CancelUnlockedRooms(actor);
+        // Streets bank: no portal, no prior path through the door, and
+        // visible, occluded, exterior and upstairs targets in the same grid.
+        w = new WaypointSystem();
+        squad = new Squad();
+        squad.Members.RemoveAt(1);
+        actor = squad.Leader;
+        actor.Squad = squad;
+        actor.Position = new(12,0,1);
+        var bank = new Door { Id="bank", DoorState=EDoorState.Open };
+        bank.transform.position = new(12,0,3);
+        Waypoint Place(int id, Vector3 pos)
+        {
+            var point = new Waypoint(id,WaypointCategory.LooseLoot,pos){Target=new InteractableObject {Physical=pos}};
+            w.Add(point);
+            return point;
+        }
+        var reachable = Place(501,new(13,0,6));
+        squad.Objective.Location = reachable;
+        Place(502,new(13,0,2));
+        Place(503,new(13,4,5));
+        LootVisibility.Occluded=(InteractableObject)Place(504,new(13,0,5)).Target;
+        w.RegisterUnlockedRoom(actor,bank);
+        check(w.TickUnlockedRoom(actor) && actor.Objective.Location==reachable
+            && actor.UnlockedRooms.Peek().Remaining.Count==1, "Unmapped doorway only includes visible interior loot");
+        check(!actor.Objective.RoomLootStand(actor.Position) && actor.Objective.RoomLootStand(new(13,0,5)),
+            "A bot must enter through the unmapped doorway");
+        actor.Objective.Status=ObjectiveStatus.Finished;
+        check(!w.TickUnlockedRoom(actor) && squad.Objective.RepickRequested && w._claims.Count==0,
+            "Solo completion releases the anchor immediately");
+        LootVisibility.Occluded=null;
+        check(LootProximity.IsFallbackStand(new(13,0,3.5f),reachable.Position)
+            && !LootProximity.IsFallbackStand(new(13,0,3.4f),reachable.Position)
+            && !LootProximity.IsFallbackStand(new(13,3,6),reachable.Position), "Short furniture reach stays on the same floor");
         CheckSafeOpening(safe,check).GetAwaiter().GetResult();
     }
 

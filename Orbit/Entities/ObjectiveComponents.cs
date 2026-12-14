@@ -50,7 +50,8 @@ public class Objective
     private int _nextBlocked;
     internal void RejectStand(Waypoint point, Vector3 stand, float now)
     {
-        _blockedStands ??= new (Waypoint, Vector3, float)[8];
+        if (StandBlocked(point, stand, now)) return;
+        _blockedStands ??= new (Waypoint, Vector3, float)[25];
         _blockedStands[_nextBlocked] = (point, stand, now);
         _nextBlocked = (_nextBlocked + 1) % _blockedStands.Length;
     }

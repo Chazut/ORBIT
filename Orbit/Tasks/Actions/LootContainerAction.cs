@@ -758,11 +758,8 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
         }
 
         // Per-candidate coverage roll, retry-with-blacklist on miss. Each nearby sweep candidate gets a
-        // Plugin.LootCoveragePct roll — same dice as the main-loot cell-entry roll. A loser is permanently
-        // blacklisted for the squad (CompletedPoiIds) so the next FindNearbySweepTarget call sees it as
-        // already- consumed and returns the next closest item. Caps at a few retries to keep the loop
-        // bounded.
-        var coverage = Mathf.Clamp01(Orbit.Sain.PersonalityFallback.LootCoverage);
+        // A main cell was sampled on entry. Only incidental targets get a new roll.
+        var coverage = Mathf.Clamp01(agent.Squad?.Personality?.LootCoverage ?? Orbit.Sain.PersonalityFallback.LootCoverage);
         Waypoint next = null;
         var coverageDisabled = coverage >= 0.9999f;
         for (var attempt = 0; attempt < ScavengeSweepMaxCandidates; attempt++)
@@ -772,7 +769,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
                 : Orbit.Sain.PersonalityFallback.ScavengeSweepRadius;
             var candidate = waypointSystem.FindNearbySweepTarget(agent.Position, agent, sweepRadius);
             if (candidate == null) return false;
-            if (coverageDisabled || Random.value < coverage || waypointSystem.ReservedForFullLootSweep(agent.Squad, candidate))
+            if (coverageDisabled || waypointSystem.CoveredByMainRoll(agent.Squad, candidate) || Random.value < coverage)
             {
                 next = candidate;
                 break;

@@ -71,11 +71,23 @@ internal static class WallLootApproach
         if (state.Stand.HasValue)
         {
             if (!stopped && agent.Movement.Status != MovementStatus.Failed) return Result.Moving;
+            agent.Objective.RejectStand(state.Location, state.Stand.Value, Time.time);
             state.RejectedStand = state.Stand;
             state.Stand = null;
             state.DispatchSprint = null;
         }
-        if (state.NextSample >= Samples) return Result.Exhausted;
+        if (state.NextSample >= Samples)
+        {
+            // Exhaust close stands first. Permit a short reach over furniture
+            // only from the correct floor and side with a clear two-way ray.
+            if (target is not Corpse && LootProximity.IsFallbackStand(agent.Position, centre)
+                && !agent.Objective.StandBlocked(state.Location, agent.Position, Time.time)
+                && IsLootStand(agent.Position) && LootVisibility.Check(
+                    !agent.IsDormant && agent.Bot?.LookSensor != null
+                        ? agent.Bot.LookSensor.HeadPoint : agent.Position + Vector3.up, target, out _))
+                return Result.Arrived;
+            return Result.Exhausted;
+        }
         int index = state.NextSample++;
         int ring = index == 0 ? 0 : (index - 1) / Directions;
         float radius = index == 0 ? 0f : ring == 0 ? .65f : ring == 1 ? 1.45f : 2.5f;
@@ -110,7 +122,8 @@ internal static class WallLootApproach
 
     private static bool InReach(InteractableObject target, Vector3 feet, Vector3 centre, int checkedSamples, bool requireNearbyStand)
     {
-        if (requireNearbyStand) return LootProximity.IsNearbyStand(feet, centre);
+        if (requireNearbyStand) return checkedSamples > 1 + Directions
+            ? LootProximity.IsFallbackStand(feet, centre) : LootProximity.IsNearbyStand(feet, centre);
         float limit = target is Corpse
             ? (checkedSamples <= 1 + Directions ? CorpseApproach.PreferredSqr : CorpseApproach.LimitSqr)
             : ContainerReach * ContainerReach;

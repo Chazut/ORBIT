@@ -109,6 +109,10 @@ internal static class WallLootApproachTests
                 scene.Tick(27);
                 check(scene.Movement.Orders == dispatched && bot.Objective.Status == ObjectiveStatus.Moving,
                     "A failed interaction cannot reclaim or dispatch the same snapped stand");
+                bot.Objective.WallApproach.NextSample = 25;
+                scene.Tick(28);
+                check(bot.Objective.Status == ObjectiveStatus.Failed && scene.Movement.Orders == dispatched,
+                    "Exhaustion cannot re-offer a rejected furniture stand");
             }
             finally { Physics.SegmentHit = null; NavMesh.Route = null; NavMesh.Sampler = null; }
         }

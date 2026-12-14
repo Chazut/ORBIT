@@ -11,6 +11,17 @@ internal static class RaidRetryTests
 {
     internal static void Run(Action<bool, string> check, string[] args)
     {
+        var bank = new Scenario();
+        bank.Squad.ExtractRequested = false;
+        var looter = bank.Add(false, new(67.52f,2.81f,230.46f), ObjectiveStatus.None);
+        looter.Objective.Location = null;
+        bank.Squad.Objective.Location = new Waypoint(774,WaypointCategory.ContainerLoot,"cashbox",default,1f,null,null,null);
+        MovementSystem.ReplanOrphanedLoot(looter);
+        check(bank.Squad.Objective.RepickRequested, "bluedogs: failed guard walk with no personal objective reselects loot");
+        bank.Squad.Objective.RepickRequested = false;
+        looter.Objective.Location = bank.Squad.Objective.Location;
+        MovementSystem.ReplanOrphanedLoot(looter);
+        check(!bank.Squad.Objective.RepickRequested, "Active pickup is not reselected by guard recovery");
         // Logged feet, floor probe, next corner and first failed pickup in each Ground Zero raid.
         LootCase(check, new(115.29f,14.13f,9.37f), new(115.42f,14.13f,9.80f),
             new(115.81f,14.14f,12.17f), new(114.59f,22.80f,8.64f), 437, 659);

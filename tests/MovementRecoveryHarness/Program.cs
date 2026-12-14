@@ -19,6 +19,22 @@ if(args.Contains("--raid246")){Raid246Tests.Run(Check);Console.WriteLine($"Raid2
 if(args.Contains("--raid233")){Raid233Tests.Run(Check);Console.WriteLine($"Raid233 movement regression: {checks} checks passed.");return;}
 if(args.Contains("--raid156")){Raid156Tests.Run(Check);Console.WriteLine($"Raid156 recovery: {checks} checks passed.");return;}
 if(args.Contains("--upstairs")){Raid156Tests.Run(Check,true);Console.WriteLine($"Raid156 upstairs: {checks} checks passed.");return;}
+foreach (var mode in new[] { "abandoned", "contact", "detour", "squad", "extracting", "patrol" })
+{
+    var solo = new Agent { Bot = new EFT.BotOwner() };
+    solo.Squad.Members.Add(solo);
+    solo.Squad.Objective.Location = new() { Category = mode == "patrol" ? Orbit.Navigation.WaypointCategory.Synthetic : Orbit.Navigation.WaypointCategory.ContainerLoot };
+    solo.Guard.CoverPoint = new object();
+    solo.Objective.Location = null;
+    solo.Objective.Status = ObjectiveStatus.None;
+    if (mode == "contact") solo.Bot.Memory.GoalEnemy = new object();
+    if (mode == "detour") solo.UnlockedRooms = new object();
+    if (mode == "squad") solo.Squad.Members.Add(new Agent());
+    if (mode == "extracting") solo.Squad.ExtractRequested = true;
+    MovementSystem.ReplanOrphanedLoot(solo);
+    Check(solo.Squad.Objective.RepickRequested == (mode == "abandoned"), "Solo loot replan: " + mode);
+    Check((solo.Guard.CoverPoint == null) == (mode == "abandoned"), "Guard destination release: " + mode);
+}
 var owner=new EFT.BotOwner{Position=new(10,5,10)};
 var mover=new BotMoverImpostor{_owner=owner};
 for(int frame=0;frame<100;frame++)

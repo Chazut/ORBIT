@@ -40,7 +40,7 @@ namespace Orbit.Entities
 {
     public class Squad
     {
-        public sealed class Assignment { public Orbit.Navigation.Waypoint Location; }
+        public sealed class Assignment { public bool RepickRequested; public Orbit.Navigation.Waypoint Location; }
         public Assignment Objective = new();
         public int Id = 1, CombatCallerMemberIdx = -1;
         public bool ExtractRequested;
