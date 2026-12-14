@@ -27,7 +27,17 @@ internal sealed class PatrolMedicalCare
     private EBodyPart? _repairedPart;
     private Meds _lastAid;
     private EBodyPart _lastPart;
-    private float _retryAfter;
+    // A second copy of the kit is not a new treatment for the same unchanged wound.
+    // Track each part separately so alternating injuries cannot erase the backoff.
+    private struct FailedCare
+    {
+        internal double Hp;
+        internal int Effects;
+        internal float Until;
+        internal float Delay;
+    }
+    private FailedCare[] _failures;
+    private int _lastIndex;
     private double _hpBefore, _stockBefore;
     private bool _pendingAid;
     private int _effectsBefore;
@@ -48,8 +58,19 @@ internal sealed class PatrolMedicalCare
         double stock = _lastAid.MedKitComponent?.HpResource ?? _lastAid.StackObjectsCount;
         bool useful = hp > _hpBefore || (_effectsBefore & ~effects) != 0;
         Log.Debug($"{agent} patrol medicine result: part={_lastPart}, hp={_hpBefore:F4}->{hp:F4}, effects={_effectsBefore}->{effects}, spent={_stockBefore-stock:F3}, useful={useful}");
-        _retryAfter = useful ? 0f : now + 12f;
-        if (useful) _lastAid = null;
+        if (useful || hp != _hpBefore || effects != _effectsBefore)
+        {
+            if (_failures != null) _failures[_lastIndex] = default;
+        }
+        else
+        {
+            _failures ??= new FailedCare[Parts.Length];
+            ref var failed = ref _failures[_lastIndex];
+            float delay = failed.Hp == hp && failed.Effects == effects && failed.Delay > 0f
+                ? Math.Min(60f, failed.Delay * 2f) : 12f;
+            failed = new FailedCare { Hp = hp, Effects = effects, Until = now + delay, Delay = delay };
+        }
+        _lastAid = null;
     }
     private float _keepAwakeUntil;
     internal bool AwaitingCare(float now) => Surgery.Requested || FollowUp && now < _keepAwakeUntil;
@@ -92,7 +113,6 @@ internal sealed class PatrolMedicalCare
         }
 
         if (_pendingAid) ObserveResult(agent, now);
-        if (now >= _retryAfter) _lastAid = null;
         FollowUp = false;
         bool canUseFirstAid = med.FirstAid.CanUseByTime();
         Need best = Need.None;
@@ -103,8 +123,9 @@ internal sealed class PatrolMedicalCare
         bool? readyAtCover = null;
         try
         {
-            foreach (var part in Parts)
+            for (int index = 0; index < Parts.Length; index++)
             {
+                var part = Parts[index];
                 var hp = health.GetBodyPartHealth(part, false);
                 double missing = Math.Max(0, hp.Maximum - hp.Current);
                 // Discard float residue, but retain real fractional top-ups after surgery.
@@ -114,9 +135,14 @@ internal sealed class PatrolMedicalCare
                 bool light = health.FindActiveEffect<ILightBleeding>(part) != null;
                 bool fracture = health.FindActiveEffect<IFracture>(part) != null;
                 if (_repairedPart == part && (destroyed || missing <= 0)) _repairedPart = null;
-                bool retryBlocked = !heavy && !light && !destroyed && _lastAid != null &&
-                    _lastPart == part && _hpBefore == hp.Current && _effectsBefore == (fracture ? 1 : 0);
-                wounded |= !destroyed && missing > 0 && !retryBlocked;
+                if (_failures != null)
+                {
+                    ref var failed = ref _failures[index];
+                    if (heavy || light || destroyed || failed.Hp != hp.Current || failed.Effects != (fracture ? 1 : 0))
+                        failed = default;
+                    else if (now < failed.Until) continue;
+                }
+                wounded |= !destroyed && missing > 0;
                 if (!heavy && !light && !fracture && !destroyed && missing <= 0) continue;
                 if (!scanned)
                 {
@@ -126,7 +152,6 @@ internal sealed class PatrolMedicalCare
                 foreach (var item in _items)
                 {
                     if (item is Stimulator) continue; // Do not inject a buff just because a limb is damaged.
-                    if (retryBlocked && ReferenceEquals(item, _lastAid)) continue;
                     var kit = item.MedKitComponent;
                     double available = kit?.HpResource ?? item.StackObjectsCount;
                     if (!(available > 0) || double.IsInfinity(available)) continue;
@@ -193,6 +218,7 @@ internal sealed class PatrolMedicalCare
                 _hpBefore = health.GetBodyPartHealth(target, false).Current;
                 _effectsBefore = Effects(agent, target);
                 _stockBefore = selected.MedKitComponent?.HpResource ?? selected.StackObjectsCount;
+                _lastIndex = Array.IndexOf(Parts, target);
                 _lastPart = target;
                 _lastAid = selected;
                 _pendingAid = true;

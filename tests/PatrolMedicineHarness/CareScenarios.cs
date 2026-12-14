@@ -109,8 +109,11 @@ internal static class CareScenarios
         int attempts = meds.FirstAid.Calls;
         meds.FirstAid.Using = false;
         care.ObserveHands(false, false);
+        inv.Items.Add(new Meds { MedKitComponent = new(70, 18) });
         Tick(80.25f);
         check(meds.FirstAid.Calls == attempts, "unchanged HP pauses the failed item");
+        Tick(80.4f);
+        check(meds.FirstAid.Calls == attempts, "a different kit cannot restart unchanged chest care");
         health.Parts[(int)EBodyPart.Chest] = (45,50);
         Tick(80.5f);
         check(meds.FirstAid.Calls == attempts+1, "new damage bypasses the failed item pause");
