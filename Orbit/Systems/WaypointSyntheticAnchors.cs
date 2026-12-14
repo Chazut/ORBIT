@@ -11,7 +11,8 @@ namespace Orbit.Systems;
 // navmesh, roofs and fenced-off patches included. On Interchange five scav squads in a row of east-side
 // cells had nothing else around them; every bot that tested those points, from any position, got PathPartial
 // and the squads never received an objective. A point is kept when it reaches one of the nearest player
-// entry markers or exfils.
+// entry markers or exfils, or a point of the same cell that already did (one short query instead of a long
+// chain per anchor: reaching a connected point is reaching its anchor).
 public partial class WaypointSystem
 {
     private const int AnchorCandidates = 3;
@@ -22,6 +23,7 @@ public partial class WaypointSystem
     private readonly int[] _nearestAnchors = new int[AnchorCandidates];
     private readonly float[] _nearestAnchorDistances = new float[AnchorCandidates];
     private int _syntheticDisconnected;
+    private Vector3? _cellConnectedPoint;
     private int _anchorQueries;
     private Stopwatch _anchorWatch;
 
@@ -52,6 +54,16 @@ public partial class WaypointSystem
         _anchorWatch.Start();
         try
         {
+            if (_cellConnectedPoint is { } connected)
+            {
+                _anchorQueries++;
+                if (NavMesh.CalculatePath(point, connected, NavMesh.AllAreas, _anchorPath)
+                    && _anchorPath.status == NavMeshPathStatus.PathComplete)
+                {
+                    var corners = _anchorPath.corners;
+                    if (corners.Length > 0 && (corners[corners.Length - 1] - connected).sqrMagnitude <= 1f) return true;
+                }
+            }
             var count = 0;
             for (var i = 0; i < _connectivityAnchors.Count; i++)
             {
@@ -73,7 +85,11 @@ public partial class WaypointSystem
                 var found = PartialPathChain.Calculate(point, _connectivityAnchors[_nearestAnchors[i]], _anchorPath,
                     _anchorLeg, out var status, out _, out var queries);
                 _anchorQueries += queries;
-                if (found && status == NavMeshPathStatus.PathComplete) return true;
+                if (found && status == NavMeshPathStatus.PathComplete)
+                {
+                    _cellConnectedPoint = point;
+                    return true;
+                }
             }
             _syntheticDisconnected++;
             return false;

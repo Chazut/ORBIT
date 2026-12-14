@@ -2274,8 +2274,11 @@ public partial class WaypointSystem
     private readonly NavMeshPath _reachabilityLegPath = new();
 
     public bool IsReachableFromPosition(Vector3 from, Vector3 to)
-        => CalculateReachabilityPath(from, to, "position reachability", -1, out var status, out _, out _)
-           && status == NavMeshPathStatus.PathComplete;
+    {
+        var chain = StartReachabilityPath(from, to, "position reachability", -1);
+        while (chain.Pending) ContinueReachabilityPath(ref chain, "position reachability", -1);
+        return chain.Found && chain.Status == NavMeshPathStatus.PathComplete;
+    }
 
     private static bool CalculateTimedPath(Vector3 from, Vector3 to, NavMeshPath path,
         TransitionPhase phase, string detail, int squad)
@@ -2284,45 +2287,80 @@ public partial class WaypointSystem
         return NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path);
     }
 
-    // A reachability verdict follows a long route past Unity's search limit (PartialPathChain).
-    private bool CalculateReachabilityPath(Vector3 from, Vector3 to, string detail, int squad,
-        out NavMeshPathStatus status, out Vector3[] corners, out int queries)
+    // A reachability verdict follows a long route past Unity's search limit (PartialPathChain). Each call is one
+    // navmesh query, so frame-budgeted searches run one leg per step.
+    private PartialPathChain StartReachabilityPath(Vector3 from, Vector3 to, string detail, int squad)
     {
         using var timing = PerformanceJournal.Measure(TransitionPhase.WaypointPath, "path-query", detail, squad);
-        return PartialPathChain.Calculate(from, to, _reachabilityScratchPath, _reachabilityLegPath,
-            out status, out corners, out queries);
+        var chain = default(PartialPathChain);
+        chain.Start(from, to, _reachabilityScratchPath);
+        return chain;
+    }
+
+    private void ContinueReachabilityPath(ref PartialPathChain chain, string detail, int squad)
+    {
+        using var timing = PerformanceJournal.Measure(TransitionPhase.WaypointPath, "path-query", detail, squad);
+        chain.Continue(_reachabilityLegPath);
     }
 
     private bool IsWaypointReachable(Waypoint loc, Squad squad, Vector3? memberOrigin = null, Agent member = null)
     {
+        if (TryReachabilityWithoutPath(loc, squad, memberOrigin, member, out var verdict, out var origin)) return verdict;
         var squadId = squad?.Id ?? -1;
-        // A member testing a physical pickup can be on a different island or side
-        // of a partition from the leader. Its negative result is stored per member.
-        bool personalLootRoute = member != null && loc.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot;
-        HashSet<int> unreachableForSquad = null;
-        if (!personalLootRoute && squadId >= 0
-            && _squadUnreachable.TryGetValue(squadId, out unreachableForSquad)
+        var chain = StartReachabilityPath(origin, loc.Position, loc.Name, squadId);
+        while (chain.Pending) ContinueReachabilityPath(ref chain, loc.Name, squadId);
+        return ApplyReachability(loc, squad, memberOrigin, member, origin, chain);
+    }
+
+    // A member testing a physical pickup can be on a different island or side
+    // of a partition from the leader. Its negative result is stored per member.
+    private static bool IsPersonalLootRoute(Waypoint loc, Agent member)
+        => member != null && loc.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot;
+
+    /// <summary>
+    /// The verdicts that need no path: cached results, a prepared-cell pick and a squad without a leader yet.
+    /// False when a path from <paramref name="origin"/> has to decide (<see cref="ApplyReachability"/>).
+    /// </summary>
+    private bool TryReachabilityWithoutPath(Waypoint loc, Squad squad, Vector3? memberOrigin, Agent member,
+        out bool verdict, out Vector3 origin)
+    {
+        origin = default;
+        var squadId = squad?.Id ?? -1;
+        if (!IsPersonalLootRoute(loc, member) && squadId >= 0
+            && _squadUnreachable.TryGetValue(squadId, out var unreachableForSquad)
             && unreachableForSquad.Contains(loc.Id))
         {
-            return false;
+            verdict = false;
+            return true;
         }
 
         // A shared positive result must not override a failure from this squad's current side.
         // Members additionally validate their own route before granting access to a new pickup.
-        if (!memberOrigin.HasValue && _pathReachable.Contains(loc.Id)) return true;
+        if (!memberOrigin.HasValue && _pathReachable.Contains(loc.Id)) { verdict = true; return true; }
 
         // A prepared cell is selected without starting new paths. Runtime additions or a
         // cache invalidation are handled by the next bounded search, never a surprise burst.
-        if (_cachedDispatchPick) return false;
+        if (_cachedDispatchPick) { verdict = false; return true; }
 
         var leaderBot = squad?.Leader?.Bot;
-        if (leaderBot == null) return true; // can't verify yet — let the caller proceed
+        if (leaderBot == null) { verdict = true; return true; } // can't verify yet — let the caller proceed
 
-        var origin = memberOrigin ?? leaderBot.Position;
-        var reachable = CalculateReachabilityPath(origin, loc.Position, loc.Name, squadId, out var status, out var corners, out var queries)
-                        && status == NavMeshPathStatus.PathComplete;
-        if (queries > 1 && status == NavMeshPathStatus.PathComplete)
-            Log.Debug($"{loc.Category} {loc} chained path from {origin}: complete after {queries} queries end={(corners.Length > 0 ? corners[corners.Length - 1].ToString() : "none")}");
+        origin = memberOrigin ?? leaderBot.Position;
+        verdict = false;
+        return false;
+    }
+
+    /// <summary>The verdict of a finished path chain from <paramref name="origin"/> to <paramref name="loc"/>.</summary>
+    private bool ApplyReachability(Waypoint loc, Squad squad, Vector3? memberOrigin, Agent member, Vector3 origin,
+        in PartialPathChain chain)
+    {
+        var squadId = squad?.Id ?? -1;
+        var personalLootRoute = IsPersonalLootRoute(loc, member);
+        var status = chain.Status;
+        var corners = chain.Corners;
+        var reachable = chain.Found && status == NavMeshPathStatus.PathComplete;
+        if (chain.Queries > 1 && status == NavMeshPathStatus.PathComplete)
+            Log.Debug($"{loc.Category} {loc} chained path from {origin}: complete after {chain.Queries} queries end={(corners.Length > 0 ? corners[corners.Length - 1].ToString() : "none")}");
         // Unity can report Complete after snapping the destination to another surface. Both
         // endpoints are ground positions: a route stopping below the target is not an arrival.
         reachable = reachable && corners.Length > 0
@@ -2378,7 +2416,7 @@ public partial class WaypointSystem
         // reachable from every other squad.
         if (!personalLootRoute && squadId >= 0)
         {
-            if (unreachableForSquad == null)
+            if (!_squadUnreachable.TryGetValue(squadId, out var unreachableForSquad))
             {
                 unreachableForSquad = new HashSet<int>();
                 _squadUnreachable[squadId] = unreachableForSquad;
@@ -2887,6 +2925,8 @@ public partial class WaypointSystem
         // the real loot/ quest target.
         const float poiExclusionRadius = 20f;
         var poiExclusionRadiusSqr = poiExclusionRadius * poiExclusionRadius;
+
+        _cellConnectedPoint = null;
 
         for (var z = 0; z < resolution; z++)
         {

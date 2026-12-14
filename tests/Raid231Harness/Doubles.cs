@@ -42,7 +42,9 @@ namespace Orbit.Entities {
 }
 namespace Orbit.Navigation {
  public enum WaypointCategory {Quest,LooseLoot}
- public class Waypoint {public int Id;public WaypointCategory Category;public Vector3 Position;}
+ public class Waypoint {public int Id;public string Name;public WaypointCategory Category;public Vector3 Position;}
+ // Leg counting only: each path costs Legs navmesh queries, one per dispatch step.
+ public struct PartialPathChain {public bool Found,Pending;public int Left;}
  public class Cell {public List<Waypoint> Waypoints=[];public bool HasWaypoints=>Waypoints.Count>0;}
  public static class DangerZones {public static bool Dangerous;public static bool IsInside(Vector3 p)=>Dangerous;}
  public static class NoBackpackExfil {public static bool RequiresDrop(EFT.Interactive.ExfiltrationPoint e)=>e.NoBackpack;}
@@ -58,7 +60,11 @@ namespace Orbit.Systems {
   public void ClearCache(){_pathReachable.Clear();_unreachable.Clear();}
   private bool IsSquadKnownUnreachable(Squad s,int id)=>_unreachable.Contains(id);
   private bool RequiresReachabilityCheck(WaypointCategory c)=>true;
-  private bool IsWaypointReachable(Waypoint p,Squad s){Queries++;if(Reachable)_pathReachable.Add(p.Id);else _unreachable.Add(p.Id);return Reachable;}
+  public int Legs=1;
+  private bool TryReachabilityWithoutPath(Waypoint p,Squad s,Vector3? m,Agent a,out bool verdict,out Vector3 origin){verdict=false;origin=default;return false;}
+  private PartialPathChain StartReachabilityPath(Vector3 f,Vector3 t,string d,int s){Queries++;return new PartialPathChain{Found=Reachable,Left=Legs-1,Pending=Legs>1};}
+  private void ContinueReachabilityPath(ref PartialPathChain c,string d,int s){Queries++;c.Left--;c.Pending=c.Left>0;}
+  private bool ApplyReachability(Waypoint p,Squad s,Vector3? m,Agent a,Vector3 o,in PartialPathChain c){if(c.Found)_pathReachable.Add(p.Id);else _unreachable.Add(p.Id);return c.Found;}
   private Waypoint PickFromCell(Cell c,Entity e,Vector2Int v)=>c.Waypoints.FirstOrDefault(p=>!_claims.ContainsKey(p.Id)&&_pathReachable.Contains(p.Id));
   private Waypoint CommitWaypoint(Entity e,Vector2Int c,Waypoint p)=>p;
   private Vector2Int ChooseAssignmentCell(Entity e,Vector2Int c)=>c;

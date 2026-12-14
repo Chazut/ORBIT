@@ -38,19 +38,24 @@ NavMesh.Sampler=(p,r)=>new Vector3(0,8,0);Check(!ExfilNavigation.TryApproachPoin
 NavMesh.Sampler=(p,r)=>new Vector3(100,0,0);Check(!ExfilNavigation.TryApproachPoint(exit,out _),"distant mesh rejected");
 NavMesh.Sampler=(p,r)=>new Vector3(12,0,0);DangerZones.Dangerous=true;Check(!ExfilNavigation.TryApproachPoint(exit,out _),"minefield rejected");DangerZones.Dangerous=false;
 exit.Collider=null;var before=NavMesh.Queries;Check(!ExfilNavigation.TryApproachPoint(exit,out _)&&before==NavMesh.Queries,"missing collider does no probe");
-var wp=new WaypointSystem();var squad=new Squad();
+// Every path costs `legs` queries (a chained long route); dispatch runs one query per queue step.
+var frames=0;WaypointSystem wp;Squad squad;
+foreach(var legs in new[]{1,4})
+{
+wp=new WaypointSystem{Legs=legs};squad=new Squad();
 for(int x=0,id=1;x<3;x++)for(int y=0;y<3;y++)for(int n=0;n<12;n++)wp.Add(id++,new(x,y));
-var frames=0;
+frames=0;
 do {
  Time.frameCount++;Time.time+=.02f;var previous=wp.Queries;
  var result=wp.RequestForInvestigation(squad,new(1,0,1));
  // Other callers pump in the same frame, sharing the original budget.
  wp.PumpFrameSearches();wp.PumpFrameSearches();
- Check(wp.Queries-previous<=4,"at most four path queries per frame, including repeated pumps");
+ Check(wp.Queries-previous<=4,$"at most four path queries per frame, including repeated pumps (legs={legs})");
  Check(result==null,"unreachable investigation has no false result");
- if(++frames>200)throw new Exception("investigation did not finish");
+ if(++frames>800)throw new Exception("investigation did not finish");
 } while(wp.DispatchPending(squad));
-Check(wp.Queries==108&&frames>26,"all 108 paths spread across frames");
+Check(wp.Queries==108*legs&&frames>27*legs-1,$"all 108 paths spread across frames (legs={legs})");
+}
 wp=new(){Reachable=true};wp.Add(1,new(1,1));squad=new();
 Time.frameCount++;wp.RequestForInvestigation(squad,new(1,0,1));
 wp.Claim(1);Waypoint picked=null;
