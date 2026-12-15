@@ -27,6 +27,9 @@ for name in ['CheckWantLeave()', '_E000(EAIDropLootPointCause cause)', 'ComeToLo
         m = '[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n' + m
     parts.append(m)
 output = '\n'.join(parts) + '\n}\n'
+# Expose the installed SPT API names for the original decompiled method.
+output = output.replace('private enum EAIDropLootPointCause', 'public enum EAIDropLootPointCause')
+output = output.replace('private void _E000(', 'public void DropCachedPoint(').replace('_E000(EAIDropLootPointCause.', 'DropCachedPoint(EAIDropLootPointCause.')
 for old, new in {'_E07F':'_owner', '_E401.Random':'NativeLootRandom.Range', '_EFBA':'ItemManipulator',
                  '_E754<_EFBF>':'OperationResult', '_E754<_EFD1>':'OperationResult'}.items():
     output = output.replace(old, new)

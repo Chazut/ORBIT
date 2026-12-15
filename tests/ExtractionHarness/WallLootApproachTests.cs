@@ -105,6 +105,14 @@ internal static class WallLootApproachTests
                 check(!new Objective().StandBlocked(poi, stand, Time.time), "Teammates retain independent access");
                 check(!bot.Objective.StandBlocked(poi, stand + new Vector3(0,0,.7f), Time.time), "A different approach remains eligible");
                 check(!bot.Objective.StandBlocked(poi, stand, Time.time + 60), "A changed scene can be retried later");
+                var relay = new Objective();
+                var shelf = poi.Position;
+                check(relay.CanSkipTravel(poi, shelf, Time.time), "first in-radius dispatch can claim loot");
+                relay.RejectStand(poi, shelf, Time.time);
+                check(!relay.CanSkipTravel(poi, shelf, Time.time + 1), "Shoreline relay cannot skip the detour on redispatch");
+                check(new Objective().CanSkipTravel(poi, shelf, Time.time + 1), "another squad member can try the shelf");
+                check(relay.CanSkipTravel(poi, shelf, Time.time + 60), "the shelf is eligible after the normal cooldown");
+                check(!relay.CanSkipTravel(poi, shelf + Vector3.up * 100f, Time.time + 60), "cooldown expiry never bypasses distance");
                 int dispatched = scene.Movement.Orders;
                 scene.Tick(27);
                 check(scene.Movement.Orders == dispatched && bot.Objective.Status == ObjectiveStatus.Moving,

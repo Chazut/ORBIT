@@ -56,6 +56,10 @@ public class Objective
         _nextBlocked = (_nextBlocked + 1) % _blockedStands.Length;
     }
 
+    // Redispatch may skip travel only when arrival would accept this same stand.
+    internal bool CanSkipTravel(Waypoint point, Vector3 position, float now)
+        => (point.Position - position).sqrMagnitude <= point.RadiusSqr && !StandBlocked(point, position, now);
+
     internal bool StandBlocked(Waypoint point, Vector3 stand, float now)
     {
         if (_blockedStands == null) return false;

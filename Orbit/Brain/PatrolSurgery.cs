@@ -28,6 +28,14 @@ internal sealed class PatrolSurgery
     internal bool Requested { get; private set; }
     internal bool Holding { get; private set; }
 
+    // A combat wake can precede enemy acquisition by several brain ticks. Invalidate
+    // the old shelter check and let the normal threat checks run before a new one.
+    internal void OnCombatWake(float now)
+    {
+        if (!_operating) Cancel();
+        _nextSearch = Mathf.Max(_nextSearch, now + 5f);
+    }
+
     internal bool Prepare(Agent agent, float now)
     {
         if (agent.SoloExtractIsEmergency || agent.Bot.LookSensor == null) return false;

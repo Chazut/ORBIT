@@ -1228,8 +1228,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
                 }
                 else if (targetLoc != null)
                 {
-                    var distSqr = (targetLoc.Position - agent.Position).sqrMagnitude;
-                    if (distSqr <= targetLoc.RadiusSqr)
+                    if (agentObjective.CanSkipTravel(targetLoc, agent.Position, Time.time))
                     {
                         if (GotoObjectiveAction.IsLootableForAgent(agent, targetLoc)
                             && waypointSystem.TryClaim(targetLoc.Id, agent.Id))

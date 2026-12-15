@@ -1083,6 +1083,8 @@ public partial class DormancySystem
     private void WakeAgentWithReason(Agent agent, GhostWakeReason reason)
     {
         if (agent.IsDormant && !BotLandingGuard.PrepareWake(agent.Bot)) return;
+        if (agent.IsDormant && reason.Cause == GhostWakeCause.RealFight)
+            agent.PatrolCare.Surgery.OnCombatWake(Time.time);
         if (agent.IsDormant) RecordWakeEvent(agent.Player, reason);
         var bot = agent.Bot;
         var player = agent.Player;

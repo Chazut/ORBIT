@@ -682,6 +682,8 @@ public sealed partial class NativeGhostSystem
                 RequestWake(state, $"hunt movement stalled for {state.HuntProgress.StalledSeconds:F0}s despite local recovery: {state.Navigation.Summary}");
                 return;
             }
+            if (state.Hearing == null && state.Decision == "goToLootPointNode"
+                && NativeGhostLoot.ReleaseUnreachablePoint(bot, state.Navigation)) return;
             if (state.Hearing == null) NativeGhostPatrolRecovery.Update(bot, state.Decision, state.Navigation);
             if (state.Hearing == null && (state.Adapter?.RefreshStalledCheckpoint(bot, state.Decision, state.Navigation.Target, state.Navigation.RecoveringLocally) == true
                 || state.Regroup?.Refresh(bot, state.Decision, state.Navigation) == true))

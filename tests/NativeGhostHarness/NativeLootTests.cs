@@ -2,6 +2,7 @@ using EFT;
 using EFT.InventoryLogic;
 using Orbit.Systems;
 using UnityEngine;
+using UnityEngine.AI;
 
 internal static class NativeLootTests
 {
@@ -44,6 +45,30 @@ internal static class NativeLootTests
             bot.GetPlayer.Transform.position = bot.PatrollingData.LootData.CachedLootPoint.Position;
             for(int i=0;i<80 && bot.Inventory.Transactions==0 && system.WakeReason(bot)==null;i++) Tick(system,bot);
             C(bot.Inventory.Transactions==1, "one native storage transaction starts");
+        }
+        foreach (var scenario in new[] { "invalid", "changed", "combat", "busy", "looting", "restored" })
+        {
+            var system = reset();
+            var bot = Bot();
+            var data = bot.PatrollingData.LootData;
+            var point = data.CachedLootPoint;
+            system.Add(bot);
+            bot.gameObject.activeSelf = false;
+            var nav = new NativeGhostNavigation(bot, new DoorSystem());
+            NavMesh.Planner = (a, b) => (NavMeshPathStatus.PathInvalid, []);
+            Physics.SweepBlocked = true;
+            nav.Request(point.Position, .5f);
+            for (int i = 0; i < 250; i++) { Time.time += .2f; Time.frameCount++; nav.Update(); }
+            C(nav.PersistentlyInvalid, "invalid route has exhausted local recovery");
+            if (scenario == "changed") data.SetPoint(new() { Position = new(0,0,10) });
+            if (scenario == "combat") bot.Memory.IsUnderFire = true;
+            if (scenario == "busy") data.SetPending(new TaskCompletionSource<IResult>().Task);
+            if (scenario == "looting") data.BeginOperation();
+            if (scenario == "restored") NavMesh.Planner = null;
+            var release = scenario == "invalid";
+            C(NativeGhostLoot.ReleaseUnreachablePoint(bot, nav) == release, "release policy " + scenario);
+            C((data.CachedLootPoint == null) == release && nav.HasOrder != release, "release only matching order " + scenario);
+            C(point.Disposed == 0 && bot.Inventory.Transfers == 0, "no synthetic loot " + scenario);
         }
         foreach (var real in new[]{false,true})
         foreach (var empty in new[]{false,true})
