@@ -33,6 +33,12 @@ print('Prepared current production brain lifecycle and control gates.')
 source = (root / 'Orbit/Systems/DormancySystem.cs').read_text(encoding='utf-8-sig')
 guards = "using Orbit.Entities; using Orbit.Systems; namespace Orbit.Tests; internal static class SleepGuards {\n"
 guards += "private static bool IsWaking(Squad squad) => false; internal static int Sleeps;\n"
+guards += """
+    internal static readonly Dictionary<object, bool> _sleepChecks = new();
+    internal static readonly SleepConfig _cfg = new();
+    internal sealed class SleepConfig { public int MaxAwakeBots; }
+    private static void UpdateHpTracking(Squad squad) { }
+"""
 for marker in ('    private static bool IsSquadDormant(', '    private static int SquadDormantCount('):
     guards += method(marker).replace('private static', 'internal static') + '\n'
 prefix = method('    private bool CanSleep(').split('        // Distance gate first:')[0]

@@ -40,8 +40,8 @@ public class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.chazut.orbit";
     public const string PluginName = "ORBIT";
-    public const string OrbitVersion = "3.5.0";
-    public const string ReleaseVersion = "3.5.0";
+    public const string OrbitVersion = "3.6.0";
+    public const string ReleaseVersion = "3.6.0";
 
     internal static PatrolHandoff TacticalHandoff { get; private set; } = new(false, null);
     public static ManualLogSource LogSource;

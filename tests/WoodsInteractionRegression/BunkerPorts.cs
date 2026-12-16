@@ -95,7 +95,7 @@ namespace Orbit.Entities
     public partial class Agent
     {
         public readonly StallPort Stuck = new();
-        public class StallPort { public StallPort Recovery => this; public StallPort Avoid => this; public void Add(Vector3 point) { } }
+        public class StallPort { public StallPort Recovery => this; public StallPort Avoid => this; public void AddHint(Vector3 point) { } }
         public Agent(int id = 1) : base(id, []) { }
         public bool? SoloKeyedExfilChoice;
         public bool SoloExtractRequested, IsDormant, IsActive = true;

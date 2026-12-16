@@ -59,6 +59,14 @@ static class SleepTests
         check(OrbitBotControl.SetBotSleepAllowed(bot, true), "release sleep restriction accepted");
         check(!OrbitBotControl.IsBotSleepBlocked(bot) && !agent.IsDormant, "release permits normal sleep without forcing it");
         check(Orbit.Tests.SleepGuards.CanSleep(squad), "group API admission restored when sleep restriction lifted");
+        Orbit.Tests.SleepGuards._sleepChecks[squad] = false;
+        check(Orbit.Tests.SleepGuards.CanSleep(squad), "no awake limit ignores a cached refusal");
+        Orbit.Tests.SleepGuards._cfg.MaxAwakeBots = 4;
+        check(!Orbit.Tests.SleepGuards.CanSleep(squad), "awake limit reuses a cached refusal");
+        check(Orbit.Tests.SleepGuards.CanSleep(squad, joining: true), "joining a group rechecks admission");
+        check(Orbit.Tests.SleepGuards.CanSleep(squad, ignoreDistance: true), "distance override rechecks admission");
+        Orbit.Tests.SleepGuards._sleepChecks.Clear();
+        Orbit.Tests.SleepGuards._cfg.MaxAwakeBots = 0;
         Orbit.Tests.SleepGuards.SleepSquad(squad);
         check(Orbit.Tests.SleepGuards.Sleeps == 1, "normal sleep mutation remains available");
         check(OrbitBotControl.SetBotSleepAllowed(bot, true), "repeat release accepted");
