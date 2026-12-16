@@ -7,7 +7,7 @@ namespace Orbit.Server;
 
 public record OrbitServerMetadata : IModMetadata, IModBlazorMetadata
 {
-    public string ModGuid { get; init; } = "com.chazut.orbit.server";
+    public string ModGuid { get; init; } = "com.chazut.orbit";
     public string Name { get; init; } = "ORBIT Server";
     public string Author { get; init; } = "Chazut";
     public List<string>? Contributors { get; init; }
