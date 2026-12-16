@@ -10,6 +10,9 @@ internal static class LootAccessTests
 {
     internal static void Run(Action<bool,string> check)
     {
+        check(LootProximity.IsNearbyStand(default,new Vector3(1,2.1f,0)), "projection includes a shelf at the limit");
+        check(!LootProximity.IsNearbyStand(default,new Vector3(.8f,0,.8f)), "projection distance is radial");
+        check(!LootProximity.IsNearbyStand(default,new Vector3(0,2.11f,0)), "projection excludes another floor");
         foreach(var pair in new[]{(WaypointCategory.ContainerLoot,(InteractableObject)new LootableContainer()),
             (WaypointCategory.LooseLoot,(InteractableObject)new LootItem()),(WaypointCategory.Corpse,(InteractableObject)new Corpse())})
         {

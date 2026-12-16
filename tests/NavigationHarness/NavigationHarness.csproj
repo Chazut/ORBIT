@@ -7,6 +7,7 @@
     <ActionSourceRoot Condition="'$(ActionSourceRoot)' == ''">../../Orbit/Tasks/Actions</ActionSourceRoot>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Navigation/LootProximity.cs" />
     <Compile Include="../../Orbit/Navigation/LootVisibility.cs" Link="LootVisibility.cs" />
     <Compile Include="../../Orbit/Navigation/CorpseApproach.cs" />
     <Compile Include="../../Orbit/Navigation/WallLootApproach.cs" />

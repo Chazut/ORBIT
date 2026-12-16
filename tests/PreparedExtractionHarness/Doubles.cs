@@ -45,7 +45,7 @@ namespace Orbit.Helpers {
 }
 namespace Orbit.Navigation {
  // This harness uses ordinary exits and the Customs power chain. The Woods harness exercises its native gate.
- internal static class WoodsBunkerAccess {
+ internal static class KeyedExfilAccess {
   internal static bool Applies(Waypoint p)=>false;
   internal static bool Available(Waypoint p)=>throw new InvalidOperationException();
   internal static bool Accepted(Squad s,Agent a)=>throw new InvalidOperationException();

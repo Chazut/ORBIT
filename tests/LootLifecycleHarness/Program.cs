@@ -17,12 +17,19 @@ static class Program
     static Waypoint Point(int id=1,WaypointCategory category=WaypointCategory.LooseLoot)
         => new(id,category,"fixture",new Vector3(1,2,3),1,new(),new(),category==WaypointCategory.LooseLoot ? new LootItem() : new LootableContainer());
     static (Agent a,Waypoint w,WaypointSystem wp,LootContainerAction action,OrbitLootHandler h) Setup(bool ghost,WaypointCategory category=WaypointCategory.LooseLoot,
-        bool canProne=true, bool refuseProne=false)
+        bool canProne=true, bool refuseProne=false, bool room=false, bool treating=false)
     {
         Time.time=10;var a=new Agent { Id=1,IsDormant=ghost,Squad=new Squad() };
+        a.PatrolCare.OwnsTreatment = treating;
         a.Player.MovementContext.CanProne=canProne; a.Player.MovementContext.Refuse=refuseProne;
         a.Squad.Members.Add(a);var w=Point(category:category);a.Objective.Location=w;a.Objective.Status=ObjectiveStatus.Looting;
         a.Squad.Objective.Location=w;a.Squad.Objective.Duration=500;
+        if (room)
+        {
+            a.Objective.RoomLootTarget=w;
+            a.Objective.RoomLootStand=feet=>feet.x>.5f;
+            ((InteractableObject)w.Target).transform.position=new Vector3(3.37f,1,0);
+        }
         var wp=new WaypointSystem();wp.Track(w);wp.TryClaim(w.Id,a.Id);
         var data=new AgentData();data.Entities.Values.Add(a);var action=new LootContainerAction(data,wp,0);
         action.Activate(a);action.Update();var h=a.Player.gameObject.GetComponent<OrbitLootHandler>();
@@ -95,6 +102,18 @@ static class Program
             Check(!wp.IsClaimed(crate.Id) && first.Objective.Status == ObjectiveStatus.Finished,
                 "real action: completed crate search releases its claim");
             Check(wp.TryClaim(crate.Id, second.Id), "real action: independent squad can take its turn");
+        }
+        {
+            var (patient, loot, points, action, handler) = Setup(false, treating:true);
+            action.UpdateScore(0);
+            Time.time += 30f;
+            action.UpdateScore(0);
+            action.Update();
+            Check(handler?.LootTaskRunning != true && patient.Objective.Status == ObjectiveStatus.Looting && points.Claimed(loot),
+                "ordinary treatment keeps the loot claim without starting a hands transaction or expiring the watchdog");
+            patient.PatrolCare.OwnsTreatment = false;
+            action.Update();
+            Check(patient.LootHandler.LootTaskRunning, "the same loot objective resumes once the hands are free");
         }
         foreach (bool ghost in new[]{false,true})
         {
@@ -311,6 +330,27 @@ static class Program
         if (!baseline)
         {
             foreach (bool ghost in new[] { false, true })
+            foreach (var category in new[] { WaypointCategory.LooseLoot, WaypointCategory.ContainerLoot })
+            {
+                var (bot,point,points,action,handler)=Setup(ghost,category,room:true);
+                Check(bot.Objective.Status==ObjectiveStatus.None && (handler==null || handler.Starts==0)
+                    && !points.IsClaimedByOther(point.Id,99),
+                    "leaving the room after arrival requires another approach before pickup");
+                bot.Position=new Vector3(1,0,0);
+                points.TryClaim(point.Id,bot.Id);
+                bot.Objective.Status=ObjectiveStatus.Looting;
+                action.Update();
+                Check(bot.LootHandler.Starts==1,
+                    "a valid stopped arrival inside the room starts the ordinary transfer even beyond one metre");
+                bot.Position=new Vector3(0,0,0);
+                bot.LootHandler.LastSessionWallBlocked=true;
+                bot.LootHandler.LastSessionFailed=true;
+                bot.LootHandler.LootTaskRunning=false;
+                action.Update();
+                Check(bot.Objective.Status==ObjectiveStatus.None && !points.IsClaimedByOther(point.Id,99),
+                    "displacement during transfer releases claim and allows returning to the same stand");
+            }
+            foreach (bool ghost in new[] { false, true })
             {
                 var actor=new Agent { IsDormant=ghost, Squad=new Squad() };
                 var point=Point(category:WaypointCategory.ContainerLoot);
@@ -373,6 +413,24 @@ static class Program
             Check(wp.Tracked(w) && a.ValueSkippedPoiIds.Contains(w.Id),"value skip preserves world item");
             Check(!a.Squad.CompletedPoiIds.Contains(w.Id),"value skip not globally blacklisted");
 
+            foreach (bool stillUseful in new[] {true,false})
+            {
+                (a,w,wp,action,h)=Setup(ghost,WaypointCategory.Corpse);
+                var next=new Agent { Id=2,Squad=a.Squad };
+                var extra=new Agent { Id=3,Squad=a.Squad };
+                a.Squad.Members.Add(next);
+                a.Squad.Members.Add(extra);
+                h.ReviewedCorpse=true;
+                if (stillUseful) h.Eligible.Add(next.Id);
+                h.Stats.UncollectedMedicines=1;
+                h.Stats.LastItemsTaken=true;
+                h.LootTaskRunning=false;
+                action.Update();
+                Check(a.ValueSkippedPoiIds.Contains(w.Id) && extra.ValueSkippedPoiIds.Contains(w.Id),
+                    "A leftover bandage cannot invite the same looter or a stocked teammate");
+                Check(next.ValueSkippedPoiIds.Contains(w.Id)!=stillUseful && a.Squad.CompletedPoiIds.Contains(w.Id)!=stillUseful,
+                    "Only an eligible follower keeps the corpse open");
+            }
             foreach (bool tookOtherLoot in new[] {true,false})
             {
                 (a,w,wp,action,h)=Setup(ghost,WaypointCategory.ContainerLoot);

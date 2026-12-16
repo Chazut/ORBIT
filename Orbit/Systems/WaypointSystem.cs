@@ -195,14 +195,20 @@ public partial class WaypointSystem
 
         InitializeOperations();
         InitializeRush();
-        // Settings.Name can be populated after waypoint gathering. Bind the native key door
-        // from the existing scene inventory; only ZB-014 consults it at extraction time.
-        foreach (var door in _rushDoors.Values)
-            if (door.KeyId == ExfilArrival.WoodsBunkerKey)
-                foreach (var exit in _exfilPoints)
-                    if (exit.ExfilGate == null || (door.transform.position - exit.Position).sqrMagnitude
-                        < (exit.ExfilGate.transform.position - exit.Position).sqrMagnitude)
-                        exit.ExfilGate = door;
+        if (string.Equals(_mapId, "factory4_day", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(_mapId, "factory4_night", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var exit in _exfilPoints) KeyedExfilAccess.BindFactoryGate(exit, _rushDoors);
+        }
+        else
+        {
+            foreach (var door in _rushDoors.Values)
+                if (door.KeyId == ExfilArrival.WoodsBunkerKey)
+                    foreach (var exit in _exfilPoints)
+                        if (exit.ExfilGate == null || (door.transform.position - exit.Position).sqrMagnitude
+                            < (exit.ExfilGate.transform.position - exit.Position).sqrMagnitude)
+                            exit.ExfilGate = door;
+        }
         Log.Debug("Populating cells with synthetic waypoints");
         CollectConnectivityAnchors();
         _validCellQueue = new Queue<Vector2Int>();
@@ -274,7 +280,7 @@ public partial class WaypointSystem
         PumpDispatchSearches();
         if (_objectiveWork.CanPump(Time.frameCount))
         {
-            using var timing = PerformanceJournal.Measure(TransitionPhase.StrategyObjectives, "deferred-objective", this, -1);
+            using var timing = PerformanceJournal.Measure(TransitionPhase.StrategyObjectives, "deferred-objective", _objectiveWork.Next, -1);
             _objectiveWork.Pump(Time.frameCount);
         }
         // Before the pacing gate so the deferred door-routing after-samples fire every frame.
@@ -930,7 +936,7 @@ public partial class WaypointSystem
                         if (squad.CompletedPoiIds.Contains(loc.Id)) continue;
                         // Per-agent (not squad-wide CompletedPoiIds): without this the same member re-detects
                         // its own value-skip on LoS and oscillates back forever; a keener member can still take it.
-                        if (member.ValueSkippedPoiIds.Contains(loc.Id) || member.AccessRejectedPoiIds.Contains(loc.Id, member.Position, Time.time)) continue;
+                        if (member.ValueSkippedPoiIds.Contains(loc.Id) || MemberRejected(member, loc)) continue;
                         if (_claims.ContainsKey(loc.Id)) continue;
 
                         var delta = loc.Position - memberPos;
@@ -1008,6 +1014,10 @@ public partial class WaypointSystem
                 for (var i = 0; i < locs.Count; i++)
                 {
                     var loc = locs[i];
+                    var distSqrCentre = XzDistanceSqr(loc.Position, searchCenter);
+                    if (distSqrCentre > radSqr) continue;
+                    var distSqrMember = (loc.Position - memberPos).sqrMagnitude;
+                    if (distSqrMember <= selfExclusionDistSqr) continue;
                     if (!MatchesDestinationFloor(zoneFloor, loc)) continue;
                     var ok = loc.Category switch
                     {
@@ -1027,10 +1037,6 @@ public partial class WaypointSystem
                     // sit at their real ground Y, so a 3D check would systematically over- filter when the
                     // search centre is the anchor. Self- exclusion still uses memberPos in 3D since both ends
                     // are real ground points.
-                    var distSqrCentre = XzDistanceSqr(loc.Position, searchCenter);
-                    if (distSqrCentre > radSqr) continue;
-                    var distSqrMember = (loc.Position - memberPos).sqrMagnitude;
-                    if (distSqrMember <= selfExclusionDistSqr) continue;
                     if (loc.Category == WaypointCategory.Synthetic)
                     {
                         // Patrol points have big arrival radii (10-15m). A candidate the bot already
@@ -1135,6 +1141,8 @@ public partial class WaypointSystem
                 for (var i = 0; i < locs.Count; i++)
                 {
                     var loc = locs[i];
+                    var distSqr = (loc.Position - mainObjective.Position).sqrMagnitude;
+                    if (distSqr > radSqr) continue;
                     if (!MatchesDestinationFloor(zoneFloor, loc)) continue;
                     if (!IsLootCategory(loc.Category)) continue;
                     if (loc.Id == mainObjective.Id) continue;
@@ -1143,8 +1151,6 @@ public partial class WaypointSystem
                     if (!CanSelectMemberDoorTarget(squad, loc)) continue;
                     if (_claims.ContainsKey(loc.Id)) continue;
                     if (IsSquadKnownUnreachable(squad, loc.Id)) continue;
-                    var distSqr = (loc.Position - mainObjective.Position).sqrMagnitude;
-                    if (distSqr > radSqr) continue;
                     if (!CanDiscoverCorpse(squad, loc)) continue;
                     if (loc.Category != mainObjective.Category)
                     {
@@ -1301,11 +1307,14 @@ public partial class WaypointSystem
         }
     }
 
-    public Waypoint FindNearbySweepTarget(Vector3 botPos, Agent agent, float radius)
+    public Waypoint FindNearbySweepTarget(Vector3 searchCenter, Agent agent, float radius, bool escort = false)
     {
         var squad = agent?.Squad;
         var agentSkips = agent?.ValueSkippedPoiIds;
-        var center = WorldToCell(botPos);
+        var center = WorldToCell(searchCenter);
+        // Escorts search around the corpse but rank pickups from the companion's position.
+        var origin = escort && agent != null ? agent.Position : searchCenter;
+        var cellWindow = escort ? Mathf.Max(1, Mathf.CeilToInt(radius / _cellSize)) : 1;
         var zoneFloor = ZoneFloorForCell(squad, center);
         var radSqr = radius * radius;
         // Same-floor preference: track nearest same-floor and nearest overall in parallel, return same-floor
@@ -1317,9 +1326,9 @@ public partial class WaypointSystem
         var bestSameDist = float.MaxValue;
         Waypoint bestAny = null;
         var bestAnyDist = float.MaxValue;
-        for (var dx = -1; dx <= 1; dx++)
+        for (var dx = -cellWindow; dx <= cellWindow; dx++)
         {
-            for (var dy = -1; dy <= 1; dy++)
+            for (var dy = -cellWindow; dy <= cellWindow; dy++)
             {
                 var c = center + new Vector2Int(dx, dy);
                 if (!IsValidCell(c)) continue;
@@ -1327,7 +1336,17 @@ public partial class WaypointSystem
                 for (var i = 0; i < locs.Count; i++)
                 {
                     var loc = locs[i];
+                    var distSqr = (loc.Position - searchCenter).sqrMagnitude;
+                    if (distSqr > radSqr) continue;
+                    if (escort)
+                    {
+                        distSqr = (loc.Position - origin).sqrMagnitude;
+                        if (distSqr >= bestAnyDist && (!preferSameFloor || distSqr >= bestSameDist)) continue;
+                    }
                     if (!MatchesDestinationFloor(zoneFloor, loc)) continue;
+                    if (escort && (loc.Category is not (WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot)
+                        || loc.Target == null || Mathf.Abs(loc.Position.y - searchCenter.y) > 2f
+                        || loc == squad?.Objective.Location || loc.LockedDoorsOnPath is { Count: > 0 })) continue;
                     // All loot categories chain through sweep, excluding containers broke the chain and
                     // zigzagged the bot to a cell-wide random pick after each container loot.
                     if (!IsLootCategory(loc.Category)) continue;
@@ -1336,18 +1355,16 @@ public partial class WaypointSystem
                     if (squad != null && squad.CompletedPoiIds.Contains(loc.Id)) continue;
                     if (!CanSelectMemberDoorTarget(squad, loc)) continue;
                     if (agentSkips != null && agentSkips.Contains(loc.Id)) continue;
-                    if (agent != null && agent.AccessRejectedPoiIds.Contains(loc.Id, agent.Position, Time.time)) continue;
+                    if (agent != null && MemberRejected(agent, loc)) continue;
                     if (_claims.ContainsKey(loc.Id)) continue;
                     if (IsSquadKnownUnreachable(squad, loc.Id)) continue;
-                    var distSqr = (loc.Position - botPos).sqrMagnitude;
-                    if (distSqr > radSqr) continue;
                     if (!CanDiscoverCorpse(squad, loc)) continue;
                     if (distSqr < bestAnyDist)
                     {
                         bestAnyDist = distSqr;
                         bestAny = loc;
                     }
-                    if (preferSameFloor && Mathf.Abs(loc.Position.y - botPos.y) <= yTolerance
+                    if (preferSameFloor && Mathf.Abs(loc.Position.y - searchCenter.y) <= yTolerance
                         && distSqr < bestSameDist)
                     {
                         bestSameDist = distSqr;
@@ -1698,6 +1715,13 @@ public partial class WaypointSystem
         return !IsSquadPmc(squad) || RollForceUnlockForPick(squad, pick);
     }
 
+    private static bool MemberRejected(Agent member, Waypoint pick)
+    {
+        return member.AccessRejectedPoiIds.Contains(pick.Id, member.Position, Time.time)
+            || (pick.Category is WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot
+                && member.AccessRejectedPoiIds.DeferLoot(member.Position, pick.Position, Time.time));
+    }
+
     private static bool CanSelectMemberDoorTarget(Squad squad, Waypoint pick)
     {
         if (HasFailedDoorOnPath(squad, pick)) return false;
@@ -1714,7 +1738,7 @@ public partial class WaypointSystem
             alive = true;
             if (doorsOpened) member.AccessRejectedPoiIds.DoorOpened(pick.Id);
             if (!member.ValueSkippedPoiIds.Contains(pick.Id)
-                && !member.AccessRejectedPoiIds.Contains(pick.Id, member.Position, Time.time))
+                && !MemberRejected(member, pick))
             { available = true; break; }
         }
         if (alive && !available) return false;
@@ -2594,6 +2618,8 @@ public partial class WaypointSystem
         // assigned exfils — they fall back to loot/quest/synthetic and pick up exfils on the next dispatch
         // once Role is available.
         if (!squadIsPmc.HasValue) return false;
+        // Generic POI dispatch and the dedicated exfil planner must share the same party decision.
+        if (loc.FactoryKeyedExit && !KeyedExfilAccess.Choose(squad, solo, loc, squadIsPmc)) return false;
 
         // BSG hierarchy: SharedExfiltrationPoint : ScavExfiltrationPoint : ExfiltrationPoint
         if (exfil is SharedExfiltrationPoint) return true;

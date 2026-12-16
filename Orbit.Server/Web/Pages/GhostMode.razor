@@ -63,6 +63,20 @@
             <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostFightSounds" Label="Ghost fight sounds"
                          Tooltip="ON (default): a simulated fight plays a burst of distant gunfire at its location, using the fighters' real weapon sounds, so you can hear where the off-screen action is and go investigate. Only plays when you are close enough to hear it." />
         }
+        <div class="mt-3"></div>
+        <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.MaxAwakeBots" Label="Maximum awake bots"
+                     Min="0" Max="100" Step="1"
+                     Tooltip="Set to 0 for no limit. Lower values can save CPU time by keeping distant groups in Ghost Mode, even inside the usual wake distance. Counts individual bots across ORBIT and eligible vanilla groups. At capacity, proximity to another bot only triggers wakes within 25 m or your shorter configured range. Applies next raid." />
+        <MudText Typo="Typo.body2" Class="mb-2" Style="opacity:.7">
+            @if (Cfg.GhostMode.MaxAwakeBots > 0)
+            {
+                <span>Nearest groups get priority. Squads stay together. Close encounters, visible bots and ongoing fights can temporarily exceed the limit.</span>
+            }
+            else
+            {
+                <span>Unlimited. Set a maximum to reduce CPU use in crowded raids.</span>
+            }
+        </MudText>
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.FullSleep" Label="Let everyone sleep"
                      Tooltip="ON (default): no population floor — far from every human, the whole map may sleep. Maximum performance. OFF: the minimum below is kept awake as a permanent real-world backdrop." />
         @if (!Cfg.GhostMode.FullSleep)
@@ -71,6 +85,10 @@
             <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.MinAwakeBots" Label="Minimum awake bots"
                          Min="0" Max="30" Step="1"
                          Tooltip="Population floor: keeps at least this many bots awake, meaning PMCs, PlayerScavs, and any type whose default-dormant toggle below is OFF. Default-dormant types never take a floor slot. On small maps the floor self-caps so everything can still sleep." />
+            @if (Cfg.GhostMode.MaxAwakeBots > 0 && Cfg.GhostMode.MinAwakeBots > Cfg.GhostMode.MaxAwakeBots)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Warning">The maximum takes priority over the minimum.</MudText>
+            }
         }
     </SettingsCard>
 
@@ -324,6 +342,7 @@
         Cfg.GhostMode.GhostFightSounds = d.GhostFightSounds;
         Cfg.GhostMode.FullSleep = d.FullSleep;
         Cfg.GhostMode.MinAwakeBots = d.MinAwakeBots;
+        Cfg.GhostMode.MaxAwakeBots = d.MaxAwakeBots;
     }
 
     private void ResetTypes()

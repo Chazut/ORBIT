@@ -28,7 +28,7 @@ public partial class MovementSystem
         var recovery = agent.Stuck.Recovery;
         // Test the probe point itself, not a nearby mesh point: only a mesh that covers a spot physics
         // finds no floor under is an over-promise a detour can route around.
-        if (OrbitMovementRecovery.OnMeshAt(point)) recovery.Avoid.Add(point);
+        if (OrbitMovementRecovery.OnMeshAt(point)) recovery.Avoid.AddHint(point);
         if (recovery.ShouldReportLedge())
             Log.Warning($"{agent} LEDGE GATE: no step reason={reason} probe={point} position={agent.Position} "
                 + $"corner={movement.Path[movement.CurrentCorner]} retry={movement.Retry}");
@@ -38,7 +38,7 @@ public partial class MovementSystem
         {
             // The same route led to the same ledge twice; ask the objective for a new destination instead.
             movement.Target = target;
-            ResetPath(agent, MovementStatus.Failed);
+            FailStalledRoute(agent);
             return;
         }
         MoveRetry(agent, target);

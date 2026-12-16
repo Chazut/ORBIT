@@ -51,7 +51,8 @@ namespace UnityEngine.AI
 namespace EFT
 {
     public class Profile {public string Nickname="Test";}
-    public class BotOwner { public Lay BotLay=new();public AIData AIData=new();public AimManager AimingManager=new();public void SetPose(float p)=>GetPlayer.PoseLevel=p; public Profile Profile=new();public int Id;public bool IsDead; public Transform Transform=new();public Vector3 Position {get=>Transform.position;set=>Transform.position=value;} public BotMover Mover; private Player _player;public Player GetPlayer=>_player??=new(){Owner=this};public void SetPlayer(Player p)=>_player=p; public Memory Memory=new(); }
+    public class TestBrain { public object BaseBrain = new(); }
+    public class BotOwner { public TestBrain Brain=new(); public Lay BotLay=new();public AIData AIData=new();public AimManager AimingManager=new();public void SetPose(float p)=>GetPlayer.PoseLevel=p; public Profile Profile=new();public int Id;public bool IsDead; public Transform Transform=new();public Vector3 Position {get=>Transform.position;set=>Transform.position=value;} public BotMover Mover; private Player _player;public Player GetPlayer=>_player??=new(){Owner=this};public void SetPlayer(Player p)=>_player=p; public Memory Memory=new(); }
     public class Memory { public bool IsUnderFire; public object GoalEnemy; }
     public class Health { public bool IsAlive=true; }
     public class Transform { public Vector3 position; public Vector3 forward=new(0,0,1); }
@@ -107,14 +108,29 @@ namespace Orbit.Entities
     public enum ObjectiveStatus { None,Moving,Failed,Finished,Looting,Extracting }
     public class WallState {public Vector3? Stand;} public class Objective {public WallState WallApproach;public Vector3[] ArrivalPath; public ObjectiveStatus Status=ObjectiveStatus.Moving;public Location Location=new(); }
     public class Location { public int Id;public Orbit.Navigation.WaypointCategory Category;public Vector3? ExfilInteriorPosition;public Vector3 Position=new(200,0,0); }
-    public enum SquadObjectiveState{Wait} public class SquadObjective {public object Location,LocationPrevious;public SquadObjectiveState Status;public float StartTime,Duration;public bool DurationAdjusted;} public class Squad {public Orbit.Systems.RushStub Rush;public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; public float GhostFightUntil;public void ReleaseIslandPin(){ConsecutiveDispatchFailures=0;NextDispatchAttemptAt=0f;}public int Id,Generated;public bool ExtractRequested,SpawnIslandRelocated;public Vector3 SpawnPosition;public SquadObjective Objective=new(); public List<Agent> Members=new(); }
+    public enum SquadObjectiveState{Wait} public class SquadObjective {public Orbit.Navigation.Waypoint Location,LocationPrevious; public bool RepickRequested;public SquadObjectiveState Status;public float StartTime,Duration;public bool DurationAdjusted;} public class Squad {public int Size => Members.Count;public Orbit.Systems.RushStub Rush;public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; public float GhostFightUntil;public int Id,Generated;public bool ExtractRequested,SpawnIslandRelocated;public Vector3 SpawnPosition;public SquadObjective Objective=new(); public List<Agent> Members=new(); }
     public class Look {public object Target;}
-    public class Agent {public GrenadeMemory GrenadeInterruptions; public Look Look=new(); public Orbit.Navigation.ArrivalFailureHistory ArrivalFailures=new();public bool IsDormant,SoloExtractRequested;public Movement Movement=new();public Objective Objective=new();public Squad Squad=new(); public EFT.BotOwner Bot; public bool IsActive; public Stuck Stuck=new();public EFT.Player Player; public Vector3 Position=>Bot.Position; public bool PathReset=>Movement.PathRevision>0; }
+    public class PatrolCareDouble
+    {
+        public bool OwnsTreatment;
+        public SurgeryDouble Surgery = new();
+    }
+    public class SurgeryDouble { public bool Requested; }
+    public class GuardDouble { public object CoverPoint; }
+    public class Agent {public GuardDouble Guard = new(); public object UnlockedRooms; public PatrolCareDouble PatrolCare = new(); public GrenadeMemory GrenadeInterruptions; public Look Look=new(); public Orbit.Navigation.ArrivalFailureHistory ArrivalFailures=new();public bool IsDormant,SoloExtractRequested;public Movement Movement=new();public Objective Objective=new();public Squad Squad=new(); public EFT.BotOwner Bot; public bool IsActive; public Stuck Stuck=new();public EFT.Player Player; public Vector3 Position=>Bot.Position; public bool PathReset=>Movement.PathRevision>0; }
 }
 namespace Orbit.Systems
 {
     public static class GhostBodyTransition { public static bool Busy(EFT.Player player)=>player.Busy; }
-    public static class Log { public static List<string> Lines=new();public static void Always(string message)=>Lines.Add(message);public static void Warning(string message)=>Lines.Add(message);public static void Debug(string message)=>Lines.Add(message);public static void Info(string message)=>Lines.Add(message); }
+    public static class Log
+    {
+        public static List<string> Lines = new();
+        public static bool DebugEnabled = true;
+        public static void Always(string message) => Lines.Add(message);
+        public static void Warning(string message) => Lines.Add(message);
+        public static void Info(string message) => Lines.Add(message);
+        public static void Debug(string message) { if (DebugEnabled) Lines.Add(message); }
+    }
     public partial class MovementSystem
     {
         private const float TargetEps=1.5f,SpawnIslandBotSafetyRadiusSqr=25;
@@ -176,19 +192,53 @@ namespace Orbit.Core
         public Orbit.Entities.Agent GetAgent(EFT.BotOwner bot)=>bot==null?null:Agents.GetValueOrDefault(bot.Id);
     }
 }
+public enum EBtrState { Stop, StopPaid, Running }
+namespace EFT.Vehicle
+{
+    public class BTRVehicle { public EFT.Transform transform = new(); public EBtrState BtrState; }
+    public class BtrController
+    {
+        public static BtrController Instance;
+        public BTRVehicle BtrVehicle;
+    }
+}
+public class BotBewareBTR
+{
+    public EFT.BotOwner _owner = new();
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public bool ShallRunAway()
+    {
+        var btr = EFT.Vehicle.BtrController.Instance?.BtrVehicle;
+        return btr != null && (btr.transform.position - _owner.Position).sqrMagnitude < 40 * 40;
+    }
+}
+namespace Orbit.Patches
+{
+    internal static class BypassGate
+    {
+        internal static bool IsManaged(EFT.BotOwner owner, object brain) => brain != null;
+    }
+}
 namespace Comfort.Common { public static class Singleton<T> { public static T Instance; } }
 namespace SPT.Reflection.Patching
 {
     public class PatchPrefixAttribute:Attribute { }
+    public class PatchPostfixAttribute:Attribute { }
     public abstract class ModulePatch
     {
         protected abstract MethodBase GetTargetMethod();
-        public void Enable()=>new Harmony(GetType().FullName).Patch(GetTargetMethod(),new HarmonyMethod(GetType().GetMethod("Prefix")));
+        public void Enable()
+        {
+            var pre = GetType().GetMethod("Prefix");
+            var post = GetType().GetMethod("Postfix");
+            new Harmony(GetType().FullName).Patch(GetTargetMethod(),
+                pre == null ? null : new HarmonyMethod(pre), post == null ? null : new HarmonyMethod(post));
+        }
     }
 }
 
 namespace Orbit.Helpers {public static class PerfMonitor {public static int NavJobsQueuedPeak,SpawnIslandProbes;}}
-namespace Orbit.Navigation {public enum WaypointCategory{Synthetic,Exfil,Corpse} public class Waypoint {public int Id;public UnityEngine.Vector3 Position;}}
+namespace Orbit.Navigation {public enum WaypointCategory{Synthetic,Exfil,Corpse,LooseLoot,ContainerLoot} public class Waypoint {public WaypointCategory Category;public int Id;public UnityEngine.Vector3 Position;}}
 namespace Orbit.Systems {
  public class WaypointSystem {
   internal readonly FrameSearchQueue SearchQueue=new();

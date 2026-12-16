@@ -7,6 +7,8 @@
     <Compile Include="../../Orbit/Systems/SprintControl.cs" Link="SprintControl.cs" />
     <Compile Include="../../Orbit/Systems/SprintStutterGuard.cs" Link="SprintStutterGuard.cs" />
     <Compile Include="../../Orbit/Systems/AwakeMotion.cs" Link="AwakeMotion.cs" />
+    <Compile Include="../../Orbit/Systems/BtrStopWatch.cs" />
+    <Compile Include="../../Orbit/Patches/ParkedBtrPatch.cs" />
     <Compile Include="../../Orbit/Systems/JumpDiagnostics.cs" Link="JumpDiagnostics.cs" />
 <Compile Include="../../Orbit/Systems/MovementSystem.LocalEscape.cs" Link="MovementSystem.LocalEscape.cs" />
 <Compile Include="../../Orbit/Systems/MovementSystem.SpawnEscape.cs" Link="MovementSystem.SpawnEscape.cs" />
@@ -23,7 +25,7 @@
       <Compile Include="../../Orbit/Systems/StuckEscape.cs" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Remove="Awake.Generated.cs;Hard.Generated.cs;Idle.Generated.cs;Navigation.Generated.cs;Return.Generated.cs;Soft.Generated.cs;BaselineSprint.Generated.cs" />
+    <Compile Remove="*.Generated.cs" />
     <Compile Include="Awake.Generated.cs;Hard.Generated.cs;Idle.Generated.cs;Navigation.Generated.cs;Return.Generated.cs;Soft.Generated.cs;BaselineSprint.Generated.cs" />
   </ItemGroup>
   <Target Name="PrepareMovementSources" BeforeTargets="CoreCompile">

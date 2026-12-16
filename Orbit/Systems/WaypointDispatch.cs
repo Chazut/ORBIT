@@ -339,8 +339,8 @@ public partial class WaypointSystem
 
         // If this squad has been failing to find anything reachable for a while (scavs spawned on an island,
         // PMC trapped behind a closed door), don't let the dispatcher keep handing them neighbour/ map-wide
-        // cells they can't reach either. Pin them to their own cell only, until a dispatch succeeds, a member
-        // is relocated or the leader moves 3 m from the last failure (Squad.ReleaseIslandPin). The first
+        // cells they can't reach either. Pin them to their own cell only, until a dispatch succeeds or the
+        // leader moves 3 m from the last failure (Squad.ReleaseIslandPin). The first
         // pinned request also searches outward once (SearchOutward).
         if (IsSquadIslanded(entity))
         {

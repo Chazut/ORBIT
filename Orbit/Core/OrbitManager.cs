@@ -270,12 +270,19 @@ public class OrbitManager
         _botRoster.RemoveAgent(agent);
     }
 
+    private float _nextVehicleSample;
+
     public void Update()
     {
         var captureStart = Orbit.Helpers.DiagnosticCapture.BeginFrame();
         try
         {
             BotExclusions.Tick();
+            if (UnityEngine.Time.time >= _nextVehicleSample)
+            {
+                _nextVehicleSample = UnityEngine.Time.time + .5f;
+                Orbit.Patches.ParkedBtrPatch.ObserveVehicle();
+            }
             using (TransitionPerformance.Measure(TransitionPhase.UpdatePurge))
                 PurgeDestroyedAgents();
             using (TransitionPerformance.Measure(TransitionPhase.UpdateLanding))
@@ -393,6 +400,7 @@ public class OrbitManager
         actions.Add(new LootContainerAction(AgentData, WaypointSystem, 0.1f));
         actions.Add(new ExtractAction(AgentData, 0.1f));
         actions.Add(new GuardAction(AgentData, MovementSystem, 0.1f));
+        actions.Add(new PatrolSurgeryAction(AgentData, MovementSystem));
 
         OnRegisterActions?.Invoke(actions);
 

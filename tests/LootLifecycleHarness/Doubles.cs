@@ -52,6 +52,7 @@ namespace EFT
     public enum WildSpawnType { Pmc,Scav,assault=Scav }
     public class BotOwner
     {
+        public bool IsDead;
         public Orbit.Entities.Player GetPlayer;
         public GameObject gameObject=>GetPlayer.gameObject;
         public Profile Profile = new(); public Memory Memory = new(); public Steering Steering = new();
@@ -97,6 +98,7 @@ namespace Orbit.Sain
     public static class SainPersonality { public static string GetBrainName(EFT.BotOwner b)=>"Chad"; public static int MapBrainToArchetype(string s)=>1; }
     public class PersonalityProfile
     {
+        public float LootCoverage = .7f;
         public float MiniLootValueThreshold=100,ScavengeSweepRadius=10,SplinterSearchRadius=10;
         public static float GetMiniLootThresholdFor(int a)=>100;
         public static float RollExtractThresholdFor(int a)=>1000;
@@ -133,6 +135,10 @@ namespace Orbit.Looting
     public static class LootConfig { public static float LootTimeout=180,ExtractAtLootValuePmc=1000; }
     public class OrbitLootHandler : ILootHandler
     {
+        internal bool LastSessionNoPlacement;
+        internal bool ReviewedCorpse;
+        internal readonly HashSet<int> Eligible = new();
+        internal bool HasCorpseRemainderFor(Orbit.Entities.Agent member) => Eligible.Contains(member.Id);
         internal float CorpseLootReachSqr;
         internal static OrbitLootHandler ForBot(EFT.BotOwner bot)
             => bot.GetPlayer.gameObject.GetComponent<OrbitLootHandler>() ?? bot.GetPlayer.gameObject.AddComponent<OrbitLootHandler>();
@@ -159,8 +165,10 @@ namespace Orbit.Looting
 namespace Orbit.Entities
 {
     public class Entity { public int Id; public float[] TaskScores=new float[4]; }
+    public class CareState { public bool OwnsTreatment; }
     public class Agent : Entity
     {
+        public readonly CareState PatrolCare = new();
         public Agent() { Bot.GetPlayer = Bot.Mover.Player = Player; }
         internal Orbit.Looting.OrbitLootHandler LootHandler
         {
@@ -204,6 +212,7 @@ namespace Orbit.Systems
     {
         public static Squad FullSweep;
         public static object EngagedLootSweep(Squad squad) => squad != null && FullSweep == squad ? squad : null;
+        public bool CoveredByMainRoll(Squad squad,Waypoint point) => ReservedForFullLootSweep(squad,point);
         public bool ReservedForFullLootSweep(Squad squad,Waypoint point) => EngagedLootSweep(squad) != null;
         private Dictionary<int,int> _waypointCells=new();
         private int _nextId=1000000;

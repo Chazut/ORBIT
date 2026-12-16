@@ -8,10 +8,6 @@ namespace Orbit.Systems;
 
 public partial class MovementSystem
 {
-    // Called from the selected bunker's access step, after the bot's actual feet pass the reach check.
-    internal void UseBunkerGate(Agent agent, Door door)
-        => UseObjectiveGate(agent, door, "WOODS BUNKER");
-
     internal void UseObjectiveGate(Agent agent, Door door, string source)
     {
         if (door == null || !door.Operatable || door.InteractingPlayer != null) return;

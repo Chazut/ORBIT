@@ -40,7 +40,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             var isLooting = agent.Objective.Status == ObjectiveStatus.Looting;
             agent.TaskScores[ordinal] = isLooting ? UtilityScore : 0f;
 
-            if (!isLooting)
+            if (!isLooting || agent.PatrolCare.OwnsTreatment)
             {
                 _lootingStartTime.Remove(agent.Id);
                 continue;
@@ -76,6 +76,13 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
     {
         for (var i = 0; i < ActiveEntities.Count; i++)
             UpdateAgent(ActiveEntities[i]);
+    }
+
+    private static bool NeedsRoomApproach(Agent agent, Waypoint location)
+    {
+        var objective = agent.Objective;
+        return location == objective.RoomLootTarget && objective.RoomLootStand?.Invoke(agent.Position) == false
+            || location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(agent.Position);
     }
 
     private void UpdateAgent(Agent agent)
@@ -118,12 +125,14 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // The scheduler may retain this action between strategy ticks even after completion.
             // Only a new loot order may start another session; existing sessions still finish below.
             if (objective.Status != ObjectiveStatus.Looting) return;
-            if ((location.VoronLootDoor != null && !VoronEntranceRoute.InLootRoom(agent.Position))
+            if (agent.PatrolCare.OwnsTreatment) return;
+            if (NeedsRoomApproach(agent, location)
                 || (location == objective.RoomLootTarget && location.Target is LootableContainer safe
                     && CottageSafeAccess.Matches(agent.UnlockedRooms?.Peek().Door, safe)
                     && !CottageSafeAccess.AtAssignedSafe(agent, location)))
             {
                 // A wake or combat handoff can move the actor after the arrival check.
+                waypointSystem.ReleaseClaim(location.Id, agent.Id);
                 objective.Status = ObjectiveStatus.None;
                 return;
             }
@@ -180,8 +189,10 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // with untried stands, including when the first transfer already succeeded.
             waypointSystem.ReleaseClaim(location.Id, agent.Id);
             _states.Remove(agent.Id);
-            WallLootApproach.ResumeAfterBlockedSession(agent);
-            Log.Debug($"LOOT WALL DETOUR: {agent} point={location.Id} wall detected during interaction");
+            // Displacement does not invalidate the original stand. It may be the only one.
+            if (NeedsRoomApproach(agent, location)) objective.Status = ObjectiveStatus.None;
+            else WallLootApproach.ResumeAfterBlockedSession(agent);
+            Log.Debug($"LOOT WALL DETOUR: {agent} point={location.Id} access lost during interaction");
             return;
         }
         objective.WallApproach = null;
@@ -213,6 +224,25 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
                     break;
                 case WaypointCategory.ContainerLoot:
                 case WaypointCategory.Corpse:
+                    if (location.Category == WaypointCategory.Corpse && agent.LootHandler?.ReviewedCorpse == true && agent.Squad != null)
+                    {
+                        bool available = false;
+                        foreach (var member in agent.Squad.Members)
+                        {
+                            if (member?.Bot == null || member.Bot.IsDead) continue;
+                            if (member != agent && !member.ValueSkippedPoiIds.Contains(location.Id) &&
+                                agent.LootHandler.HasCorpseRemainderFor(member)) available = true;
+                            else member.ValueSkippedPoiIds.Add(location.Id);
+                        }
+                        if (!available)
+                        {
+                            agent.Squad.CompletedPoiIds.Add(location.Id);
+                            if (agent.Squad.Objective.Location == location && !AnyOtherMemberWorkingCorpse(agent, location))
+                                agent.Squad.Objective.Duration = 0;
+                        }
+                        Log.Debug($"{agent} reviewed {location} for squadmates, useful remainder={available}");
+                        break;
+                    }
                     if (state.ItemsTaken)
                     {
                         // One member's surplus medicine may cover a different member's shortage.
@@ -728,11 +758,8 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
         }
 
         // Per-candidate coverage roll, retry-with-blacklist on miss. Each nearby sweep candidate gets a
-        // Plugin.LootCoveragePct roll — same dice as the main-loot cell-entry roll. A loser is permanently
-        // blacklisted for the squad (CompletedPoiIds) so the next FindNearbySweepTarget call sees it as
-        // already- consumed and returns the next closest item. Caps at a few retries to keep the loop
-        // bounded.
-        var coverage = Mathf.Clamp01(Orbit.Sain.PersonalityFallback.LootCoverage);
+        // A main cell was sampled on entry. Only incidental targets get a new roll.
+        var coverage = Mathf.Clamp01(agent.Squad?.Personality?.LootCoverage ?? Orbit.Sain.PersonalityFallback.LootCoverage);
         Waypoint next = null;
         var coverageDisabled = coverage >= 0.9999f;
         for (var attempt = 0; attempt < ScavengeSweepMaxCandidates; attempt++)
@@ -742,7 +769,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
                 : Orbit.Sain.PersonalityFallback.ScavengeSweepRadius;
             var candidate = waypointSystem.FindNearbySweepTarget(agent.Position, agent, sweepRadius);
             if (candidate == null) return false;
-            if (coverageDisabled || Random.value < coverage || waypointSystem.ReservedForFullLootSweep(agent.Squad, candidate))
+            if (coverageDisabled || waypointSystem.CoveredByMainRoll(agent.Squad, candidate) || Random.value < coverage)
             {
                 next = candidate;
                 break;
@@ -993,6 +1020,8 @@ internal class BotLootState
             // The backpack continuation can notice combat before this tick. Release the container and pose as usual.
             if (_brain.LastSessionCancelled && inCombat) { Cancel(combat: true); return; }
             ItemsTaken = ItemsTaken || _brain.Stats?.LastItemsTaken == true || lootedNow > _lootedAtStart;
+            _agent.Squad?.Rush?.RecordRoomLoot(_agent, _location, ItemsTaken, _brain.LastSessionNoPlacement,
+                _brain.LastSessionWallBlocked, _brain.LastSessionFailed);
             if (_brain.LastSessionRetryable && !_brain.LastSessionCancelled && !targetMissing && _inventoryRetries < 3)
             {
                 _inventoryRetries++;

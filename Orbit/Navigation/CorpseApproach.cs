@@ -41,7 +41,14 @@ internal static class CorpseApproach
     }
 
     internal static bool WithinLootReach(float distanceSqr, float approvedReachSqr)
-        => distanceSqr <= Mathf.Min(LimitSqr, Mathf.Max(PreferredSqr, approvedReachSqr));
+    {
+        if (distanceSqr <= PreferredSqr) return true;
+        if (!(approvedReachSqr >= PreferredSqr) || !(distanceSqr <= LimitSqr)) return false;
+        // The pelvis can settle between approach approval and the first transfer.
+        // Anchor the tolerance to that approval, never to the last observed range.
+        float reach = (float)System.Math.Sqrt(approvedReachSqr) + .02f;
+        return distanceSqr <= reach * reach;
+    }
 
     internal static bool TryStand(int index, Vector3 feet, Vector3 body, Corpse corpse, Vector3? lastStand, out Vector3 stand)
     {

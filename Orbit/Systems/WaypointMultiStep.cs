@@ -216,7 +216,7 @@ public partial class WaypointSystem
     }
 
     internal Waypoint OperationLoot(Agent agent, Vector3 center, HashSet<int> attempted, out bool exhausted, float radius = 15f,
-        MarkedRoomScope room = null)
+        MarkedRoomScope room = null, MarkedRoomProgress progress = null)
     {
         exhausted = true;
         var coords = WorldToCell(center);
@@ -231,8 +231,12 @@ public partial class WaypointSystem
                         || Mathf.Abs(point.Position.y - center.y) > 2.5f))
                     || room != null && !room.ContainsLoot(point.Position, point.Target as InteractableObject)
                     || room != null && !MarkedLootRemains(point)
-                    || attempted.Contains(point.Id) || room == null && agent.Squad.CompletedPoiIds.Contains(point.Id)
-                    || !Orbit.Tasks.Actions.GotoObjectiveAction.IsLootableForAgent(agent, point)) continue;
+                    || attempted.Contains(point.Id) || room == null && agent.Squad.CompletedPoiIds.Contains(point.Id)) continue;
+                if (!Orbit.Tasks.Actions.GotoObjectiveAction.IsLootableForAgent(agent, point))
+                {
+                    progress?.Record(point.Id, MarkedRoomProgress.Evidence.Ineligible);
+                    continue;
+                }
                 // A competing looter is not evidence that the room has been emptied.
                 if (IsClaimedByOther(point.Id, agent.Id)) { if (room != null) exhausted = false; continue; }
                 if (room?.UsesPhysicalLoot == true)
@@ -246,7 +250,11 @@ public partial class WaypointSystem
                 if (++paths > 3) { exhausted = false; return null; }
                 if (NavMesh.CalculatePath(agent.Position, point.Position, NavMesh.AllAreas, _operationPath)
                     && _operationPath.status == NavMeshPathStatus.PathComplete
-                    && (room == null || room.ContainsPath(_operationPath.corners)) && TryClaim(point.Id, agent.Id)) return point;
+                    && (room == null || room.ContainsPath(_operationPath.corners)))
+                {
+                    if (TryClaim(point.Id, agent.Id)) return point;
+                }
+                else progress?.Record(point.Id, MarkedRoomProgress.Evidence.NoRoute);
                 attempted.Add(point.Id);
             }
         return null;
@@ -268,7 +276,7 @@ public partial class WaypointSystem
         return false;
     }
 
-    internal int RemainingMarkedLoot(MarkedRoomScope room)
+    internal int RemainingMarkedLoot(MarkedRoomScope room, MarkedRoomProgress finalPass, Squad squad)
     {
         var count = 0;
         var coords = WorldToCell(room.Center);
@@ -277,7 +285,12 @@ public partial class WaypointSystem
         for (var y = Mathf.Max(0, coords.y - radius); y <= Mathf.Min(_gridSize.y - 1, coords.y + radius); y++)
             foreach (var point in _cells[x, y].Waypoints)
                 if (point.Category is WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot
-                    && room.ContainsLoot(point.Position, point.Target as InteractableObject) && MarkedLootRemains(point)) count++;
+                    && room.ContainsLoot(point.Position, point.Target as InteractableObject) && MarkedLootRemains(point))
+                {
+                    count++;
+                    if (finalPass != null)
+                        Log.Info($"RUSH REMAINDER: {squad} point={point.Id} type={point.Category} observed={finalPass.At(point.Id)}");
+                }
         return count;
     }
 }

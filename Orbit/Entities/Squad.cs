@@ -136,8 +136,8 @@ public class Squad(int id, float[] taskScores, int targetMembersCount) : Entity(
     /// How many consecutive times AssignNewObjective came back null (no eligible POI anywhere reachable from
     /// this squad). Past a small threshold the squad is treated as 'islanded' and pinned to its current cell
     /// so it stops ping-ponging unreachable objectives. The pin is a verdict on the place the failures
-    /// happened: a successful dispatch, a relocation of a member (<see cref="ReleaseIslandPin"/>) or the
-    /// leader leaving <see cref="FailedDispatchPosition"/> clears it.
+    /// happened: a successful dispatch or the leader leaving <see cref="FailedDispatchPosition"/>
+    /// (<see cref="ReleaseIslandPin"/>) clears it.
     /// </summary>
     public int ConsecutiveDispatchFailures;
     public float NextDispatchAttemptAt;
@@ -246,7 +246,7 @@ public class Squad(int id, float[] taskScores, int targetMembersCount) : Entity(
     // Short-TTL cache for FindNearestEligibleExfil: that scan now path-checks every candidate and the
     // extract-interrupt gate polls it each tick, so the verdict is cached. Null = no reachable exfil last eval.
     public Waypoint NearestExfilCached;
-    internal bool? WoodsBunkerChoice;
+    internal bool? KeyedExfilChoice;
     public float NearestExfilCachedAt = float.NegativeInfinity;
 
     /// <summary>

@@ -236,8 +236,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         // in a cell. Exfil radius also stays — EFT's own extract zone gates the actual transition.
         var radius = category switch
         {
-            WaypointCategory.ContainerLoot => 1f,
-            WaypointCategory.LooseLoot => 1f,
+            WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot => LootProximity.ArrivalRadius,
             WaypointCategory.Corpse => 1f,
             WaypointCategory.Quest => 1f,
             WaypointCategory.Synthetic => Mathf.Clamp(cellSize / 2f, 10f, 15f),

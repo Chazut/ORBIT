@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 var checks=0;
 void Check(bool ok,string label) {if(!ok) throw new Exception(label);checks++;}
 BotOwner Bot(WildSpawnType role,string spawn=null) {var bot=new BotOwner();bot.Profile.Info.Settings.Role=role;bot.SpawnProfileData.SpawnParams.Id_spawn=spawn;return bot;}
+BotOwner KillaBrain(WildSpawnType role,bool playerScav) {var bot=Bot(role);bot.Brain.BaseBrain.Name="Killa";bot.Profile.PlayerScav=playerScav;return bot;}
 foreach(var raiders in new[]{false,true})
 foreach(var rogues in new[]{false,true})
 {
@@ -18,8 +19,9 @@ foreach(var rogues in new[]{false,true})
     Check(OrbitBrainLayer.Excluded(Bot(WildSpawnType.exUsec))==rogues,"Rogue exclusion matrix, no hard-coded override");
     Check(OrbitBrainLayer.Excluded(Bot(WildSpawnType.bossGluhar)),"Gluhar remains native");
     Check(OrbitBrainLayer.Excluded(Bot(WildSpawnType.followerGluharScout)),"Gluhar scout remains native");
-    Check(OrbitBrainLayer.Excluded(Bot(WildSpawnType.bossKilla)),"Killa remains native on the Killa brain ORBIT borrows for player scavs");
-    Check(!OrbitBrainLayer.Excluded(Bot(WildSpawnType.assault)),"A scav on the Killa brain remains controlled");
+    Check(OrbitBrainLayer.Excluded(KillaBrain(WildSpawnType.bossKilla,false)),"Killa remains native on the Killa brain ORBIT borrows for player scavs");
+    Check(OrbitBrainLayer.Excluded(KillaBrain(WildSpawnType.assault,false)),"An AI scav on the Killa brain remains native");
+    Check(!OrbitBrainLayer.Excluded(KillaBrain(WildSpawnType.assault,true)),"A player scav on the Killa brain remains controlled");
     Check(!OrbitBrainLayer.Excluded(Bot(WildSpawnType.pmcUSEC)),"PMCs remain controlled");
     Check(OrbitBrainLayer.Excluded(Bot((WildSpawnType)13702)),"White Tusk remains native");
     Check(!OrbitBrainLayer.Excluded(Bot(WildSpawnType.pmcBot,"untar_hunt")),"Owned faction hunt obeys faction toggle");

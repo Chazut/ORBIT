@@ -5,7 +5,7 @@ using Orbit.Entities;
 
 public enum EBodyPart { Head, Chest, Stomach, LeftArm, RightArm, LeftLeg, RightLeg }
 namespace EFT.Ballistics { public interface IMedsController { } }
-namespace UnityEngine { }
+
 namespace EFT.HealthSystem
 {
     public enum EDamageEffectType { DestroyedPart, Fracture, HeavyBleeding, LightBleeding }
@@ -49,8 +49,9 @@ namespace EFT.InventoryLogic
 }
 namespace EFT
 {
+    public class Sensor { public UnityEngine.Vector3 HeadPoint = UnityEngine.Vector3.up * 1.55f; }
     public class Hands { public bool IsHandsProcessing() => false; }
-    public class Player { public Health HealthController = new(); public Inventory InventoryController = new(); public Hands HandsController = new(); }
+    public class Player { public UnityEngine.Vector3 Velocity; public Health HealthController = new(); public Inventory InventoryController = new(); public Hands HandsController = new(); }
     public class MedAction
     {
         public bool Ready = true, Using;
@@ -60,19 +61,24 @@ namespace EFT
         public Meds CurUsingMeds, _stimulator;
         public EBodyPart _bodyPartToHeal;
         public int Calls;
-        public void TryApplyToCurrentPart() => Calls++;
-        public void ApplyToCurrentPart() => Calls++;
+        public void TryApplyToCurrentPart() { Calls++; Using = true; }
+        public void ApplyToCurrentPart() { Calls++; Using = true; }
         public void TryApply() { Calls++; Using = true; }
     }
     public class Node
     {
         public Node FileSettings => this; public Node Mind => this;
         public bool CAN_USE_MEDS = true, Using, IsVisible, Shooting, IsUnderFire, Reloading, ThrowindNow, Interacting;
+        public bool HaveSeen;
+        public float TimeLastSeenReal;
+        public UnityEngine.Vector3 EnemyLastPositionReal;
         public Node GoalEnemy; public Node Reload => this; public Node Grenades => this;
         public MedAction FirstAid = new(), SurgicalKit = new(), Stimulators = new();
     }
     public class Bot
-    { public Node Settings = new(), Medecine = new(), Memory = new(), ShootData = new(), WeaponManager = new(), DoorOpener = new(); }
+    { public Sensor LookSensor = new();
+      public void SetPose(float pose) { LookSensor.HeadPoint = UnityEngine.Vector3.up * 1.05f; }
+      public Node Settings = new(), Medecine = new(), Memory = new(), ShootData = new(), WeaponManager = new(), DoorOpener = new(); }
 }
 namespace Orbit.Entities
 {
@@ -80,7 +86,12 @@ namespace Orbit.Entities
     public class Objective { public ObjectiveStatus Status; }
     public class Loot { public bool LootTaskRunning, CanEnterGhost = true; }
     public class Grenades { public bool Armed(float _) => false; }
-    public class Agent { public bool IsActive=true, IsDormant; public Bot Bot=new(); public Player Player=new(); public Objective Objective=new(); public Grenades GrenadeInterruptions; public Loot LootHandler; }
+    public enum MovementStatus { Moving, Stopped, Failed }
+    public class Movement { public int PathRevision; public MovementStatus Status; }
+    public class Agent { public bool IsActive=true, IsDormant, SoloExtractIsEmergency;
+        public UnityEngine.Vector3 Position;
+        public Movement Movement = new();
+        internal Orbit.Brain.PatrolMedicalCare PatrolCare = new(); public Bot Bot=new(); public Player Player=new(); public Objective Objective=new(); public Grenades GrenadeInterruptions; public Loot LootHandler; }
 }
 namespace Orbit.Looting { internal static class MedicalLootReserve { internal static readonly int[] Carried = {1,2,3}; } }
 namespace Orbit.Systems { internal static class GhostBodyTransition { internal static bool Busy(Player _) => false; } }

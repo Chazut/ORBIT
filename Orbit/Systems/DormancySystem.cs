@@ -352,7 +352,7 @@ public partial class DormancySystem
             Log.Always($"Ghost encounters: mode={(string.Equals(cfg.GhostAwakeBehavior, "wake_ghost", System.StringComparison.OrdinalIgnoreCase) ? "wake_ghost" : "sleep_awake")} doorCache=2s");
 
         if (_enabled)
-            Log.Always($"Ghost Mode ON — sleep>{sleepDist:F0}m (default-dormant>{scavSleepDist:F0}m) wake<{cfg.WakeDistance:F0}m hostileWake<{cfg.HostileWakeDistance:F0}m minAwake={_minAwakeBots} ghost={(cfg.GhostMovement ? "on" : "off")} ghostLoot={B(cfg.GhostLooting)} fights={_fightsMode.ToString().ToLowerInvariant()}/{freq} lethality={_lethality:F1}x scopedWake={(_scopedWakeEnabled ? $"{_scopedWakeMax:F0}m" : "off")} dormantTypes=[scav={B(cfg.DormantScavs)} goon={B(cfg.DormantGoons)} boss={B(cfg.DormantBosses)} cultist={B(cfg.DormantCultists)} raider={B(cfg.DormantRaiders)} bloodhound={B(cfg.DormantBloodhounds)} other={B(cfg.DormantOthers)}]");
+            Log.Always($"Ghost Mode ON — sleep>{sleepDist:F0}m (default-dormant>{scavSleepDist:F0}m) wake<{cfg.WakeDistance:F0}m hostileWake<{cfg.HostileWakeDistance:F0}m minAwake={_minAwakeBots} maxAwake={Mathf.Max(0, cfg.MaxAwakeBots)} ghost={(cfg.GhostMovement ? "on" : "off")} ghostLoot={B(cfg.GhostLooting)} fights={_fightsMode.ToString().ToLowerInvariant()}/{freq} lethality={_lethality:F1}x scopedWake={(_scopedWakeEnabled ? $"{_scopedWakeMax:F0}m" : "off")} dormantTypes=[scav={B(cfg.DormantScavs)} goon={B(cfg.DormantGoons)} boss={B(cfg.DormantBosses)} cultist={B(cfg.DormantCultists)} raider={B(cfg.DormantRaiders)} bloodhound={B(cfg.DormantBloodhounds)} other={B(cfg.DormantOthers)}]");
     }
 
     private static string B(bool v) => v ? "on" : "off";
@@ -399,7 +399,15 @@ public partial class DormancySystem
         {
             _nativeMoveScratch.Clear();
             _nativeMoveScratch.AddRange(_vanillaDormant);
-            for (var i = 0; i < _nativeMoveScratch.Count; i++) _nativeGhosts.Move(_nativeMoveScratch[i]);
+            bool trace = PerformanceJournal.Enabled;
+            var gcStart = trace ? System.GC.CollectionCount(0) : 0;
+            for (var i = 0; i < _nativeMoveScratch.Count; i++)
+            {
+                var bot = _nativeMoveScratch[i];
+                var start = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                _nativeGhosts.Move(bot);
+                if (trace) PerformanceJournal.NativeMovement(bot?.ProfileId, start, gcStart);
+            }
         }
         if (!_pollPacing.Allowed()) return;
 
@@ -445,6 +453,7 @@ public partial class DormancySystem
     private void UpdateWakePreferred(List<Agent> liveAgents, List<Squad> squads)
     {
         CollectVanillaGroups();
+        PlanAwakeLimit(squads);
         // ── Pass 1: decide wakes, collect sleep candidates ──────────────
         _sleepCandidates.Clear();
         _wakeQueue.Clear();
@@ -467,7 +476,6 @@ public partial class DormancySystem
             }
             if (dormant < squad.Members.Count)
             {
-                UpdateHpTracking(squad);
                 if (CanSleep(squad, joining: dormant > 0)) _sleepCandidates.Add(squad);
             }
         }
@@ -490,13 +498,13 @@ public partial class DormancySystem
             if (!agent.IsDormant) awakeStandard++;
         }
         CountNativeStandard(ref totalStandard, ref awakeStandard);
-        var floor = Mathf.Min(_minAwakeBots, (totalStandard + 1) / 2);
+        var floor = PopulationFloor(totalStandard);
 
         for (var i = 0; i < _sleepCandidates.Count; i++)
         {
             var squad = _sleepCandidates[i];
             var standard = SquadAwakeStandardCount(squad);
-            if (standard > 0 && awakeStandard - standard < floor) { _blockedFloor++; continue; }
+            if (WouldBreakFloor(awakeStandard, standard, floor)) { _blockedFloor++; continue; }
             if (AnyRemainingAwakeBotNear(squad)) { _blockedProximity++; continue; }
 
             SleepSquad(squad);
@@ -653,18 +661,24 @@ public partial class DormancySystem
         }
     }
 
-    private bool CanSleep(Squad squad, bool joining = false)
+    private bool CanSleep(Squad squad, bool joining = false, bool ignoreDistance = false)
     {
         if (IsWaking(squad)) return false;
+        if (!joining && !ignoreDistance && _cfg.MaxAwakeBots > 0 && _sleepChecks.TryGetValue(squad, out var ready))
+            return ready;
+        UpdateHpTracking(squad);
         foreach (var member in squad.Members)
             if (Orbit.Api.OrbitBotControl.IsBotSleepBlocked(member.Bot)) return false;
         // Distance gate first: a squad near a human is simply "in play", not diagnostic. Everything
         // counted below answers the verification question "why does a FAR squad stay awake?".
         // Default-dormant types (per-type toggles) use the tighter ring.
-        var gate = IsDefaultDormantSquad(squad) ? _scavSleepDistanceSqr : _sleepDistanceSqr;
-        for (var i = 0; i < squad.Members.Count; i++)
-            if (MinSqrDistanceToHumans(squad.Members[i].Position) <= gate)
-                return false;
+        if (!ignoreDistance && !DeferDistanceWake(squad))
+        {
+            var gate = IsDefaultDormantSquad(squad) ? _scavSleepDistanceSqr : _sleepDistanceSqr;
+            for (var i = 0; i < squad.Members.Count; i++)
+                if (MinSqrDistanceToHumans(squad.Members[i].Position) <= gate)
+                    return false;
+        }
 
         // The wake cause selects the delay; all physical safety gates remain below.
         if (Time.time < squad.DormancySleepAllowedAt)
@@ -718,7 +732,7 @@ public partial class DormancySystem
             }
             // A body mid-heal stays awake: deactivating it freezes the meds animation, Medecine.Using
             // never clears and the bot cannot walk once it wakes.
-            if (bot.Medecine is { Using: true }) { _farBlockedHealing++; return false; }
+            if (bot.Medecine is { Using: true } || agent.PatrolCare.AwaitingCare(Time.time)) { _farBlockedHealing++; return false; }
             if (InventoryOperationInFlight(agent)) { _farBlockedHands++; return false; }
             if (Time.time - agent.LastHpDropTime < HpStableSeconds)
             {
@@ -833,11 +847,11 @@ public partial class DormancySystem
                        (DangerZones.IsInside(agent.Position) ? " (inside a border/minefield zone)" : ""));
             }
             var humanSqr = MinSqrDistanceToHumans(agent.Position);
-            if (humanSqr <= _wakeDistanceSqr) reason ??= new GhostWakeReason(GhostWakeCause.HumanProximity, $"human at {Mathf.Sqrt(humanSqr):F0}m");
+            if (humanSqr <= _wakeDistanceSqr && !DeferDistanceWake(squad)) reason ??= new GhostWakeReason(GhostWakeCause.HumanProximity, $"human at {Mathf.Sqrt(humanSqr):F0}m");
             if (!reason.HasValue && InScopedView(agent.Position, out var scopeDist)) reason = new(GhostWakeCause.ScopedView, $"in scoped view at {scopeDist:F0}m");
             if (!reason.HasValue && proximity && awakeBotTriggerArmed && FindAwakeBotNear(agent.Position, squad) is { } neighbour) reason = NeighbourWake(agent.Player, neighbour);
         }
-        return reason ?? PreWakeReason(squad);
+        return reason ?? (_atAwakeLimit ? null : PreWakeReason(squad));
     }
 
     private float MinSqrDistanceToHumans(Vector3 position)
@@ -874,7 +888,7 @@ public partial class DormancySystem
         return FindAwakeBotNear(position, ownSquad, excludeCandidates) != null;
     }
 
-    private Player FindAwakeBotNear(Vector3 position, Squad ownSquad, bool excludeCandidates = false)
+    private Player FindAwakeBotNear(Vector3 position, Squad ownSquad, bool excludeCandidates = false, List<BotOwner> ownNative = null)
     {
         var players = _gameWorld.AllAlivePlayersList;
         for (var i = 0; i < players.Count; i++)
@@ -882,7 +896,7 @@ public partial class DormancySystem
             var player = players[i];
             if (player == null || !player.AIData.IsAI || player.HealthController is not { IsAlive: true }) continue;
             if (DormantProfileIds.Contains(player.ProfileId)) continue;
-            if ((player.Position - position).sqrMagnitude > _hostileWakeDistanceSqr) continue;
+            if ((player.Position - position).sqrMagnitude > EncounterRangeSqr) continue;
             // The BTR gunner roams the whole map with its vehicle and never dismounts — counting it here
             // wakes every squad along the BTR route (a human riding the BTR is covered by the human wake).
             if (player.Profile?.Info?.Settings?.Role == WildSpawnType.shooterBTR) continue;
@@ -890,6 +904,7 @@ public partial class DormancySystem
             var owner = player.AIData.BotOwner;
             if (!IsActivatedNeighbour(player)) continue;
             if (owner != null && ownSquad != null && IsMemberBot(ownSquad, owner)) continue;
+            if (ownNative != null && ownNative.Contains(owner)) continue;
             if (excludeCandidates && owner != null && IsCandidateBot(owner)) continue;
             return player;
         }
@@ -1068,6 +1083,8 @@ public partial class DormancySystem
     private void WakeAgentWithReason(Agent agent, GhostWakeReason reason)
     {
         if (agent.IsDormant && !BotLandingGuard.PrepareWake(agent.Bot)) return;
+        if (agent.IsDormant && reason.Cause == GhostWakeCause.RealFight)
+            agent.PatrolCare.Surgery.OnCombatWake(Time.time);
         if (agent.IsDormant) RecordWakeEvent(agent.Player, reason);
         var bot = agent.Bot;
         var player = agent.Player;
@@ -1366,6 +1383,7 @@ public partial class DormancySystem
         using var phaseTiming = TransitionPerformance.Measure(TransitionPhase.GhostContacts);
         BuildGhostUnits(squads);
         if (_ghostUnits.Count < 2) return;
+        var spare = _fightsMode == GhostFightsMode.Real ? SpareAwakeSlots(squads) : int.MaxValue;
 
         for (var i = 0; i < _ghostUnits.Count; i++)
         {
@@ -1373,6 +1391,7 @@ public partial class DormancySystem
             {
                 var a = _ghostUnits[i];
                 var b = _ghostUnits[j];
+                if (a.Count + b.Count > spare) continue;
                 // Who fights whom is the game's own verdict, asked to both groups (see UnitsHostile).
                 if (!UnitsHostile(a, b)) continue;
 
@@ -1422,7 +1441,10 @@ public partial class DormancySystem
                 if (sniperDetection)
                     Log.Info($"GHOST SNIPER CONTACT: {a.Label} vs {b.Label} horizontal={dist:F0}m actual={fightDistance:F0}m reach={reach:F0}m");
                 if (_fightsMode == GhostFightsMode.Real)
+                {
+                    spare -= a.Count + b.Count;
                     WakeBothForRealFight(a, b, fightDistance);
+                }
                 else
                     ResolveFight(a, b, fightDistance, posA, posB);
             }
@@ -2703,7 +2725,8 @@ public partial class DormancySystem
             else if (CanVanillaSleep(kv.Key, group))
             {
                 var standard = NativeStandardCount(group);
-                if (standard > 0 && awakeStandard - standard < floor) { _blockedFloor++; continue; }
+                if (WouldBreakFloor(awakeStandard, standard, floor)) { _blockedFloor++; continue; }
+                if (DeferDistanceWake(kv.Key) && NearAwakeNeighbour(group)) { _blockedProximity++; continue; }
                 SleepVanillaGroup(kv.Key, group);
                 for (var i = 0; i < group.Count; i++)
                     if (_vanillaDormant.Contains(group[i]) && !IsDefaultDormant(group[i])) awakeStandard--;
@@ -2711,9 +2734,11 @@ public partial class DormancySystem
         }
     }
 
-    private bool CanVanillaSleep(object key, List<BotOwner> group, bool joining = false)
+    private bool CanVanillaSleep(object key, List<BotOwner> group, bool joining = false, bool ignoreDistance = false)
     {
         if (IsWaking(key)) return false;
+        if (!joining && !ignoreDistance && _cfg.MaxAwakeBots > 0 && _sleepChecks.TryGetValue(key, out var ready))
+            return ready;
         if (_vanillaSleepAllowedAt.TryGetValue(key, out var allowedAt) && Time.time < allowedAt)
             return NativeGhostDiagnostics.Refuse(group[0], "wake-cooldown", groupSize: group.Count);
 
@@ -2735,7 +2760,7 @@ public partial class DormancySystem
             if (bot.Memory?.GoalEnemy != null && !(_cfg.NativeGhostMovement && GhostMovementEnabled
                 && NativeGhostSystem.CanRetainEnemy(bot))) return Refuse("goal-enemy");
             if (_targetedBy.ContainsKey(player.ProfileId)) return Refuse("targeted");
-            if (humanDistance * humanDistance <= gate) return Refuse("human-distance");
+            if (!ignoreDistance && !DeferDistanceWake(key) && humanDistance * humanDistance <= gate) return Refuse("human-distance");
             if (InScopedView(player.Position, out _)) return Refuse("scoped-view");
             if (!GhostSleepReadiness.Ready(bot)) return Refuse("hands-not-settled");
             if (_cfg.NativeGhostMovement && GhostMovementEnabled && !_nativeGhosts.CanSleep(bot, humanDistance, group.Count)) return false;
@@ -2774,11 +2799,11 @@ public partial class DormancySystem
                        (DangerZones.IsInside(player.Position) ? " (inside a border/minefield zone)" : ""));
             }
             var humanSqr = MinSqrDistanceToHumans(player.Position);
-            if (humanSqr <= _wakeDistanceSqr) reason ??= new GhostWakeReason(GhostWakeCause.HumanProximity, $"human at {Mathf.Sqrt(humanSqr):F0}m");
+            if (humanSqr <= _wakeDistanceSqr && !DeferDistanceWake(key)) reason ??= new GhostWakeReason(GhostWakeCause.HumanProximity, $"human at {Mathf.Sqrt(humanSqr):F0}m");
             if (!reason.HasValue && InScopedView(player.Position, out var scopeDist)) reason = new(GhostWakeCause.ScopedView, $"in scoped view at {scopeDist:F0}m");
             if (!reason.HasValue && proximity && awakeBotTriggerArmed && FindAwakeBotNear(player.Position, null) is { } neighbour) reason = NeighbourWake(player, neighbour);
         }
-        return reason ?? PreWakeReason(key, group);
+        return reason ?? (_atAwakeLimit ? null : PreWakeReason(key, group));
     }
 
     private void SleepVanillaGroup(object key, List<BotOwner> group)

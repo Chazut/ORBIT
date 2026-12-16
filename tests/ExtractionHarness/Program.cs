@@ -14,6 +14,72 @@ using UnityEngine;
 int checks = 0;
 void Check(bool value, string message) { if (!value) throw new Exception(message); checks++; }
 
+{
+    var sampler = UnityEngine.AI.NavMesh.Sampler;
+    var route = UnityEngine.AI.NavMesh.Route;
+    int attempts = 0;
+    UnityEngine.AI.NavMesh.Sampler = (point, _) => point;
+    UnityEngine.AI.NavMesh.Route = (from, to, path) =>
+    {
+        if (++attempts == 1) { System.Threading.Thread.Sleep(5); return false; }
+        path.status = UnityEngine.AI.NavMeshPathStatus.PathComplete;
+        path.corners = new[] { from, to };
+        return true;
+    };
+    var search = new OperationRouteSearch();
+    bool Probe(out Vector3 result) => search.Find(Vector3.zero, new(40,0,0), out result, out _,
+        onwardDestination: new Vector3(80,0,0), entranceShortcut: new Vector3(20,0,0));
+    Check(!Probe(out _) && search.Pending && attempts == 1, "an expensive navigation call ends this slice");
+    Check(Probe(out var destination) && attempts == 2 && destination.x == 20,
+        "resume at the shortcut without replaying or skipping the deferred probe");
+    UnityEngine.AI.NavMesh.Sampler = sampler;
+    UnityEngine.AI.NavMesh.Route = route;
+}
+{
+    float streetClock = Time.time;
+    var history = new MovementFailureHistory();
+    var edgePoint = new Vector3(-192.78f,3.46f,328.64f);
+    var far = new Vector3(-154,2.09f,201);
+    Time.time = 10;
+    Check(!history.SameTruncatedEnd(edgePoint,far),"first partial route gets another chance");
+    Time.time += .02f;
+    Check(history.SameTruncatedEnd(edgePoint,far),"identical Streets dead end must stop");
+    Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far),"different floor is progress");
+    Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far+Vector3.up),"new destination");
+    Time.time += 4;
+    Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far+Vector3.up),"temporary obstruction expires");
+    history.Reset();
+    Check(!history.SameTruncatedEnd(edgePoint+Vector3.up,far+Vector3.up),"rescue clears the failure");
+    Time.time = streetClock;
+}
+{
+    var waiting = new EscortProgress();
+    var origin = new Vector3(3,9.3f,4);
+    waiting.Waiting(origin,0);
+    waiting.Waiting(origin,7);
+    Check(!waiting.Released(origin,7.99f) && waiting.Released(origin,8),"new looter cannot renew the same wait");
+    Check(waiting.Released(origin+Vector3.up,22) && !waiting.Released(origin+Vector3.up*5,23),"actual progress allows escort again");
+    waiting.Waiting(origin,25);
+    Check(waiting.Released(origin,34) && !waiting.Released(origin,80),"bounded retry after a long hold");
+    waiting.Waiting(origin,81);
+    waiting.Reachable();
+    Check(!waiting.Released(origin,95),"a verified position cancels the hold");
+    var cluster = new MemberWaypointRejections();
+    var near = new Vector3(14, 0, 3);
+    cluster.RejectLootRoute(1,origin,near,1);
+    cluster.RejectLootRoute(2,origin,near,2);
+    cluster.RejectLootRoute(2,origin,near,3);
+    Check(!cluster.DeferLoot(origin,near,4),"a duplicate rejection is not a new loot failure");
+    cluster.RejectLootRoute(3,origin,near,4);
+    Check(cluster.DeferLoot(origin,new Vector3(25,0,3),5),"do not try every item behind the same obstruction");
+    Check(!cluster.DeferLoot(origin,new Vector3(150,0,3),5) && !cluster.DeferLoot(origin,near,25)
+        && !cluster.DeferLoot(new Vector3(6,0,0),near,5),"other destinations, new approaches and later retries stay available");
+    cluster.AccessOpenedNear(near);
+    Check(!cluster.DeferLoot(origin,near,6),"a nearby opened door unblocks the area");
+    var denied = new MemberWaypointRejections();
+    for (int i=0;i<140;i++) denied.RejectLootRoute(i,origin,origin,0);
+    Check(denied.Contains(0,origin,20) && !denied.Contains(0,origin+Vector3.up*6,20),"dense loot preserves route refusals until movement");
+}
 var avoidedEdges = new AvoidPoints();
 var longPath = new[] { Vector3.zero, new Vector3(150, 0, 0) };
 avoidedEdges.Add(new Vector3(95, 0, 0));

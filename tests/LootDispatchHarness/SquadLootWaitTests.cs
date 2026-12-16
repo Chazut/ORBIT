@@ -51,8 +51,11 @@ static class SquadLootWaitTests
             var(s,wp,looter,body,mission)=Setup(SquadLootWaitMode.EscortCover);Tick(s,wp);var guard=s.Members[0];
             for(int i=0;i<3;i++){guard.Objective.Status=ObjectiveStatus.Failed;Time.time+=4;Tick(s,wp);}
             var position=guard.Objective.Location;var queries=NavMesh.PathCalls;
-            for(int i=0;i<30;i++){Time.time+=1;Tick(s,wp);}
-            check(guard.Objective.Location==position && guard.Guard.CoverPoint.Value.Category==CoverCategory.None,"repeated real arrival failures become ordinary local wait");
+            Time.time+=7;Tick(s,wp);
+            check(guard.Objective.Location==position && guard.Guard.CoverPoint.Value.Category==CoverCategory.None,"repeated real arrival failures briefly wait locally");
+            Time.time+=1;Tick(s,wp);
+            check(guard.Objective.Location==mission && guard.Guard.CoverPoint==null,"eight seconds of failed escort release the guard to the mission");
+            for(int i=0;i<22;i++){Time.time+=1;Tick(s,wp);}
             check(NavMesh.PathCalls==queries,"arrival failures cannot cause endless cover searches");
         }
         foreach(var ghost in new[]{false,true})
@@ -133,9 +136,13 @@ static class SquadLootWaitTests
             var(s,wp,looter,body,mission)=Setup(SquadLootWaitMode.EscortCover);NavMesh.Reachable=(a,b)=>false;Tick(s,wp);
             check(s.Members.Where(m=>m!=looter).All(m=>m.Objective.Location!=mission && m.Guard.CoverPoint.Value.Category==CoverCategory.None),"first failed search stops obsolete mission immediately");
             Time.time+=9;Tick(s,wp);var paths=NavMesh.PathCalls;
-            for(int i=0;i<60;i++){Time.time+=1;Tick(s,wp);}
-            check(NavMesh.PathCalls==paths,"no endless cover searches on disconnected terrain");
-            check(s.Members.Where(m=>m!=looter).All(m=>m.Objective.Location.Position.sqrMagnitude==m.Position.sqrMagnitude),"unreachable escorts wait locally, not on obsolete route");
+            for(int i=0;i<44;i++){Time.time+=1;Tick(s,wp);}
+            check(NavMesh.PathCalls==paths,"no cover searches during the isolated escort cooldown");
+            check(s.Members.Where(m=>m!=looter).All(m=>m.Objective.Location==mission),"unreachable escorts resume the mission during cooldown");
+            NavMesh.Reachable=(a,b)=>true;
+            Time.time+=1;Tick(s,wp);
+            check(NavMesh.PathCalls>paths && s.Members.Where(m=>m!=looter).All(m=>s.CorpseEscort.IsEscortWaypoint(m.Objective.Location)),
+                "escorts can rejoin after the 45 second cooldown when the route becomes reachable");
         }
         {
             var(s,wp,looter,body,mission)=Setup(SquadLootWaitMode.HoldCover);wp._botsController.CoversData.Voxels.Clear();Tick(s,wp);

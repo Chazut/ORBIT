@@ -13,9 +13,14 @@ namespace Orbit.Systems;
 /// <summary>A temporary group detour. The mission anchor stays intact until the loot is finished.</summary>
 internal sealed class CorpseEscort
 {
+    private const float EscortLootRadius = 50f;
+
     private sealed class Slot
     {
         public Waypoint Assigned;
+        public Waypoint Pending, Pickup;
+        public bool CheckedLoot;
+        public float PickupDeadline;
         public Vector3 Anchor;
         public bool AtBody;
         public float NextUpdate;
@@ -193,8 +198,33 @@ internal sealed class CorpseEscort
         if (!Active) return false;
         if (agent == Looter || InFlight(agent) || !Available(agent)) return true;
 
+        if (_slots.TryGetValue(agent, out var current) && current.Pickup != null)
+        {
+            var pickup = current.Pickup;
+            if (agent.Objective.Location == pickup && !Returning && pickup.Target != null &&
+                agent.Objective.Status is ObjectiveStatus.None or ObjectiveStatus.Moving &&
+                Time.time < current.PickupDeadline && !squad.CompletedPoiIds.Contains(pickup.Id) &&
+                !waypoints.IsClaimedByOther(pickup.Id, agent.Id)) return true;
+            waypoints.ReleaseClaim(pickup.Id, agent.Id);
+            current.Pickup = null;
+            current.NextUpdate = 0f;
+        }
+        if (agent.EscortProgress.Released(agent.Position, Time.time))
+        {
+            if (_slots.TryGetValue(agent,out var expired))
+            {
+                if (expired.Assigned != null && agent.Objective.Location == expired.Assigned)
+                    Resume(squad,agent,waypoints);
+                if (expired.Pending != null) waypoints.CancelMemberAccess(agent);
+                ForgetSlot(squad,agent,expired);
+                _slots.Remove(agent);
+                Log.Debug($"{agent} corpse escort released: no reachable position, resume={agent.Objective.Location}");
+            }
+            return false;
+        }
         if (!_slots.TryGetValue(agent, out var slot))
             _slots[agent] = slot = new Slot { Layout = memberIndex + Random.Range(0, 16) };
+        if (!slot.CheckedLoot && TryNearbyLoot(squad, agent, slot, waypoints)) return true;
         if (Time.time < slot.NextUpdate) return true;
 
         var holding = Mode == SquadLootWaitMode.HoldCover;
@@ -243,7 +273,7 @@ internal sealed class CorpseEscort
                 _occupied, slot.Rejected, slot.Layout, out var cover, maxPaths: 6))
         {
             // Do not send an escort to an unvalidated point or keep pathfinding every tick.
-            slot.NextUpdate = Time.time + 8f;
+            slot.NextUpdate = Time.time + 4f;
             slot.Anchor = anchor;
             // Stop the previous mission's move order even during the delay before our one retry.
             slot.Failures++;
@@ -252,6 +282,7 @@ internal sealed class CorpseEscort
             return true;
         }
 
+        agent.EscortProgress.Reachable();
         ForgetSlot(squad, agent, slot);
         slot.Assigned = waypoints.CreateCorpseEscortWaypoint(cover.Position);
         slot.Anchor = anchor;
@@ -259,6 +290,57 @@ internal sealed class CorpseEscort
         slot.Failures = 0;
         Assign(agent, slot.Assigned, cover, waypoints);
         Log.Debug($"{agent} corpse escort {(useCover ? "cover" : "follow")}: looter={Looter}, position={cover.Position}, cover={cover.Category}, mode={Mode}");
+        return true;
+    }
+
+    // A companion may make one local pickup while the body is being searched.
+    // Keep real loot IDs out of Assigned: only synthetic guard slots are forgotten.
+    private bool TryNearbyLoot(Squad squad, Agent agent, Slot slot, WaypointSystem waypoints)
+    {
+        if (Returning || Target.Category != WaypointCategory.Corpse || Looter.Objective.Status != ObjectiveStatus.Looting
+            || agent.IsDormant || agent.UnlockedRooms != null
+            || (agent.Position - Target.Position).sqrMagnitude > EscortLootRadius * EscortLootRadius)
+        {
+            if (slot.Pending != null) waypoints.CancelMemberAccess(agent);
+            slot.Pending = null;
+            return false;
+        }
+        if (slot.Pending == null)
+        {
+            slot.CheckedLoot = true;
+            // Respect disabled scavenging without limiting escorts to the ordinary pickup chain radius.
+            var sweepRadius = squad.Personality?.ScavengeSweepRadius ?? PersonalityFallback.ScavengeSweepRadius;
+            if (sweepRadius <= 0f || Random.value >= PersonalityFallback.LootCoverage) return false;
+            slot.Pending = waypoints.FindNearbySweepTarget(Target.Position, agent, EscortLootRadius, escort: true);
+            if (slot.Pending == null) return false;
+        }
+        var pick = slot.Pending;
+        slot.CheckedLoot = true;
+        if (pick.Target == null || !GotoObjectiveAction.IsLootableForAgent(agent, pick)
+            || squad.CompletedPoiIds.Contains(pick.Id) || waypoints.IsClaimedByOther(pick.Id, agent.Id))
+        {
+            waypoints.CancelMemberAccess(agent);
+            slot.Pending = null;
+            return false;
+        }
+        if (!waypoints.TryPrepareMemberWaypoint(agent, pick, null, out var pending))
+        {
+            if (pending) { slot.CheckedLoot = false; return true; }
+            slot.Pending = null;
+            return false;
+        }
+        slot.Pending = null;
+        if (!waypoints.TryClaim(pick.Id, agent.Id)) return false;
+        ForgetSlot(squad, agent, slot);
+        slot.Assigned = null;
+        slot.Pickup = pick;
+        // Allow a longer walk only while the owner is still busy. End() cancels unfinished approaches.
+        var walkSeconds = (pick.Position - agent.Position).magnitude / 2f;
+        slot.PickupDeadline = Time.time + Mathf.Clamp(walkSeconds + 5f, 15f, 30f);
+        slot.WaitingFallback = false;
+        agent.EscortProgress.Reachable();
+        Assign(agent, pick, null, waypoints);
+        Log.Debug($"{agent} corpse escort local pickup: {pick}, owner={Looter}");
         return true;
     }
 
@@ -277,6 +359,15 @@ internal sealed class CorpseEscort
     private static void WaitLocally(Squad squad, Agent agent, Slot slot, Vector3 anchor, bool atBody,
         WaypointSystem waypoints, bool final = true)
     {
+        agent.EscortProgress.Waiting(agent.Position, Time.time);
+        if (slot.Assigned != null && agent.Objective.Location == slot.Assigned &&
+            (slot.Assigned.Position - agent.Position).sqrMagnitude < 1f && slot.Failures > 1)
+        {
+            slot.Anchor = anchor;
+            slot.AtBody = atBody;
+            slot.WaitingFallback = final;
+            return;
+        }
         ForgetSlot(squad, agent, slot);
         slot.Assigned = waypoints.CreateCorpseEscortWaypoint(agent.Position);
         slot.Anchor = anchor;
@@ -318,9 +409,16 @@ internal sealed class CorpseEscort
         }
         foreach (var pair in _slots)
         {
-            if (squad.Members.Contains(pair.Key) && !InFlight(pair.Key)
-                && pair.Key.Objective.Location == pair.Value.Assigned)
-                Resume(squad, pair.Key, waypoints);
+            var slot = pair.Value;
+            if (slot.Pending != null) waypoints.CancelMemberAccess(pair.Key);
+            if (!InFlight(pair.Key))
+            {
+                if (slot.Pickup != null) waypoints.ReleaseClaim(slot.Pickup.Id, pair.Key.Id);
+                if (squad.Members.Contains(pair.Key) && !pair.Key.SoloExtractRequested &&
+                    (slot.Assigned != null && pair.Key.Objective.Location == slot.Assigned ||
+                     slot.Pickup != null && pair.Key.Objective.Location == slot.Pickup))
+                    Resume(squad, pair.Key, waypoints);
+            }
             ForgetSlot(squad, pair.Key, pair.Value);
         }
         if (squad.Members.Contains(Looter) && !InFlight(Looter) && !Looter.SoloExtractRequested

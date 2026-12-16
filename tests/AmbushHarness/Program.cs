@@ -63,7 +63,11 @@ var json=System.Text.Json.JsonSerializer.Serialize(oldConfig);Check(!json.Contai
 // Each main has its own one-shot mode; extract camps take a share of main slots, not detours.
 foreach(var archetype in Enum.GetValues<PersonalityArchetype>()) {
  Reset();var ws=new WaypointSystem();var s=Squad();s.Personality=new(){Archetype=archetype};var style=AmbushDirector.Style(s);style.ExtractMainChance=0;style.KillAmbushChance=1;
- MainObjectiveBuilder.Generate(s,ws);Check(s.MainObjectives.Count==1&&s.MainObjectives[0].Type==MainObjectiveType.Kills&&s.MainObjectives[0].KillAmbush,"kill ambush generation "+archetype);
+ var previous=s.MainObjectives;
+ using var steps=MainObjectiveBuilder.GenerateSteps(s,ws,null).GetEnumerator();
+ Check(steps.MoveNext() && ReferenceEquals(previous,s.MainObjectives),"deferred probes never publish a partial mission");
+ while(steps.MoveNext()) {}
+ Check(s.MainObjectives.Count==1&&s.MainObjectives[0].Type==MainObjectiveType.Kills&&s.MainObjectives[0].KillAmbush,"kill ambush generation "+archetype);
  Check(s.MainObjectives[0].KillsRoamTargetDuration==60&&s.MainObjectives[0].KillZoneRadius==80,"kill budget and zone preserved "+archetype);
  style.KillAmbushChance=0;MainObjectiveBuilder.Generate(s,ws);Check(!s.MainObjectives[0].KillAmbush,"zero chance means roam "+archetype);
  style.ExtractMainChance=1;ws.Add(Point(33,new(160,0,100),WaypointCategory.Exfil,new ExfiltrationPoint()));MainObjectiveBuilder.Generate(s,ws);
@@ -330,6 +334,89 @@ Reset();{
 }
 Console.WriteLine($"PASS {checks} including extract camp restrictions");
 
+// FQ- on Woods: the same exit succeeded for ordinary extraction after the camp
+// approach had exhausted its retries on the wrong side of the lake.
+void WoodsCamp(bool reverse=false, bool direct=false, bool interrupted=false, bool slow=false)
+{
+ Reset();
+ var ws=new WaypointSystem{RecordedMap="Woods"};
+ var squad=Squad();
+ var exit=reverse ? new Vector3(-56.91f,-5.34f,352.83f) : new Vector3(349.04f,-11.75f,358.58f);
+ var start=reverse ? new Vector3(349.04f,-11.75f,358.58f)
+  : slow ? new Vector3(-56.91f,-5.34f,352.83f) : new Vector3(-208.59f,-1.86f,202.66f);
+ if(slow)ServerConfig.Ambush.TravelTimeout=15f;
+ foreach(var member in squad.Members)member.Position=start;
+ ws.Add(Point(623,exit,WaypointCategory.Exfil,new ExfiltrationPoint()));
+ var main=ws.RollExtractCampMain(squad,ServerConfig.Ambush.Average);
+ squad.MainObjectives=[main];
+ var ring=ServerConfig.Ambush.Extracts.DistanceMax;
+ // Use independent coordinates from the recorded extraction mesh, not the planner's output.
+ var shore=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"WoodsLakePaths.txt"))
+  .Where(s=>!s.StartsWith("#")).SkipLast(1).Select(s=>{
+   var p=s.Split(' ')[^1].Split(',').Select(v=>float.Parse(v,System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+   return new Vector3(p[0],p[1],p[2]);
+  }).ToList();
+ if(reverse)shore.Reverse();else if(!slow)shore.RemoveAt(0);
+ var next=0;
+ NavMesh.Route=(a,b,path)=>{
+  var atRing=MathF.Abs(Vector3.Distance(b,exit)-ring)<.1f;
+  var connected=atRing ? direct || next==shore.Count : next<shore.Count && b==shore[next];
+  path.status=connected?NavMeshPathStatus.PathComplete:NavMeshPathStatus.PathPartial;
+  path.corners=connected?[a,b]:[a,a];
+  return true;
+ };
+ void Tick()
+ {
+  Time.frameCount++;Time.time+=1;var calls=NavMesh.Calls;
+  ws.TickExtractCampApproach(squad);ws.PumpWork();
+  Check(NavMesh.Calls-calls<=3,"shore guidance shares the route search budget");
+ }
+ for(int i=0;i<80 && !main.Completed;i++)
+ {
+  Tick();
+  if(ExtractCampApproach.Category(squad,squad.Leader)=="SearchingAmbushExtract")break;
+  if(squad.Leader.Objective.Location is not { Name:"Extract camp approach" } order)continue;
+  Check(squad.Members.All(m=>m.Objective.Location?.Position==order.Position),"members follow the same camp leg");
+  if(!direct && next<shore.Count)
+  {
+   Check(order.Position==shore[next],"connected shore guides are traversed in order");
+   if(interrupted && next==1)
+   {
+    squad.Leader.Bot.Memory.HaveEnemy=true;Tick();
+    Check(!ExtractCampApproach.Owns(squad,squad.Leader),"combat releases the shore order");
+    squad.Leader.Bot.Memory.HaveEnemy=false;
+    foreach(var member in squad.Members)member.Position=shore[^1];
+    next=shore.Count;
+    continue;
+   }
+   if(slow)
+   {
+    // At 23:35 FQ- had to move away from the exit for several consecutive legs.
+    // Each leg takes longer than the idle timeout, but its guide gets closer.
+    var origin=squad.Leader.Position;
+    for(int step=1;step<=18;step++)
+    {
+     foreach(var member in squad.Members)member.Position=origin+(order.Position-origin)*(step/20f);
+     Tick();
+     Check(!main.Completed && squad.Leader.Objective.Location==order,"outward progress around the lake is not a stall");
+    }
+   }
+   next++;
+  }
+  else Check(MathF.Abs(Vector3.Distance(order.Position,exit)-ring)<.1f,"direct camp routing stops at cover range");
+  Arrive(squad);
+ }
+ Check(!main.Completed && main.Position==exit && !squad.ExtractRequested
+  && ExtractCampApproach.Category(squad,squad.Leader)=="SearchingAmbushExtract"
+  && MathF.Abs(Vector3.Distance(squad.Leader.Position,exit)-ring)<.1f,
+  "FQ- reaches the original camp ring without extracting or abandoning the main");
+}
+WoodsCamp();
+WoodsCamp(reverse:true);
+WoodsCamp(direct:true);
+WoodsCamp(interrupted:true);
+WoodsCamp(slow:true);
+
 Reset();{
  var ws=new WaypointSystem();var squad=Squad();
  ws.Add(Point(61,new(110,0,100),WaypointCategory.Exfil,new ExfiltrationPoint()));
@@ -403,7 +490,7 @@ Reset();{
  var director=new AmbushDirector(ws);Start(director,squad);
  site.Covers.Add(new(site.Position+new Vector3(75,-5,0),new(1,0,0),CoverCategory.Hard,CoverLevel.Sit));
  Time.time+=16;Check(!Start(director,squad),"second attempt refuses cover beyond its67.5m ring");
- Physics.LinecastQuery=(eye,target)=>target.x<eye.x-1;Time.time+=16;Check(Start(director,squad),"third attempt accepts75m cover with a lateral view");
+ Physics.LinecastQuery=(eye,target)=>target.z<site.Position.z+1;Time.time+=16;Check(Start(director,squad),"third attempt accepts 75m cover with a view of the exit perimeter");
  Physics.LinecastQuery=null;
  Check(main.CampSearchAttempt==3&&main.CampState=="approach","RR records successful attempt as approach");
  Arrive(squad);squad.Camp.Tick(squad,ws);Check(main.CampState=="holding","RR enters holding only after reaching cover");

@@ -57,7 +57,12 @@ internal static class CampWatchTests
                 bot.Squad.Camp.Enabled = true;
                 bot.Player.PlayerBones.Head.position = Vector3.up;
                 NavMesh.Sampler = (p, _) => p;
+                // Streets: a clear patch alongside the camper is behind the same wall.
                 Physics.LineBlock = (eye, target) => { rays++; return target.x > 1; };
+                for (int i = 0; i < ExtractAmbushWatch.WatchProbeCount; ++i)
+                    check(!ExtractAmbushWatch.TryWatchApproach(default, Vector3.up, bot.Squad.Camp.Site.Position, i, out _),
+                        "-TNT9999 cannot watch through the building");
+                Physics.LineBlock = (eye, target) => { rays++; return target.z < 1; };
                 GuardAction.RestoreCampOnWake(bot);
                 for (var step = 0; step < ExtractAmbushWatch.WatchProbeCount && bot.Look.Target == null; step++)
                 {
@@ -65,12 +70,17 @@ internal static class CampWatchTests
                     guard.Update();
                     check(rays - before == 1, "one line of sight per guard tick");
                 }
-                check(bot.Look.Target is Vector3 lane && Math.Abs(lane.x) < .1f && Math.Abs(lane.z) >= 4,
-                    "Vaught watches a navigable lane alongside the wall");
+                check(bot.Look.Type == LookType.Direction && bot.Look.Target is Vector3 lane && lane.x > .95f && lane.z > 0,
+                    "A visible lane at the exit supplies a stable direction");
                 var queries = rays;
                 guard.Update();
                 check(queries == rays, "holding an angle makes no probes before the next watch interval");
 
+                Time.time = bot.Guard.WatchTimeout + 1;
+                int steering = LookSystem.Calls;
+                bot.Player.PlayerBones.Head.position = new Vector3(.35f, .85f, .2f);
+                guard.Update();
+                check(LookSystem.Calls == steering, "Animated head sway does not issue another turn in place");
                 Time.time = bot.Guard.WatchTimeout + 1;
                 Physics.LineBlock = (_, _) => true;
                 for (var i = 0; i < ExtractAmbushWatch.WatchProbeCount; i++) guard.Update();
@@ -83,7 +93,7 @@ internal static class CampWatchTests
                     "an empty line above unwalkable ground is not an approach");
                 NavMesh.Sampler = (p, _) => p;
                 check(ExtractAmbushWatch.TryWatchApproach(default,Vector3.up,bot.Squad.Camp.Site.Position,0,out var clear)
-                    && clear.x == 8 && clear.z == 0, "a clear lane towards the exit stays preferred");
+                    && clear.x == 35 && clear.z == 0, "a clear lane towards the exit stays preferred");
             }
         }
         finally

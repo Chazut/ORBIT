@@ -35,6 +35,7 @@ namespace EFT.Interactive
     public partial class Door
     {
         public string Id = "gate";
+        public string KeyId;
         public Transform transform = new();
         public bool Operatable = true, Obstructed, DelayedUnlock;
         public object InteractingPlayer;
@@ -84,7 +85,7 @@ namespace Orbit.Entities
     {
         public Squad() : base(1, []) { }
         public Personality Personality = new();
-        public bool? WoodsBunkerChoice;
+        public bool? KeyedExfilChoice;
         public float GhostFightUntil;
         public Agent Leader;
         public List<Agent> Members = new();
@@ -94,9 +95,9 @@ namespace Orbit.Entities
     public partial class Agent
     {
         public readonly StallPort Stuck = new();
-        public class StallPort { public StallPort Recovery => this; public StallPort Avoid => this; public void Add(Vector3 point) { } }
+        public class StallPort { public StallPort Recovery => this; public StallPort Avoid => this; public void AddHint(Vector3 point) { } }
         public Agent(int id = 1) : base(id, []) { }
-        public bool? SoloWoodsBunkerChoice;
+        public bool? SoloKeyedExfilChoice;
         public bool SoloExtractRequested, IsDormant, IsActive = true;
         public Bot Bot = new(); public Movement Movement = new();
     }
@@ -107,6 +108,7 @@ namespace Orbit.Navigation
     public enum WaypointCategory { Exfil }
     public partial class Waypoint
     {
+        public bool FactoryKeyedExit;
         public string Name; public WaypointCategory Category;
         public Vector3? ExfilGateApproach, ExfilInteriorPosition;
     }

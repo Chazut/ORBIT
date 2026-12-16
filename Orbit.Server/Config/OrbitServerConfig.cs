@@ -69,6 +69,8 @@ public class GhostModeConfig
     // OFF: MinAwakeBots standard-policy bots stay awake as a permanent "real world" backdrop.
     public bool FullSleep { get; set; } = true;
     public int MinAwakeBots { get; set; } = 6;
+    // Zero disables the shared awake budget, independently of FullSleep.
+    public int MaxAwakeBots { get; set; } = 0;
     public float SleepDistance { get; set; } = 250f;
     public float WakeDistance { get; set; } = 200f;
     public float HostileWakeDistance { get; set; } = 75f;

@@ -19,6 +19,22 @@ if(args.Contains("--raid246")){Raid246Tests.Run(Check);Console.WriteLine($"Raid2
 if(args.Contains("--raid233")){Raid233Tests.Run(Check);Console.WriteLine($"Raid233 movement regression: {checks} checks passed.");return;}
 if(args.Contains("--raid156")){Raid156Tests.Run(Check);Console.WriteLine($"Raid156 recovery: {checks} checks passed.");return;}
 if(args.Contains("--upstairs")){Raid156Tests.Run(Check,true);Console.WriteLine($"Raid156 upstairs: {checks} checks passed.");return;}
+foreach (var mode in new[] { "abandoned", "contact", "detour", "squad", "extracting", "patrol" })
+{
+    var solo = new Agent { Bot = new EFT.BotOwner() };
+    solo.Squad.Members.Add(solo);
+    solo.Squad.Objective.Location = new() { Category = mode == "patrol" ? Orbit.Navigation.WaypointCategory.Synthetic : Orbit.Navigation.WaypointCategory.ContainerLoot };
+    solo.Guard.CoverPoint = new object();
+    solo.Objective.Location = null;
+    solo.Objective.Status = ObjectiveStatus.None;
+    if (mode == "contact") solo.Bot.Memory.GoalEnemy = new object();
+    if (mode == "detour") solo.UnlockedRooms = new object();
+    if (mode == "squad") solo.Squad.Members.Add(new Agent());
+    if (mode == "extracting") solo.Squad.ExtractRequested = true;
+    MovementSystem.ReplanOrphanedLoot(solo);
+    Check(solo.Squad.Objective.RepickRequested == (mode == "abandoned"), "Solo loot replan: " + mode);
+    Check((solo.Guard.CoverPoint == null) == (mode == "abandoned"), "Guard destination release: " + mode);
+}
 var owner=new EFT.BotOwner{Position=new(10,5,10)};
 var mover=new BotMoverImpostor{_owner=owner};
 for(int frame=0;frame<100;frame++)
@@ -114,6 +130,83 @@ Check(recovery.BeginProbe(new(14,132,10)),"meaningful physical movement permits 
     DirectionalMineSafety.Block = route=>false;
     NavMesh.Sample=(p,r)=>new(p.x,0,p.z);
 }
+{
+    var stop = new BtrStopWatch();
+    var native = new BotBewareBTR();
+    var vehicle = new EFT.Vehicle.BTRVehicle { BtrState = EBtrState.StopPaid };
+    EFT.Vehicle.BtrController.Instance = new() { BtrVehicle = vehicle };
+    var before = Time.time;
+    Check(native.ShallRunAway(), "unpatched game votes solely by radius");
+    new ParkedBtrPatch().Enable();
+    // Umov, Streets. The parked vehicle drifted about 20 cm during the two-minute stop.
+    for (int i = 0; i <= 120; i++)
+    {
+        var btr = new Vector3(126.22f - i / 600f, -2.72f, 35.47f);
+        Time.time = 1150 + i;
+        vehicle.transform.position = btr;
+        native._owner.Position = btr + Vector3.forward * 31;
+        Check(native.ShallRunAway() == (i < 4), "Harmony applies the stop check to the native proximity vote");
+        Check(stop.Parked(btr, 1150 + i, true, 31 * 31) == (i >= 4), "parked BTR releases distant traffic");
+        Check(stop.Parked(btr, 1150 + i, true, 6 * 6) == (i >= 10), "close bots have time to clear the vehicle");
+    }
+    for (int pass = 0; pass < 3; pass++)
+    {
+        native._owner.Position = vehicle.transform.position + Vector3.forward * 43;
+        for (int j = 0; j < 9; j++)
+        {
+            Time.time += 1;
+            ParkedBtrPatch.ObserveVehicle();
+        }
+        native._owner.Position = vehicle.transform.position + Vector3.forward * 39;
+        Check(!native.ShallRunAway(), "crossing the radius does not reset a stationary BTR");
+    }
+    native._owner.Memory.IsUnderFire = true;
+    Check(native.ShallRunAway(), "do not suppress an under-fire reaction");
+    native._owner.Memory.IsUnderFire = false;
+    native._owner.Brain = null;
+    Check(native.ShallRunAway(), "unmanaged bot retains the original result");
+    native._owner.Brain = new();
+    vehicle.BtrState = EBtrState.Running;
+    Check(native.ShallRunAway(), "protection returns before actual displacement");
+    native._owner.Position += Vector3.forward * 30;
+    Check(!native.ShallRunAway(), "outside the radius the patch never creates a danger");
+    EFT.Vehicle.BtrController.Instance = null;
+    Check(!native.ShallRunAway(), "vehicle teardown");
+    Time.time = before;
+    var departure = new Vector3(126.02f, -2.72f, 35.47f);
+    Check(!stop.Parked(departure, 1270.1f, false, 900), "departure immediately re-arms protection");
+    for (int i = 1; i < 25; i++)
+        Check(!stop.Parked(departure + Vector3.forward * i, 1271 + i, false, 900), "moving vehicle remains dangerous");
+    for (int i = 0; i <= 10; i++)
+        Check(stop.Parked(departure, 1300 + i, false, 900) == (i >= 8), "stuck running vehicle also releases");
+    Check(!stop.Parked(departure, 1400, false, 900), "no stale samples after a gap");
+    Check(!stop.Parked(departure, 0, true, 900), "a new raid starts guarded");
+}
+{
+    float previous = Time.time;
+    Time.time = 721;
+    var warnings = new AvoidPoints();
+    var sill = new Vector3(103.77f, .61f, -15.03f);
+    var route = new[] { new Vector3(104f,.61f,-15.16f), new Vector3(101.73f,-.09f,-13.56f) };
+    warnings.AddHint(sill);
+    Check(warnings.Touches(route, out _), "Umov: try a detour around a refused sill first");
+    Time.time = 730;
+    warnings.AddHint(new Vector3(103.77f,.62f,-15.02f));
+    Time.time = 732;
+    Check(!warnings.Active && !warnings.Touches(route, out _), "blocked extraction cannot renew a provisional step");
+    warnings.AddHint(sill);
+    var away = new[] { sill, sill + new Vector3(.9f,.6f,0) };
+    Check(!warnings.Touches(away, out _), "allow a route leaving the warning along a rising step");
+    warnings.Add(sill);
+    for (int i = 0; i < 16; i++) warnings.AddHint(new Vector3(i*3,0,0));
+    Time.time = 900;
+    warnings.AddHint(sill);
+    Check(warnings.Touches(away, out _), "a fall upgrades the hint for 180s and cannot be displaced by hints");
+    Time.time = 913;
+    Check(!warnings.Active, "a hint cannot renew a real fall either");
+    Time.time = previous;
+}
+StairArrivalTests.Run(Check);
 ReturnTests.Run(Check);
 IdleTests.Run(Check, args.Contains("--baseline-idle"));
 Raid150Tests.Run(Check);

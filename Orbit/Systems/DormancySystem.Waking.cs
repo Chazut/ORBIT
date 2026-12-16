@@ -141,6 +141,7 @@ public partial class DormancySystem
         foreach (var agent in squad.Members) approaching |= ApproachingWakeRing(agent.Position);
         if (!approaching) return null;
         foreach (var agent in squad.Members) if (!CanStageBot(agent.Bot)) return null;
+        if (!ReservePreWake(squad.Members.Count)) return null;
         return new(GhostWakeCause.PreWake, "human approaching wake ring");
     }
 
@@ -151,6 +152,7 @@ public partial class DormancySystem
         foreach (var bot in group) approaching |= ApproachingWakeRing(bot.Position);
         if (!approaching) return null;
         foreach (var bot in group) if (!CanStageBot(bot)) return null;
+        if (!ReservePreWake(group.Count)) return null;
         return new(GhostWakeCause.PreWake, "human approaching wake ring");
     }
 

@@ -47,7 +47,12 @@ namespace EFT
 namespace Orbit.Entities
 {
     public class Movement { public float DoorInteractHoldUntil; }
-    public class Agent { public Squad Squad; public BotOwner Bot=new(); public Player Player=>Bot.GetPlayer; public Vector3 Position=>Player.Position; public bool LootHandsPending; public bool IsDormant, SoloExtractRequested, SoloExtractIsEmergency, NearExfil, BusyInventory, GhostHandsResync; public float LastHpDropTime=-9999,DormantHpBaseline=440; public Movement Movement=new(); public Orbit.Looting.OrbitLootHandler LootHandler; }
+    public sealed class PatrolCareDouble
+    {
+        public float FollowUpUntil = float.NegativeInfinity;
+        public bool AwaitingCare(float now) => now < FollowUpUntil;
+    }
+    public class Agent { public PatrolCareDouble PatrolCare = new(); public Squad Squad; public BotOwner Bot=new(); public Player Player=>Bot.GetPlayer; public Vector3 Position=>Player.Position; public bool LootHandsPending; public bool IsDormant, SoloExtractRequested, SoloExtractIsEmergency, NearExfil, BusyInventory, GhostHandsResync; public float LastHpDropTime=-9999,DormantHpBaseline=440; public Movement Movement=new(); public Orbit.Looting.OrbitLootHandler LootHandler; }
     public class Squad { public List<Agent> Members=new(); public float GhostFightUntil=-9999,DormancySleepAllowedAt=-9999, DormancySleptAt=-9999; public bool ExtractRequested; }
 }
 namespace Orbit.Looting
@@ -139,6 +144,7 @@ namespace Orbit.Systems
         internal bool Eligible(Squad s)=>CanSleep(s);
         internal bool NativeEligible(BotOwner b)=>CanVanillaSleep(b,new(){b});
         internal int Pending=>_stagedWakes.Count;
+        internal int Spare(List<Squad> squads) => SpareAwakeSlots(squads);
         internal void Pump()=>PumpStagedWakes();
         internal void ClearPending()=>ClearStagedWakes();
         internal void Human(Player p) { BeginWakeHumanScan(); TrackWakeHuman(p); }

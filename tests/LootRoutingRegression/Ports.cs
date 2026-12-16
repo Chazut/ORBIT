@@ -14,7 +14,11 @@ namespace UnityEngine
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
         public float sqrMagnitude => x*x+y*y+z*z;
     }
-    public static partial class Mathf { public static int Abs(int value) => Math.Abs(value); }
+    public static partial class Mathf
+    {
+        public static int Abs(int value) => Math.Abs(value);
+        public static int CeilToInt(float value) => (int)MathF.Ceiling(value);
+    }
     public static class Time { public static float time; }
 }
 namespace EFT.Interactive
@@ -36,6 +40,8 @@ namespace Orbit.Entities
 {
     public class Squad
     {
+        public sealed class Assignment { public bool RepickRequested; public Orbit.Navigation.Waypoint Location; }
+        public Assignment Objective = new();
         public int Id = 1, CombatCallerMemberIdx = -1;
         public bool ExtractRequested;
         public List<Agent> Members = [new(), new()];
@@ -52,7 +58,7 @@ namespace Orbit.Entities
         public HashSet<int> ValueSkippedPoiIds = [];
         public Rejections AccessRejectedPoiIds = new();
     }
-    public class Rejections : HashSet<int> { public bool Contains(int id, Vector3 pos, float time) => Contains(id); }
+    public class Rejections : HashSet<int> { public bool DeferLoot(Vector3 origin, Vector3 target, float now) => false; public bool BlockedApproach(int id, Vector3 pos, float time) => Contains(id); public bool Contains(int id, Vector3 pos, float time) => Contains(id); }
     public partial class Bot { public bool IsDead; }
 }
 namespace Orbit.Tasks.Actions
@@ -79,6 +85,8 @@ namespace Orbit.Systems
     }
     public partial class WaypointSystem
     {
+        private readonly float _cellSize;
+        public WaypointSystem(float cellSize = 75f) => _cellSize = cellSize;
         private const int OwnKillCorpseMaxCellDistance = 3;
         public Vector2Int GridSize => new(3,1);
         private readonly Cell[,] _cells = { {new()}, {new()}, {new()} };
@@ -88,7 +96,7 @@ namespace Orbit.Systems
         public HashSet<int> Unreachable = [];
         public bool Pending;
         public int CoverageRolls;
-        public Vector2Int WorldToCell(Vector3 pos) => new((int)(pos.x/75),0);
+        public Vector2Int WorldToCell(Vector3 pos) => new((int)(pos.x/_cellSize),0);
         public bool IsValidCell(Vector2Int c) => c.x >= 0 && c.x < 3 && c.y == 0;
         public void Add(Waypoint point)
         {

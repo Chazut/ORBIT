@@ -20,6 +20,8 @@ internal sealed class AuthoredPointSearch
     private readonly NavMeshPath _path = new();
     private int _probe, _next, _terrainColumn;
     private bool _terrainFallback;
+    private Vector3? _terrainCheck, _terrainHint;
+    private bool _ambiguousTerrain;
     private bool _sorted, _found;
     internal Vector3 Result { get; private set; }
     internal string Outcome { get; private set; }
@@ -32,6 +34,8 @@ internal sealed class AuthoredPointSearch
     // A walkable spot on the requested floor can be disconnected from a distant origin.
     // It is evidence for trying an approach, never a corrected destination by itself.
     internal bool HasDisconnectedSurface => Outcome == "no-reachable-surface" && IncompletePath > 0;
+    // A height hint for staging only. It never counts as a successful path or enters the raid cache.
+    internal float? DisconnectedTerrainHeight => HasDisconnectedSurface && !_ambiguousTerrain ? _terrainHint?.y : null;
 
     internal AuthoredPointSearch(Vector3 seed, float radius, Func<Vector3, bool> scope)
     { _seed = seed; _radius = Mathf.Min(radius, 6f); _scope = scope; }
@@ -86,6 +90,15 @@ internal sealed class AuthoredPointSearch
             }
             return false;
         }
+        if (_terrainCheck is { } check)
+        {
+            _terrainCheck = null;
+            if (Physics.Raycast(check + Vector3.up * 64f, Vector3.down, out var surface, 128f,
+                    LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore)
+                && surface.collider is TerrainCollider && Mathf.Abs(surface.point.y - check.y) <= 1.25f)
+                NoteTerrain(check);
+            return false;
+        }
         if (!_sorted)
         {
             _candidates.Sort((a, b) => Score(a).CompareTo(Score(b)));
@@ -99,16 +112,34 @@ internal sealed class AuthoredPointSearch
                 if (Score(candidate) > Score(Result) + 1.5f) break;
                 if (Mathf.Abs(candidate.y - Result.y) <= 2.5f) continue;
             }
+            var incomplete = IncompletePath;
             if (Reachable(origin, candidate))
             {
                 if (_found) { Outcome = "ambiguous-floors"; return true; }
                 Result = candidate;
                 _found = true;
             }
+            else if (!_found && IncompletePath > incomplete && Mathf.Abs(candidate.y - _seed.y) > 2f)
+            {
+                if (_terrainFallback) NoteTerrain(candidate);
+                else _terrainCheck = candidate;
+            }
             return false;
         }
         Outcome = _found ? "corrected" : _candidates.Count == 0 ? "no-compatible-surface" : "no-reachable-surface";
         return true;
+    }
+
+    private void NoteTerrain(Vector3 candidate)
+    {
+        if (_terrainHint is { } prior)
+        {
+            if (Mathf.Abs(candidate.y - prior.y) > 2f) _ambiguousTerrain = true;
+            var a = prior - _seed;
+            var b = candidate - _seed;
+            if (a.x * a.x + a.z * a.z <= b.x * b.x + b.z * b.z) return;
+        }
+        _terrainHint = candidate;
     }
 
     private Vector3 Column(int column)

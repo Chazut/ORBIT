@@ -6,6 +6,7 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Systems/MarkedRoomProgress.cs" />
     <Compile Include="../../Orbit/Systems/BossRushLoot.cs" />
     <Compile Include="../../Orbit/Systems/AmbushSearchBudget.cs" />
     <Compile Include="../../Shared/SquadLootWaitStyle.cs" Link="SquadLootWaitStyle.cs" />
@@ -19,6 +20,7 @@
     <Compile Include="../../Orbit/Navigation/CoverPoint.cs" Link="CoverPoint.cs" />
     <Compile Include="../../Orbit/Navigation/ArrivalFailureHistory.cs" Link="ArrivalFailureHistory.cs" />
     <Compile Include="../../Orbit/Navigation/MemberWaypointRejections.cs" />
+    <Compile Include="../../Orbit/Navigation/EscortProgress.cs" />
     <Compile Include="../../Orbit/Systems/WaypointFullLootSweep.cs" />
   </ItemGroup>
   <ItemGroup>

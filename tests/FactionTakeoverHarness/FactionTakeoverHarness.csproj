@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Include="../../Orbit/Helpers/HuntFactionPolicy.cs" Link="HuntFactionPolicy.cs" />
     <Compile Include="../../Orbit/Helpers/IsbRolePolicy.cs" Link="IsbRolePolicy.cs" />
+    <Compile Include="../../Orbit/Interop/BsgBrain.cs" Link="BsgBrain.cs" />
     <Reference Include="Newtonsoft.Json"><HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath></Reference>
   </ItemGroup>
   <ItemGroup>

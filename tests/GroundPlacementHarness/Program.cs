@@ -1,5 +1,6 @@
 using UnityEngine;using UnityEngine.AI;using EFT;using Orbit.Systems;using Comfort.Common;
 int checks=0;void Check(bool value,string why){if(!value)throw new Exception(why);checks++;}
+if(args.Contains("--stairs")){StairLandingTests.Run(Check);Console.WriteLine($"Stair landing: {checks} checks passed.");return;}
 if(args.Contains("--raid389")){Raid389Tests.Run(Check);Console.WriteLine($"Raid389 wake ground: {checks} checks passed.");return;}
 if(args.Contains("--issue21")){CultistWakeTests.Run(Check,args.Contains("--baseline"));Console.WriteLine($"Issue21 cultist wake: {checks} checks passed.");return;}
 if(args.Contains("--raid286")){Raid286Tests.Run(Check);Console.WriteLine($"Raid286 wake ground: {checks} checks passed.");return;}
@@ -184,4 +185,5 @@ Console.WriteLine($"PASS {checks} including physical pre-activation ground check
  Check(next>102,"next frame resumes deferred terrain sampling");
  NavMesh.Sampler=null;
 }
-Console.WriteLine($"PASS {checks} including bounded Ghost terrain projection");
+StairLandingTests.Run(Check);
+Console.WriteLine($"PASS {checks} including bounded Ghost terrain projection and stair landings");

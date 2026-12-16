@@ -32,6 +32,66 @@ static class CorpseEscortTests
 
     internal static void Run(Action<bool,string> check)
     {
+        foreach (var distance in new[] { 50f, 50.1f })
+        {
+            var (s,wp,st,anchor,corpse)=Setup(false);
+            var agent=s.Members[0]; var owner=s.Members[2];
+            st.Tick(s);
+            owner.Position=corpse.Position;
+            agent.Position=corpse.Position+new Vector3(0,0,25);
+            owner.Objective.Status=ObjectiveStatus.Looting;
+            var pickup=new Waypoint(214,WaypointCategory.LooseLoot,"edge",corpse.Position+new Vector3(distance,0,0),
+                1,new(),new(),new MonoBehaviour());
+            wp.EscortPick=pickup;
+            st.Tick(s);
+            check((agent.Objective.Location==pickup)==(distance<=50f) && wp.Claims.Contains(pickup.Id)==(distance<=50f),
+                $"escort uses the 50 m corpse radius at {distance} m independently of the ordinary sweep");
+            if (distance>50f) continue;
+            agent.Objective.Status=ObjectiveStatus.Moving;
+            Time.time+=16f;
+            st.Tick(s);
+            check(agent.Objective.Location==pickup && wp.Claims.Contains(pickup.Id),"longer approaches have time to reach the pickup");
+            Time.time+=20f;
+            st.Tick(s);
+            check(agent.Objective.Location!=pickup && !wp.Claims.Contains(pickup.Id),"distant pickup still times out");
+        }
+        foreach (var mode in new[]{"complete","active","interrupt","refused","absent","pending"})
+        {
+            var (s,wp,st,anchor,corpse)=Setup(false);
+            var agent=s.Members[0]; var other=s.Members[1]; var owner=s.Members[2];
+            st.Tick(s);
+            agent.Position=other.Position=owner.Position=corpse.Position;
+            owner.Objective.Status=ObjectiveStatus.Looting;
+            var pickup=new Waypoint(213,WaypointCategory.ContainerLoot,"local",corpse.Position,1,new(),new(),new MonoBehaviour());
+            if (mode!="absent") wp.EscortPick=pickup;
+            wp.AccessPending=mode=="pending";
+            wp.PrepareMember=(_,_)=>mode!="refused";
+            st.Tick(s);
+            if(mode=="pending")
+            {
+                check(!wp.Claims.Contains(pickup.Id),"pending validation does not reserve a real item");
+                wp.AccessPending=false;
+                st.Tick(s);
+            }
+            if(mode is "absent" or "refused")
+            {
+                check(agent.Objective.Location!=pickup && !wp.Claims.Contains(pickup.Id),"no reachable pickup leaves escort cover available");
+                continue;
+            }
+            check(agent.Objective.Location==pickup && other.Objective.Location!=pickup && wp.Claims.Contains(pickup.Id),"one companion reserves a nearby pickup");
+            check(owner.Objective.Location==corpse && s.Objective.Location==anchor,"owner and mission unchanged");
+            if(mode=="complete")
+            {
+                agent.Objective.Status=ObjectiveStatus.Finished;
+                s.CompletedPoiIds.Add(pickup.Id);
+                st.Tick(s);
+                check(agent.Objective.Location!=pickup && s.CompletedPoiIds.Contains(pickup.Id),"pickup stays completed while cover resumes");
+            }
+            if(mode=="active") agent.Objective.Status=ObjectiveStatus.Looting;
+            s.CorpseEscort.End(s,wp,"test");
+            check(mode=="active" ? agent.Objective.Location==pickup && wp.Claims.Contains(pickup.Id)
+                : !wp.Claims.Contains(pickup.Id) && agent.Objective.Location==anchor,"ending escort preserves only active transfers");
+        }
         foreach(var ghost in new[]{false,true})
         foreach(var mission in new[]{WaypointCategory.Synthetic,WaypointCategory.Quest})
         {
@@ -125,6 +185,23 @@ static class CorpseEscortTests
             owner.Objective.Status=ObjectiveStatus.Looting;owner.LootHandler=new(){LootTaskRunning=true};
             owner.IsActive=false;Time.time+=1;st.Tick(s);
             check(!s.CorpseEscort.Active && owner.Objective.Location==corpse && owner.LootHandler.LootTaskRunning,"escort cancellation leaves running loot action in charge of its transfer");
+        }
+        foreach(var ghost in new[]{false,true})
+        {
+            var(s,wp,st,anchor,corpse)=Setup(ghost);
+            NavMesh.Reachable=(from,to)=>false;
+            st.Tick(s);
+            var member=s.Members[0];
+            var slot=member.Objective.Location;
+            check(slot!=null && slot.Name=="CorpseEscort" && slot.Position.Equals(member.Position),"disconnected escort holds locally");
+            Time.time+=4.1f;
+            st.Tick(s);
+            check(member.Objective.Location==slot,"one retry reuses the hold without a fake arrival");
+            Time.time+=4.1f;
+            st.Tick(s);
+            check(member.Objective.Location!=slot && !s.CorpseEscort.UpdateMember(s,member,0,wp),"unreachable escort stops holding even if looter is still busy");
+            check(s.CorpseEscort.Active && s.CorpseEscort.Looter==s.Members[2],"release leaves looter in charge");
+            NavMesh.Reset();
         }
         CoverChecks(check);
     }

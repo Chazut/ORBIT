@@ -46,6 +46,22 @@ static class BrainInitializationTests
         check(manager.Roster.GetAgent(bot).IsActive,
             "enable restores an already selected ORBIT layer without waiting for another event");
 
+        // svastonoleg on Streets. BigBrain can keep the previous layer name while polling lower layers.
+        var waiting = new BotOwner();
+        waiting.Brain.Agent = new();
+        var patrol = new OrbitBrainLayer(waiting, 19);
+        waiting.Brain.BaseBrain.Select("AvoidDanger");
+        waiting.BewareBTR.Danger = true;
+        Time.time += 6f;
+        check(!patrol.IsActive(), "live BTR still has priority");
+        waiting.BewareBTR.Danger = false;
+        Time.time += 2.8f;
+        check(!patrol.IsActive(), "retain the short gap after the last live BTR report");
+        Time.time += .3f;
+        check(patrol.IsActive(), "cached AvoidDanger cannot renew its own grace period");
+        waiting.Brain.BaseBrain.Select("OrbitBrainLayer");
+        check(manager.Roster.GetAgent(waiting).IsActive, "patrol recovers before the next sleep cycle");
+
         var early = new BotOwner();
         OrbitBotControl.ExcludeBot(early, "PBT");
         var excludedLayer = new OrbitBrainLayer(early, 19);

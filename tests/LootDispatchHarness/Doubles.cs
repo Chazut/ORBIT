@@ -21,6 +21,7 @@ namespace UnityEngine
     }
     public record struct Vector2Int(int x,int y) { public static Vector2Int operator -(Vector2Int a,Vector2Int b)=>new(a.x-b.x,a.y-b.y); }
     public static class Mathf {
+        public static float Min(float a, float b)=>Math.Min(a,b);
         public const float PI=(float)Math.PI;
         public static int Abs(int n)=>Math.Abs(n); public static float Abs(float n)=>Math.Abs(n);
         public static float Max(float a,float b)=>Math.Max(a,b);
@@ -53,7 +54,7 @@ namespace Orbit.Navigation
 {
     internal static class CorpseApproach { internal const float SearchRadiusSqr = 25f; }
     // This fixture has no gate objects. Real bunker access is covered by ExtractionHarness.
-    internal static class WoodsBunkerAccess
+    internal static class KeyedExfilAccess
     {
         internal static bool Applies(Waypoint point) => point?.ExfilGate != null;
         internal static bool Available(Waypoint point) => throw new NotSupportedException();
@@ -79,13 +80,13 @@ namespace Orbit.Helpers
 namespace Orbit.Config { public class Range(float a,float b) { public float SampleGaussian()=>(a+b)/2; } }
 namespace Orbit.Sain
 {
-    public class Personality { public float SplinterSearchRadius=50; public PersonalityArchetype Archetype=PersonalityArchetype.Average; }
+    public class Personality { public float ScavengeSweepRadius=10; public float SplinterSearchRadius=50; public PersonalityArchetype Archetype=PersonalityArchetype.Average; }
     public static class PersonalityProfile {
         public static Orbit.Settings.SquadLootWaitStyle Style=new();
         public static PersonalityArchetype LastArchetype;
         internal static Orbit.Settings.SquadLootWaitStyle LootWaitStyleFor(PersonalityArchetype a){LastArchetype=a;return Style;}
     }
-    public static class PersonalityFallback { public const float SplinterSearchRadius=50; }
+    public static class PersonalityFallback { public const float ScavengeSweepRadius=10, LootCoverage=1; public const float SplinterSearchRadius=50; }
 }
 namespace Orbit
 {
@@ -124,6 +125,7 @@ namespace Orbit.Entities
         public readonly List<int> OwnKillCorpseIds=new();
         public int OwnKillCorpseLocId; // Compiles historical dispatch for the baseline replay.
         public HashSet<int> ValueSkippedPoiIds=new();
+        internal readonly Orbit.Navigation.EscortProgress EscortProgress=new();
         public readonly Orbit.Navigation.MemberWaypointRejections AccessRejectedPoiIds=new();
         public Orbit.Looting.OrbitLootHandler LootHandler;
         public Vector3 Position { get=>Bot.Position;set=>Bot.Position=value; }
@@ -176,7 +178,10 @@ namespace Orbit.Systems
         public void CancelUnlockedRooms(Agent agent) => agent.UnlockedRooms = null;
         public bool IsLocalKillRoam(Agent a,MainObjective m)=>false;
         public Waypoint FindKillPatrolForMember(Agent a,MainObjective m,out bool pending){pending=false;return null;}
-        public Waypoint Roam,Next,OwnKill,Exfil,Follower;
+        public Waypoint Roam,Next,OwnKill,Exfil,Follower,EscortPick;
+        public void CancelMemberAccess(Agent member) => PendingPick=null;
+        public Waypoint FindNearbySweepTarget(Vector3 center, Agent agent, float radius, bool escort)
+            => escort && EscortPick != null && !Claims.Contains(EscortPick.Id) && (center-EscortPick.Position).sqrMagnitude <= radius*radius ? EscortPick : null;
         public Func<Squad,Waypoint,bool> PrepareMember;
         public bool TryPrepareMemberWaypoint(Squad squad,Waypoint point)=>PrepareMember?.Invoke(squad,point) ?? true;
         public bool AccessPending;public Waypoint PendingPick,PendingParent;

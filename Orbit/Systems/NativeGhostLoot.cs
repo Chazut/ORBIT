@@ -72,6 +72,25 @@ internal static class NativeGhostLoot
     internal static bool HasPendingTransfer(BotOwner bot)
         => Ready && bot?.PatrollingData?.LootData is { } data && MoveTask(data) != null;
 
+    internal static bool ReleaseUnreachablePoint(BotOwner bot, NativeGhostNavigation navigation)
+    {
+        if (!navigation.PersistentlyInvalid || !Ready || bot.Memory.GoalEnemy != null || bot.Memory.IsUnderFire)
+            return false;
+        var data = bot.PatrollingData?.LootData;
+        var point = data?.CachedLootPoint;
+        if (point == null || Looting(data) || MoveTask(data) != null
+            || !navigation.SameGoal(point.Position) || !navigation.ConfirmInvalidPath()) return false;
+
+        // Let the native chooser record this point as visited and select the next one.
+        // Never synthesize arrival, empty the point or interrupt an inventory transaction.
+        data.DropCachedPoint(PatrolLootPointsData.EAIDropLootPointCause.Dist);
+        Log.Info($"NATIVE GHOST: {bot.Profile.Nickname} released unreachable loot point: {navigation.Summary}");
+        navigation.Cancel();
+        bot.Mover.ActualPathController.Stop();
+        bot.Mover.IsMoving = false;
+        return true;
+    }
+
     private static bool RealLoot(BotOwner bot)
         => bot?.Settings?.FileSettings?.Patrol?.USE_REAL_LOOTING == true;
 

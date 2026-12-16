@@ -63,7 +63,7 @@
         @if (_placing || _moving)
         { <MudAlert Severity="Severity.Info" Class="mb-2">Click the map to @(_moving ? "move the selected point" : "place a point"). New points use a suggested height for the selected floor; you can adjust it below. <MudButton OnClick="@(() => { _placing = _moving = false; })">Cancel</MudButton></MudAlert> }
         @if (_preview) { <MudText Typo="Typo.caption">Dotted connections show the catalogue only. The game calculates the next sector from actual reachable path lengths.</MudText> }
-        <MudText Typo="Typo.caption">Drag a point with the left button to move it. Scroll to zoom; hold the middle button to pan. Height and floor stay unchanged.</MudText>
+        <MudText Typo="Typo.caption">Drag a point to move it. Scroll to zoom or hold the middle button to pan. In the Other tab, moving a point updates the estimated height on its floor. You can adjust it below.</MudText>
         <div style="overflow:auto;max-height:620px;border:1px solid #334155;background:#090f18">
             <svg id="orbit-rush-canvas" width="1000" height="@F(Height)" viewBox="@($"{F(_panX)} {F(_panY)} {F(1000 / _zoom)} {F(Height / _zoom)}")" @onclick="MapClick"
                  @onpointerdown="PointerDown" @onpointermove="PointerMove" @onpointerup="PointerUp"
@@ -123,9 +123,9 @@
             }
             else { <OrbitSwitch @bind-Value="selected.Enabled" Label="Enabled" /> }
             <MudStack Row="true" Wrap="Wrap.Wrap">
-                <MudNumericField T="float" Immediate="true" @bind-Value="selected.X" Label="X" Step="1" />
+                <MudNumericField T="float" Immediate="@(Kind != "Custom")" Value="selected.X" ValueChanged="@(x => EditCoordinates(selected, x, selected.Z))" Label="X" Step="1" />
                 <MudNumericField T="float" Immediate="true" @bind-Value="selected.Y" Label="Height (Y)" Step="0.1f" />
-                <MudNumericField T="float" Immediate="true" @bind-Value="selected.Z" Label="Z" Step="1" />
+                <MudNumericField T="float" Immediate="@(Kind != "Custom")" Value="selected.Z" ValueChanged="@(z => EditCoordinates(selected, selected.X, z))" Label="Z" Step="1" />
             </MudStack>
             <MudSelect T="string" @bind-Value="selected.FloorId" Label="Floor label (coordinates determine navigation)">
                 <MudSelectItem Value="@((string?)null)">Automatic from height</MudSelectItem>
@@ -199,7 +199,7 @@
     private static readonly string[] Kinds = ["Spawn", "Boss", "Marked", "Sniper", "Custom"];
     private string? _dragId;
     private long _pointerId;
-    private float _dragDx, _dragDz;
+    private float _dragDx, _dragDz, _dragStartX, _dragStartZ;
     private bool _hoverPoint, _panning;
     private float _zoom = 1, _panX, _panY;
     private double _lastPanX, _lastPanY;
@@ -266,6 +266,7 @@
         var point = EditablePoints().First(p => p.Id == hit.Id);
         var mouse = MapPosition(e.OffsetX, e.OffsetY);
         _selected = _dragId = point.Id; _pointerId = e.PointerId;
+        _dragStartX = point.X; _dragStartZ = point.Z;
         _dragDx = point.X - mouse.x; _dragDz = point.Z - mouse.z;
         _hoverPoint = true;
     }
@@ -304,7 +305,12 @@
         }
         _hoverPoint = HitPoint(e.OffsetX, e.OffsetY) != null;
     }
-    private void StopDrag() { _dragId = null; _hoverPoint = _panning = false; }
+    private void StopDrag()
+    {
+        if (_dragId != null && Points.FirstOrDefault(p => p.Id == _dragId) is { } point)
+            RushPointPlacement.RefreshMovedHeight(point, _map, _floor, _dragStartX, _dragStartZ);
+        _dragId = null; _hoverPoint = _panning = false;
+    }
     private void ResetView() { StopDrag(); _zoom = 1; _panX = _panY = 0; }
     private void Zoom(WheelEventArgs e)
     {
@@ -326,6 +332,13 @@
         point.LootX += x - point.X; point.LootZ += z - point.Z;
         point.X = x; point.Z = z;
     }
+    private void EditCoordinates(RushPoint point, float x, float z)
+    {
+        if (point.Kind != "Custom") { point.X = x; point.Z = z; return; }
+        var oldX = point.X; var oldZ = point.Z;
+        MovePoint(point, x, z);
+        RushPointPlacement.RefreshMovedHeight(point, _map, _floor, oldX, oldZ);
+    }
     private void MapClick(MouseEventArgs e)
     {
         if (e.Button != 0 || !_placing && !_moving) return;
@@ -339,7 +352,8 @@
             point.LootY = point.Y;
             points.Add(point);
         }
-        MovePoint(point, p.x, p.z);
+        if (_moving && point.Kind == "Custom") EditCoordinates(point, p.x, p.z);
+        else MovePoint(point, p.x, p.z);
         _selected = point.Id; _placing = _moving = false;
     }
     private void Duplicate()

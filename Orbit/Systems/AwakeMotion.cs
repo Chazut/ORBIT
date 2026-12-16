@@ -71,7 +71,7 @@ internal sealed class AwakeMotion
             {
                 _groundReports++;
                 _nextGroundReport = Time.time + 10f;
-                Log.Always($"SPRINT GROUND: {agent} phase=begin state={state} "
+                Log.Debug($"SPRINT GROUND: {agent} phase=begin state={state} "
                     + $"grounded={agent.Player.MovementContext?.IsGrounded == true} physical={physical} "
                     + $"requested={agent.Movement.Sprint} traversal={traversal} objective={agent.Objective.Location}");
             }
@@ -93,7 +93,7 @@ internal sealed class AwakeMotion
     internal void Finish(Agent agent, string reason, EPlayerState state)
     {
         if (_since >= 0f && _report)
-            Log.Always($"SPRINT GROUND: {agent} phase=end reason={reason} state={state} "
+            Log.Debug($"SPRINT GROUND: {agent} phase=end reason={reason} state={state} "
                 + $"seconds={Time.time - _since:F3} frames={_frames} continuedFrames={_coasted} "
                 + $"nativeDrop={_dropped} traversal={_traversal} physical={agent.Player?.Physical.Sprinting == true} "
                 + $"episodes={GroundEpisodes} nativeDrops={NativeDrops}");
@@ -108,7 +108,7 @@ internal sealed class AwakeMotion
         if (_stopReports >= 6 || Time.time < _nextStopReport) return;
         _stopReports++;
         _nextStopReport = Time.time + 2f;
-        Log.Always($"SPRINT STOP: {agent} reason={reason} state={agent.Player.CurrentManagedState?.Name ?? EPlayerState.None} "
+        Log.Debug($"SPRINT STOP: {agent} reason={reason} state={agent.Player.CurrentManagedState?.Name ?? EPlayerState.None} "
             + $"grounded={agent.Player.MovementContext?.IsGrounded == true} requested={agent.Movement.Sprint} "
             + $"episodes={GroundEpisodes} nativeDrops={NativeDrops} objective={agent.Objective.Location}");
     }

@@ -25,6 +25,36 @@ var adjacent = new Waypoint(4, WaypointCategory.ContainerLoot, new(75,0,0));
 var locked = new Waypoint(5, WaypointCategory.ContainerLoot, new(20,0,0))
     { LockedDoorsOnPath = [new Door { DoorState = EDoorState.Locked }] };
 foreach (var point in new[] { far, corpse, adjacent, near, locked }) world.Add(point);
+var escortMap = new WaypointSystem();
+escortMap.Add(corpse);
+escortMap.Add(new Waypoint(60, WaypointCategory.LooseLoot, new(2, 4, 1)));
+escortMap.Add(locked);
+leader.Squad=squad;
+Check(escortMap.FindNearbySweepTarget(corpse.Position,leader,24,true)==null,
+    "escort excludes corpses, other floors and locked routes");
+escortMap.Add(near);
+Check(escortMap.FindNearbySweepTarget(corpse.Position,leader,12,true)==near,
+    "escort can use nearby unclaimed same-floor loot");
+squad.Objective.Location=near;
+Check(escortMap.FindNearbySweepTarget(corpse.Position,leader,12,true)==null,"escort preserves mission anchor");
+squad.Objective.Location=null;
+{
+    var grid = new WaypointSystem(cellSize: 20f);
+    var origin = new Vector3(5,0,0);
+    var member = new Agent { Position = new(40,0,0), Squad = squad };
+    Waypoint Pick() => grid.FindNearbySweepTarget(origin, member, 50f, escort: true);
+    grid.Add(new Waypoint(61, WaypointCategory.LooseLoot, new(55.1f,0,0)));
+    Check(Pick() == null, "escort rejects loot outside the corpse radius even when close to the companion");
+    var edge = new Waypoint(62, WaypointCategory.ContainerLoot, new(55,0,0));
+    grid.Add(edge);
+    Check(Pick() == edge, "escort includes loot exactly 50 m away across multiple cells");
+    grid.Add(new Waypoint(63, WaypointCategory.LooseLoot, new(6,0,0)));
+    var closest = new Waypoint(64, WaypointCategory.LooseLoot, new(42,0,0));
+    grid.Add(closest);
+    Check(Pick() == closest, "escort favors the closest pickup to the companion across all eligible cells");
+    grid._claims.Add(closest.Id,55);
+    Check(Pick() == edge, "escort skips a claimed item and chooses the next closest available pickup");
+}
 Check(world.ReservedForFullLootSweep(squad, near) && !world.ReservedForFullLootSweep(squad, adjacent),
     "coverage misses cannot blacklist a future full-search cell");
 strategy.Tick(squad,main,10);
@@ -46,6 +76,10 @@ strategy.Tick(squad,main,940);
 Check(!main.LootValueInterrupted && world.FindSweepPoint(squad,main.CellCoords)==far, "available target resumes after combat");
 leader.ValueSkippedPoiIds.Add(far.Id);
 Check(world.SweepPointOutstanding(squad,far), "one member's value threshold does not retire the squad's target");
+squad.Members[1].AccessRejectedPoiIds.Add(far.Id);
+Check(!world.SweepPointOutstanding(squad,far), "no repeated sweep when the only interested member cannot reach the item");
+squad.Members[1].AccessRejectedPoiIds.Clear();
+Check(world.SweepPointOutstanding(squad,far), "opening access makes the item eligible again");
 squad.Members[1].ValueSkippedPoiIds.Add(far.Id);
 world.Pending = true;
 strategy.Tick(squad,main,941);

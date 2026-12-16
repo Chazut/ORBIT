@@ -123,6 +123,9 @@ internal static class CorpseApproachTests
             check(upstairs.Movement.Orders == 1 && below.Objective.Status == ObjectiveStatus.Failed,
                 "disconnected approaches are skipped and fallback from another floor is refused");
         }
+        check(CorpseApproach.WithinLootReach(.854f * .854f, CorpseApproach.PreferredSqr), "Bili_Ling: next frame still rounds to 0.85 m");
+        check(!CorpseApproach.WithinLootReach(.854f * .854f, 0), "the approach has no transfer tolerance");
+        check(!CorpseApproach.WithinLootReach(.875f * .875f, CorpseApproach.PreferredSqr), "settling tolerance cannot accumulate");
         check(!CorpseApproach.WithinLootReach(1f, 0f), "fresh session cannot borrow fallback reach");
         check(!CorpseApproach.WithinLootReach(2.6f * 2.6f, 2.5f * 2.5f), "a body moving away interrupts a fallback transfer");
         check(!CorpseApproach.WithinLootReach(3.01f * 3.01f, 100f), "transfer always enforces the 3m cap");

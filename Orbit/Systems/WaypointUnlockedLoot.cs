@@ -152,6 +152,14 @@ public partial class WaypointSystem
         return selected;
     }
 
+    private bool VisibleBeyondDoor(UnlockedRoomSearch job, InteractableObject item, Vector3 position)
+    {
+        if (!LootProximity.BeyondDoor(job.Center, job.Toward, position)) return false;
+        // A missing audio portal does not imply an empty room. Probe from the
+        // threshold on the destination side, never through an adjacent wall.
+        return LootVisibility.Check(job.Center + job.Toward * .15f, item, out _);
+    }
+
     private IEnumerator<object> UnlockedRoomPoints(Agent agent, UnlockedRoomSearch job)
     {
         var voron = _voronLootDoor != null && job.Door == _voronLootDoor;
@@ -179,11 +187,12 @@ public partial class WaypointSystem
                     || p.Target is not InteractableObject item || item == null || p.IsAirdrop) continue;
                 var position = LootVisibility.ItemPosition(item);
                 var belongs = voron ? VoronEntranceRoute.InLootRoom(position)
-                    : job.Area?.Contains(position) ?? (p.LockedDoorsOnPath?.Contains(job.Door) == true);
+                    : job.Area?.Contains(position) ?? (p.LockedDoorsOnPath?.Contains(job.Door) == true
+                            || VisibleBeyondDoor(job, item, position));
                 if (belongs && EligibleUnlockedLoot(agent, job, p)) job.Remaining.Add(p);
             }
         }
-        Log.Info($"UNLOCK LOOT: {agent} door={job.Door.Id} rooms={job.Area?.RoomCount ?? 0} source={(voron ? "Voron interior" : job.Area != null ? "native rooms" : "recorded door access")} eligible={job.Remaining.Count}");
+        Log.Info($"UNLOCK LOOT: {agent} door={job.Door.Id} rooms={job.Area?.RoomCount ?? 0} source={(voron ? "Voron interior" : job.Area != null ? "native rooms" : "door access and threshold visibility")} eligible={job.Remaining.Count}");
     }
 
     private bool EligibleUnlockedLoot(Agent agent, UnlockedRoomSearch job, Waypoint point)
@@ -262,6 +271,13 @@ public partial class WaypointSystem
             }
             Log.Info($"UNLOCK LOOT: {agent} door={job.Door.Id} finished={job.Finished} inaccessible={job.Failed}");
             DropUnlockedRoom(agent, job);
+            var squad = agent.Squad;
+            // A solo looter can finish its anchor inside the detour. The
+            // original travel timeout must not become an idle guard timer.
+            if (squad.Size == 1 && agent.UnlockedRooms == null && !squad.ExtractRequested
+                && squad.Objective.Location?.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot
+                && obj.Location == null && squad.CombatCallerMemberIdx < 0)
+                squad.Objective.RepickRequested = true;
             LootContainerAction.ReevaluateLootDeparture(agent.Squad);
             return false;
         }
@@ -270,9 +286,13 @@ public partial class WaypointSystem
         job.Current = next;
         obj.RoomLootTarget = next;
         var physical = LootVisibility.ItemPosition((InteractableObject)next.Target);
-        obj.RoomLootStand = job.Area != null ? feet => Mathf.Abs(feet.y - physical.y) <= 2.1f
+        obj.RoomLootStand = job.Area != null ? feet => Mathf.Abs(feet.y - physical.y) <= LootProximity.MaxHeight
             && job.Area.Contains(feet + Vector3.up * .35f)
-            : job.Door == _voronLootDoor ? VoronEntranceRoute.InLootRoom : null;
+            : job.Door == _voronLootDoor ? VoronEntranceRoute.InLootRoom
+            : LootProximity.BeyondDoor(job.Center, job.Toward, physical)
+                ? feet => Mathf.Abs(feet.y - physical.y) <= LootProximity.MaxHeight
+                    && Vector3.Dot(feet - job.Center, job.Toward) > 0f
+                : null;
         obj.Location = next;
         obj.SplinterParent = null;
         obj.ArrivalPath = null;

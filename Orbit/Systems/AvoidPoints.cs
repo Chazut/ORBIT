@@ -12,6 +12,7 @@ internal sealed class AvoidPoints
 {
     internal const float Radius = 1f;
     private const float Lifetime = 180f;
+    private const float HintLifetime = 10f;
     private const float LevelBand = 2.5f;
     // The route starts at (or just behind) the abandoned edge after a rescue. The first metre is the bot's
     // own start and never counts as the route crossing the point.
@@ -22,6 +23,7 @@ internal sealed class AvoidPoints
 
     private readonly Vector3[] _points = new Vector3[Capacity];
     private readonly float[] _until = new float[Capacity];
+    private readonly bool[] _hint = new bool[Capacity];
     private int _next;
 
     internal bool Active
@@ -34,18 +36,42 @@ internal sealed class AvoidPoints
         }
     }
 
-    /// <summary>Adds the point, or renews an active one within <see cref="Radius"/> on the same level.</summary>
-    internal void Add(Vector3 point)
+    // A real fall or failed placement stays excluded. A refused step is a
+    // short detour hint, not proof of a fall. Repeated route jobs must not
+    // keep the same narrow passage closed indefinitely.
+    internal void Add(Vector3 point) => Record(point, false);
+    internal void AddHint(Vector3 point) => Record(point, true);
+
+    private void Record(Vector3 point, bool hint)
     {
-        for (var i = 0; i < Capacity; i++)
+        int free = -1, replace = -1;
+        float now = Time.time;
+        for (var n = 0; n < Capacity; n++)
         {
-            if (Time.time >= _until[i] || !Near(_points[i], point)) continue;
-            _until[i] = Time.time + Lifetime;
+            int i = (_next + n) % Capacity;
+            if (now >= _until[i])
+            {
+                if (free < 0) free = i;
+                continue;
+            }
+            if (_hint[i] && replace < 0) replace = i;
+            if (!Near(_points[i], point)) continue;
+            if (hint) return;
+            if (_hint[i]) _points[i] = point;
+            _hint[i] = false;
+            _until[i] = now + Lifetime;
             return;
         }
-        _points[_next] = point;
-        _until[_next] = Time.time + Lifetime;
-        _next = (_next + 1) % Capacity;
+        int slot = free >= 0 ? free : replace;
+        if (slot < 0)
+        {
+            if (hint) return;
+            slot = _next;
+        }
+        _points[slot] = point;
+        _until[slot] = now + (hint ? HintLifetime : Lifetime);
+        _hint[slot] = hint;
+        _next = (slot + 1) % Capacity;
     }
 
     /// <summary>
@@ -69,18 +95,31 @@ internal sealed class AvoidPoints
             for (var s = Mathf.Max(0f, SkipArc - arc); s <= scanLength; s += Step)
             {
                 var sample = Vector3.Lerp(from, to, s / length);
-                if (Hit(sample, out point)) return true;
+                if (Hit(sample, path, i, arc + s, out point)) return true;
             }
             arc += length;
         }
         return false;
     }
 
-    private bool Hit(Vector3 sample, out Vector3 point)
+    private static bool Leaving(Vector3[] path, int segment, Vector3 point)
+    {
+        if (!Near(path[0], point)) return false;
+        for (int i = 1; i <= segment; ++i)
+        {
+            var offset = path[i - 1] - point;
+            var direction = path[i] - path[i - 1];
+            if (offset.x * direction.x + offset.z * direction.z < 0f) return false;
+        }
+        return true;
+    }
+
+    private bool Hit(Vector3 sample, Vector3[] path, int segment, float arc, out Vector3 point)
     {
         for (var i = 0; i < Capacity; i++)
         {
             if (Time.time >= _until[i] || !Near(_points[i], sample)) continue;
+            if (_hint[i] && arc <= 2f && Leaving(path, segment, _points[i])) continue;
             point = _points[i];
             return true;
         }

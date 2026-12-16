@@ -331,3 +331,5 @@ Console.WriteLine($"PASS {checks} including alternate sniper posts");
  Check(Orbit.Tasks.RaidTimeExtraction.SecondsUntilDeparture(s)==0,"departure countdown clamps at zero");
 }
 Console.WriteLine($"PASS {checks} including raid231 departure telemetry");
+WoodsRushTests.Run(Check);
+Console.WriteLine($"PASS {checks} including Woods Custom rush handoffs");

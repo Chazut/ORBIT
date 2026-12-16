@@ -7,11 +7,11 @@ namespace Orbit.Server;
 
 public record OrbitServerMetadata : IModMetadata, IModBlazorMetadata
 {
-    public string ModGuid { get; init; } = "com.chazut.orbit.server";
+    public string ModGuid { get; init; } = "com.chazut.orbit";
     public string Name { get; init; } = "ORBIT Server";
     public string Author { get; init; } = "Chazut";
     public List<string>? Contributors { get; init; }
-    public SemVerVersion Version { get; init; } = new("3.5.0");
+    public SemVerVersion Version { get; init; } = new("3.6.0");
     public SemVerRange SptVersion { get; init; } = new("~4.1.0");
     public bool HasPrepatcher { get; init; }
     public List<string>? Incompatibilities { get; init; }

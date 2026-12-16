@@ -7,6 +7,7 @@
     <GotoSource Condition="'$(GotoSource)' == ''">../../Orbit/Tasks/Actions/GotoObjectiveAction.cs</GotoSource>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Navigation/LootProximity.cs" />
     <None Update="VoronImonADDYS.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Update="OldGasPaths.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="WoodsLakePaths.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -23,7 +24,7 @@
     <Compile Include="../../Orbit/Api/OrbitExtractionEvents.cs" />
     <Compile Include="../../Orbit/Api/OrbitDoorEvents.cs" />
     <Compile Include="../../Orbit/Navigation/HermeticSwitchRecovery.cs" />
-    <Compile Include="../../Orbit/Navigation/WoodsBunkerAccess.cs" />
+    <Compile Include="../../Orbit/Navigation/KeyedExfilAccess.cs" />
     <Compile Include="../../Orbit/Navigation/OldGasRailGate.cs" />
     <Compile Include="../../Orbit/Navigation/WoodsLakeRoute.cs" />
     <Compile Include="../../Orbit/Navigation/OperationProgress.cs" />
@@ -49,6 +50,7 @@
     <Compile Include="../../Orbit/Systems/AvoidPoints.cs" />
     <Compile Include="../../Orbit/Systems/WaypointSystem.LootEdge.cs" />
     <Compile Include="../../Orbit/Systems/DoorOpenRefusals.cs" />
+    <Compile Include="../../Orbit/Navigation/EscortProgress.cs" />
     <Compile Include="../../Orbit/Navigation/MemberWaypointRejections.cs" />
     <Compile Include="../../Orbit/Systems/OrbitMovementRecovery.cs" Link="OrbitMovementRecovery.cs" />
     <Compile Include="../NavigationHarness/Doubles.cs" Link="Doubles.cs" />

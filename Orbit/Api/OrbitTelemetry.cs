@@ -162,6 +162,9 @@ public static class OrbitTelemetry
             category = $"MultiStep: {operation.Definition.Name} ({operation.Index + 1}/{operation.Count}) {operation.Current.Label}";
         }
         if (agent.Squad?.CorpseEscort.IsWaitingInCover(agent) == true) category = "SquadCover";
+        if (loc == null && category.Length == 0 && obj.Status == ObjectiveStatus.None)
+            category = agent.Squad?.ConsecutiveDispatchFailures > 0 ? "NoReachableObjective" :
+                Orbit.Systems.WaypointSystem.EngagedLootSweep(agent.Squad) != null ? "SelectingLoot" : "AwaitingObjective";
         var x = loc?.Position.x ?? 0f;
         var y = loc?.Position.y ?? 0f;
         var z = loc?.Position.z ?? 0f;

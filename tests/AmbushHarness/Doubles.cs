@@ -212,7 +212,8 @@ namespace Orbit.Systems
         public Vector2Int GridSize=>_gridSize;
         public readonly struct ZoneAnchor(Vector3 position,string floorId,Vector3 center=default,float radius=80) { public readonly Vector3 Position=position,Center=center;public readonly string FloorId=floorId;public readonly float Radius=radius; }
         public List<ZoneAnchor> Anchors=new(){new(new(120,0,100),null,new(120,0,100),80)};
-        public List<ZoneAnchor> GetPositiveForceZoneAnchors(Squad squad)=>Anchors;
+        public IEnumerable<bool> ProbeZoneAnchors(Squad squad,List<ZoneAnchor> result)
+        { foreach(var anchor in Anchors){result.Add(anchor);yield return true;} }
         public List<Vector2Int> GetTopLootCells()=>[new(1,1)];
         public Vector3 CellToWorld(Vector2Int c)=>new(c.x*100,0,c.y*100);
         public float SumCellLootValue(Vector2Int c)=>100;

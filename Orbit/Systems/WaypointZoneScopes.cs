@@ -104,12 +104,15 @@ public partial class WaypointSystem
         string floor = null;
         foreach (var zone in _zones)
         {
-            if (string.IsNullOrEmpty(zone.Scope?.FloorId) || !zone.Scope.Allows(kind)) continue;
+            // An all-floor zone competes on strength too. Otherwise a distant base-only
+            // zone can rule out every upstairs target in the centre of the Resort.
+            if (zone.Scope == null || !zone.Scope.Allows(kind)) continue;
             // Use the closest point in this cell: a small zone near a cell corner still has a floor.
             var closest = new Vector2(Mathf.Clamp(zone.Coords.x, coords.x - .5f, coords.x + .5f),
                 Mathf.Clamp(zone.Coords.y, coords.y - .5f, coords.y + .5f));
             var strength = ZoneStrength(zone, closest);
-            if (strength <= best) continue;
+            if (strength <= 0f || strength < best) continue;
+            if (strength == best && !string.IsNullOrEmpty(floor)) continue;
             best = strength;
             floor = zone.Scope.FloorId;
         }
@@ -149,13 +152,20 @@ public partial class WaypointSystem
         public readonly float Radius = radius;
     }
 
-    private readonly List<Waypoint> _zoneAnchorCandidates = new();
-
     public List<ZoneAnchor> GetPositiveForceZoneAnchors(Squad squad)
     {
         var result = new List<ZoneAnchor>();
+        foreach (var _ in ProbeZoneAnchors(squad, result)) { }
+        return result;
+    }
+
+    // Each suspended squad owns its candidate list. Never retain a live cell enumerator
+    // across frames: pickups can disappear while another squad is being serviced.
+    internal IEnumerable<bool> ProbeZoneAnchors(Squad squad, List<ZoneAnchor> result)
+    {
+        var candidates = new List<Waypoint>();
         var kind = ZoneBotType.For(squad.Leader?.Bot);
-        foreach (var zone in _zones)
+        foreach (var zone in _zones.ToArray())
         {
             if (!zone.KillMains || (zone.Scope != null && !zone.Scope.Allows(kind))) continue;
             var floor = zone.Scope?.FloorId;
@@ -165,7 +175,7 @@ public partial class WaypointSystem
                 continue;
             }
             // Keep the actual floor's reachable POI as anchor. Sampling Y=0 can pick the wrong storey.
-            _zoneAnchorCandidates.Clear();
+            candidates.Clear();
             var radius = zone.Radius * ServerConfig.Zones.ZoneRadiusScale;
             var center = WorldToCell(zone.WorldPosition);
             var window = Mathf.CeilToInt(radius / _cellSize);
@@ -177,21 +187,21 @@ public partial class WaypointSystem
                     if (XzDistanceSqr(zone.WorldPosition, point.Position) > radius * radius) continue;
                     if (!MatchesZoneFloor(floor, point.Position)) continue;
                     if (!SquadCanUseWaypoint(squad, squad.Leader.Bot.Profile.Info.Settings.Role.IsPMC(), point)) continue;
-                    _zoneAnchorCandidates.Add(point);
+                    candidates.Add(point);
                 }
-            _zoneAnchorCandidates.Sort((a, b) => XzDistanceSqr(a.Position, zone.WorldPosition).CompareTo(XzDistanceSqr(b.Position, zone.WorldPosition)));
+            candidates.Sort((a, b) => XzDistanceSqr(a.Position, zone.WorldPosition).CompareTo(XzDistanceSqr(b.Position, zone.WorldPosition)));
             var found = false;
-            for (var i = 0; i < Math.Min(8, _zoneAnchorCandidates.Count); i++)
+            for (var i = 0; i < Math.Min(8, candidates.Count); i++)
             {
-                var point = _zoneAnchorCandidates[i];
-                if (!IsWaypointReachable(point, squad)) continue;
+                var point = candidates[i];
+                if (!IsWaypointReachable(point, squad)) { yield return false; continue; }
                 var anchorFloor = FloorCatalog.For(_zoneKey)?.Resolve(point.Position.x, point.Position.y, point.Position.z);
                 result.Add(new ZoneAnchor(point.Position, anchorFloor, zone.WorldPosition, zone.Radius * ServerConfig.Zones.ZoneRadiusScale));
                 found = true;
+                yield return true;
                 break;
             }
             if (!found) Log.Debug($"ZONE SCOPE: {squad} floor={floor} has no reachable kill anchor near {zone.WorldPosition}");
         }
-        return result;
     }
 }

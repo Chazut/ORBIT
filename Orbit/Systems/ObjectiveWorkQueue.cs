@@ -11,6 +11,7 @@ internal sealed class ObjectiveWorkQueue
     private readonly List<IObjectiveWork> _pending = new();
     private int _frame = -1;
     private IObjectiveWork _running;
+    internal IObjectiveWork Next => _pending.Count == 0 ? null : _pending[0];
     internal bool CanPump(int frame) => _frame != frame && _pending.Count != 0;
 
     internal bool TryTake(IObjectiveWork owner, int frame)

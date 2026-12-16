@@ -35,7 +35,7 @@ signatures.append('    private void TrackGhostPathInvalid(')
 if '    private bool ContinueSpawnEscape(' in source: signatures.append('    private bool ContinueSpawnEscape(')
 (Path(__file__).parent/'Navigation.Generated.cs').write_text('using Orbit.Entities;using Orbit.Helpers;using Orbit.Navigation;using UnityEngine;using UnityEngine.AI;namespace Orbit.Systems;public partial class MovementSystem {\n'+'\n'.join(extract(source,s) for s in signatures)+'\n}',encoding='utf-8')
 
-(Path(__file__).parent/'Awake.Generated.cs').write_text('using Orbit.Navigation;using Orbit.Entities;using Orbit.Helpers;using UnityEngine;using UnityEngine.AI;namespace Orbit.Systems;public partial class MovementSystem {\n'+'\n'.join(extract(source,s) for s in ['    private void UpdateMovement(', '    private static void HoldForDoorInteraction(', '    private static Vector2 CalcMoveDirection(', '    private void MoveRetry('])+'\n}',encoding='utf-8')
+(Path(__file__).parent/'Awake.Generated.cs').write_text('using Orbit.Navigation;using Orbit.Entities;using Orbit.Helpers;using UnityEngine;using UnityEngine.AI;namespace Orbit.Systems;public partial class MovementSystem {\n'+'\n'.join(extract(source,s) for s in ['    private void UpdateMovement(', '    private static void HoldForDoorInteraction(', '    private static Vector2 CalcMoveDirection(', '    private void MoveRetry(', '    private void RetryShortPath(', '    private static void FailStalledRoute('])+'\n}',encoding='utf-8')
 
 def historical(revision, file):
     return subprocess.check_output(['git', 'show', revision+':Orbit/Systems/'+file], cwd=root).decode('utf-8-sig')

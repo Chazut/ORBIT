@@ -127,7 +127,11 @@ internal static class KillCoverFallbackTests
             var t = Setup(); t.site.Kind = CampSiteKind.Extract; Wall(new(150, 0, 100));
             Physics.LinecastQuery = (eye, target) => target.x < eye.x - 1;
             var budget = new AmbushSearchBudget();
-            Check(Search(t.ws, t.squad, t.site, budget).HasValue && budget.Source == "geometry", "extract geometry fallback allows a lateral watch lane with no sight to the trigger");
+            Check(!Search(t.ws, t.squad, t.site, budget).HasValue, "Streets: a lateral lane beside a blind building cannot qualify an exit post");
+            t = Setup(); t.site.Kind = CampSiteKind.Extract; Wall(new(150, 0, 100));
+            Physics.LinecastQuery = (eye, target) => false;
+            budget = new AmbushSearchBudget();
+            Check(Search(t.ws, t.squad, t.site, budget).HasValue && budget.Source == "geometry", "extract geometry fallback accepts a visible exit");
             Physics.LinecastQuery = (eye, target) => true;
             budget = new AmbushSearchBudget();
             Check(!Search(t.ws, t.squad, t.site, budget).HasValue && budget.Rejected.ContainsKey("no visible extract approach"), "fully blind posts rejected without exhausting a frame");

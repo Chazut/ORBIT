@@ -18,7 +18,7 @@ public partial class WaypointSystem
         if (pick.Target is LootableContainer container && container != null
             && !LootVisibility.Check(pick.Position + Vector3.up, container, out var wall) && wall.collider != null)
             return false;
-        member.AccessRejectedPoiIds.RejectEdge(pick.Id, origin, Time.time);
+        member.AccessRejectedPoiIds.RejectEdge(pick.Id, origin, Time.time, pick.Position);
         return true;
     }
 
@@ -27,7 +27,7 @@ public partial class WaypointSystem
         if (!UsesDirectApproach(pick) || member.Objective.WallApproach != null
             || !member.Stuck.Recovery.WasRefusedAtEdge(member.Position, pick.Position)) return false;
 
-        member.AccessRejectedPoiIds.RejectEdge(pick.Id, member.Position, Time.time);
+        member.AccessRejectedPoiIds.RejectEdge(pick.Id, member.Position, Time.time, pick.Position);
         ReleaseClaim(pick.Id, member.Id);
         if (member.Squad != null && !CanSelectMemberDoorTarget(member.Squad, pick)) RejectMemberAnchor(member.Squad, pick);
         member.ArrivalFailures.Forget(pick.Id);

@@ -20,20 +20,21 @@ namespace UnityEngine {
  public enum QueryTriggerInteraction {Ignore}
  public static class Physics {
   public static float Slope,FloorY,Ceiling=float.PositiveInfinity;public static bool Floor=true,Blocked,FullBuffer;public static int Rays,Spheres,Overlaps;public static Func<Vector3,bool> FloorAt;
+  public static Func<Vector3,float,RaycastHit?> Support;
   public static Func<Vector3,bool> OccupiedAt;
   public static Func<Vector3,Vector3,bool> SegmentBlocked;
   public static Vector3 LastBottom,LastTop;public static float LastRadius;
   public static Vector3 Normal=>new Vector3(-Slope,1,0)*(1/MathF.Sqrt(1+Slope*Slope));
-  public static void Reset(){Slope=FloorY=0;Ceiling=float.PositiveInfinity;Floor=true;Blocked=FullBuffer=false;FloorAt=null;OccupiedAt=null;SegmentBlocked=null;Rays=Spheres=Overlaps=0;}
+  public static void Reset(){Slope=FloorY=0;Ceiling=float.PositiveInfinity;Floor=true;Blocked=FullBuffer=false;FloorAt=null;Support=null;OccupiedAt=null;SegmentBlocked=null;Rays=Spheres=Overlaps=0;}
   public static bool CheckSphere(Vector3 origin,float radius,int mask,QueryTriggerInteraction q) => Blocked || OccupiedAt?.Invoke(origin)==true;
   public static bool Raycast(Vector3 origin,Vector3 direction,float length,int mask,QueryTriggerInteraction q) => Raycast(origin,direction,out _,length,mask,q);
   public static bool Raycast(Vector3 origin,Vector3 direction,out RaycastHit hit,float length,int mask,QueryTriggerInteraction q) {
-   Rays++;hit=default;if(!Floor||FloorAt?.Invoke(origin)==false)return false;
+   Rays++;if(Support!=null){var h=Support(origin,0);hit=h??default;return h.HasValue&&hit.distance<=length;}hit=default;if(!Floor||FloorAt?.Invoke(origin)==false)return false;
    float floor=FloorY+Slope*origin.x,t=origin.y-floor;if(t<0||t>length)return false;
    hit=new(){point=new(origin.x,floor,origin.z),normal=Normal,distance=t};return true;
   }
   public static bool SphereCast(Vector3 origin,float radius,Vector3 direction,out RaycastHit hit,float length,int mask,QueryTriggerInteraction q) {
-   Spheres++;hit=default;if(!Floor||FloorAt?.Invoke(origin)==false)return false;
+   Spheres++;if(Support!=null){var h=Support(origin,radius);hit=h??default;return h.HasValue&&hit.distance<=length;}hit=default;if(!Floor||FloorAt?.Invoke(origin)==false)return false;
    var n=Normal;float floor=FloorY+Slope*origin.x,t=origin.y-floor-radius/n.y;if(t<0||t>length)return false;
    var center=origin+direction*t;hit=new(){distance=t,normal=n,point=center-n*radius};return true;
   }

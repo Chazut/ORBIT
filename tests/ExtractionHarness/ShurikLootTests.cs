@@ -8,6 +8,16 @@ internal static class ShurikLootTests
     internal static void Run(Action<bool,string> Check)
     {
         // Woods, Shurik, container 145. Replay all recorded refusal times and origins.
+        var ledge = new MemberWaypointRejections();
+        var feet = new Vector3(1, 1, 1);
+        var paper = new Vector3(3, 3, 3);
+        Check(ledge.RejectEdge(466, feet, 474, paper) && !ledge.RejectEdge(466, feet, 475, paper) &&
+              !ledge.BlockedApproach(466, feet, 476), "a single refusal is temporary");
+        Check(!ledge.Contains(466, feet, 484) && ledge.RejectEdge(466, feet, 485, paper) &&
+              ledge.BlockedApproach(466, feet, 681), "Customs paper stops pinning the full sweep on the second refusal");
+        Check(!ledge.BlockedApproach(466, new Vector3(8, 1, 1), 681), "a different approach remains eligible");
+        ledge.AccessOpenedNear(paper);
+        Check(!ledge.Contains(466,feet,682), "nearby door reopens the approach");
         var failures = new MemberWaypointRejections();
         var previous = new MemberWaypointRejections();
         var target = new Vector3(-705, 8, 100);

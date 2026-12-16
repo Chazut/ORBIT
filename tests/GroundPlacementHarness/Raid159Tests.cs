@@ -18,6 +18,19 @@ internal static class Raid159Tests
    Singleton<BotRoster>.Instance.Agents[a.Bot]=a;return a;}
   var before=Fresh();before.Bot.Mover.NativeTick();check((before.Position-spawn).sqrMagnitude<.01f,"engine control reproduces 387m spawn teleport");
   if(!baseline){new OrbitMoverHandoffFallbackPatch().Enable();new OrbitMoverHandoffLinkedPatch().Enable();}
+  if (!baseline)
+  {
+   // Shuai_Ge on Streets, frame 34693. No layer has acquired movement yet.
+   var a=Fresh();a.IsActive=false;
+   var ground=new Vector3(-174.29f,.94f,107.64f);a.Bot.GetPlayer.Position=ground;
+   Physics.FloorY=ground.y;a.Bot.Mover._prevSuccessLinkedFrom=default;
+   a.Bot.Mover._linkedToNavmeshInitially=false;
+   NavMesh.Sampler=(p,r)=>r>=100?new Vector3(ground.x,34.57f,ground.z):null;
+   a.Bot.Mover.NativeTick();
+   check((a.Position-ground).sqrMagnitude<.01f,"initial unlinked frame rejects a remote roof");
+   NavMesh.Sampler=null;a.Bot.Mover.LinkWorks=true;a.Bot.Mover.SetPlayerToNavMesh(ground);
+   check(!a.Stuck.Recovery.HandoffPending,"first local native link ends spawn protection");
+  }
   foreach(var mode in new[]{"no-floor","no-navmesh","airborne"})
   {
    var a=Fresh();if(mode=="no-floor")Physics.Floor=false;

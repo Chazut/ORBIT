@@ -93,7 +93,7 @@ namespace Orbit.Systems
 
 namespace Orbit.Systems
 {
-    internal static class WoodsBunkerAccess
+    internal static class KeyedExfilAccess
     {
         internal static bool Applies(Waypoint w) => false;
         internal static bool Accepted(Squad s, object exfil) => false;

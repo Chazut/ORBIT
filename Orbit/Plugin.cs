@@ -40,10 +40,10 @@ public class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.chazut.orbit";
     public const string PluginName = "ORBIT";
-    public const string OrbitVersion = "3.5.0";
-    public const string ReleaseVersion = "3.5.0";
+    public const string OrbitVersion = "3.6.0";
+    public const string ReleaseVersion = "3.6.0";
 
-    internal static bool CometLoaded { get; private set; }
+    internal static PatrolHandoff TacticalHandoff { get; private set; } = new(false, null);
     public static ManualLogSource LogSource;
 
     // ╔══════════════════════════════════════════════════════════════╗
@@ -98,7 +98,9 @@ public class Plugin : BaseUnityPlugin
     {
         // Wait until the chainloader has also registered legacy addons depending
         // on ORBIT, so an upgrade cannot initialize two transports.
-        CometLoaded = Chainloader.PluginInfos.ContainsKey("com.chazut.comet");
+        Chainloader.PluginInfos.TryGetValue("me.sol.sain", out var sain);
+        TacticalHandoff = PatrolHandoff.Bind(Chainloader.PluginInfos.ContainsKey("com.chazut.comet"),
+            sain?.Instance?.GetType().Assembly.GetType("SAIN.Interop.SAINExternal"));
         _embeddedFika.Start(Chainloader.PluginInfos.ContainsKey("com.fika.core"),
             Chainloader.PluginInfos.ContainsKey("com.chazut.orbit.fika"),
             () => EmbeddedFika.Load(typeof(Plugin).Assembly, "ORBIT.Fika.Integration.dll", "Orbit.Fika.OrbitFikaPlugin"),
@@ -197,6 +199,7 @@ public class Plugin : BaseUnityPlugin
         EnableSafe(new DormantGroundCollisionPatch());
         EnableSafe(new DormantAvoidDangerBypassPatch());
         EnableSafe(new DormantBoarAvoidDangerBypassPatch());
+        EnableSafe(new ParkedBtrPatch());
 
         // Inventory subsystem patches
         EnableSafe(new AirdropLandedPatch());
@@ -213,7 +216,7 @@ public class Plugin : BaseUnityPlugin
         // BSG layer bypasses
         EnableSafe(new AssaultEnemyFarBypassPatch());  // takes over scavs at long range
         EnableSafe(new ExfilLayerBypassPatch());       // high-priority layer (79) that strands bots near exfils
-        if (CometLoaded) EnableSafe(new ManagedLayerSelectionPatch());
+        if (TacticalHandoff.Installed) EnableSafe(new ManagedLayerSelectionPatch());
         EnableSafe(new PtrlBirdEyeBypassPatch());      // splits Bird Eye away from the Goons
 
         // Faction behaviour now lives server-side (ORBIT server mod, web UI at /orbit) so it applies
@@ -272,12 +275,12 @@ public class Plugin : BaseUnityPlugin
         // remain excluded by role. Keep native LootPatrol on these shared brains for excluded bots.
         // SPT also hands player scavs (role assault) the Killa brain (bot.json playerScavBrainType,
         // Interchange weight 1 of 6), so ORBIT registers on it too; the real Killa stays excluded by role.
+        brains.Add(nameof(BsgBrain.Killa));
         brains.Add(nameof(BsgBrain.ExUsec));
         brains.Add(nameof(BsgBrain.BossGluhar));
         brains.Add(nameof(BsgBrain.FollowerGluharScout));
-        brains.Add(nameof(BsgBrain.Killa));
         BrainManager.AddCustomLayer(typeof(OrbitBrainLayer), brains, 19);
-        if (CometLoaded) BrainManager.AddCustomLayer(typeof(OrbitTreatmentLayer), brains, 0);
+        if (TacticalHandoff.Installed) BrainManager.AddCustomLayer(typeof(OrbitTreatmentLayer), brains, 0);
 
         Log.Always($"ORBIT {ReleaseVersion} fully loaded, BrainManager wired");
     }

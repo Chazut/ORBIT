@@ -13,6 +13,7 @@
     <Compile Include="$(SpawnSource)" Link="Spawn.cs" Condition="'$(SpawnSource)' != ''" />
     <Compile Include="../../Orbit.Server/Config/OrbitServerConfig.cs" Link="OrbitServerConfig.cs" />
     <Compile Include="$(EncounterSource)" Link="Encounters.cs" />
+    <Compile Include="../../Orbit/Systems/DormancySystem.AwakeLimit.cs" Link="AwakeLimit.cs" />
     <Compile Include="../../Orbit/Systems/GhostSleepPlan.cs" Link="GhostSleepPlan.cs" />
     <Compile Include="../../Orbit/Systems/GhostBodyTransition.cs" Link="GhostBodyTransition.cs" />
     <Compile Include="../../Orbit/Looting/OrbitLootHandler.Ghost.cs" Link="LootHandoff.cs" />

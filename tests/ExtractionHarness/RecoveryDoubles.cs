@@ -62,7 +62,7 @@ namespace Orbit.Entities
         public Vector3 IdleRescueAnchor;public float IdleRescueSince=-1,IdleRescueLastMovingAt=-1;
     }
     public partial class Agent { public Stuck Stuck=new(); }
-    public partial class Squad { public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; public void ReleaseIslandPin(){ConsecutiveDispatchFailures=0;NextDispatchAttemptAt=0f;} }
+    public partial class Squad { public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; }
     public partial class Bot {public bool IsDead;}
     public class MovementContext
     {

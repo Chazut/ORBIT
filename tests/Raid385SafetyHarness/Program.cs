@@ -13,8 +13,8 @@ memory.Reject(1300,origin,334);var second=new MemberWaypointRejections();Check(!
 memory.DoorOpened(1300);Check(memory.Contains(1300,origin,335),"unrelated door change does not clear unreachable failure");
 memory.Reject(12,origin,330,true);memory.DoorOpened(12);Check(!memory.Contains(12,origin,331),"physical unlock immediately clears door refusal");
 var excluded=new HashSet<int>{777};memory.AddTo(excluded,origin,331);Check(excluded.SetEquals(new[]{777,1300}),"union preserves caller excludes");
-for(int i=0;i<80;i++)memory.Reject(2000+i,origin,340+i*.01f);
-excluded.Clear();memory.AddTo(excluded,origin,341);Check(excluded.Count==64,"bounded per-member memory");
+for(int i=0;i<220;i++)memory.Reject(2000+i,origin,340+i*.003f);
+excluded.Clear();memory.AddTo(excluded,origin,341);Check(excluded.Count==192 && excluded.Contains(2219) && !excluded.Contains(2000),"bounded per-member memory");
 excluded.Clear();memory.AddTo(excluded,origin,400);Check(excluded.Count==0,"expiry prunes retained entries");
 var half=new Vector3(1,1,1);
 Check(MineSegmentBox.Intersects(new(-2,0,0),new(2,0,0),half),"crossing route rejected even with both endpoints outside");

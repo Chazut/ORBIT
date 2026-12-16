@@ -61,7 +61,7 @@ public partial class WaypointSystem
         }
     }
 
-    private void CancelMemberAccess(Agent member)
+    internal void CancelMemberAccess(Agent member)
     {
         if (_memberAccess.Remove(member, out var search)) CancelFrameSearch(search);
     }
@@ -88,10 +88,10 @@ public partial class WaypointSystem
         pending = false;
         var squad = member.Squad;
         if (squad?.ExtractRequested == true && ReferenceEquals(pick, squad.Objective.Location)
-            && WoodsBunkerAccess.Applies(pick) && WoodsBunkerAccess.Accepted(squad, null))
+            && KeyedExfilAccess.Applies(pick) && KeyedExfilAccess.Accepted(squad, null))
         {
             CancelMemberAccess(member);
-            if (!squad.CompletedPoiIds.Contains(pick.Id) && WoodsBunkerAccess.Available(pick)) return true;
+            if (!squad.CompletedPoiIds.Contains(pick.Id) && KeyedExfilAccess.Available(pick)) return true;
             RejectMemberAnchor(squad, pick);
             return false;
         }
@@ -106,7 +106,7 @@ public partial class WaypointSystem
             foreach(var door in pick.LockedDoorsOnPath)if(door!=null&&door.DoorState==EFT.Interactive.EDoorState.Locked){open=false;break;}
             if(open)member.AccessRejectedPoiIds.DoorOpened(pick.Id);
         }
-        if (member.AccessRejectedPoiIds.Contains(pick.Id, member.Position, Time.time))
+        if (MemberRejected(member, pick))
         {
             CancelMemberAccess(member);
             if (member.Squad != null && !CanSelectMemberDoorTarget(member.Squad, pick))

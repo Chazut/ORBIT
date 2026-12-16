@@ -23,6 +23,7 @@ public partial class MovementSystem
         else
         {
             agent.Movement.Failures.FailedRoute(agent.Position);
+            ReplanOrphanedLoot(agent);
             ResetPath(agent, MovementStatus.Failed);
             // Feed the existing paced, supported-landing search. It rechecks combat,
             // visibility, physics and connectivity before allowing any local rescue.

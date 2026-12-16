@@ -18,6 +18,17 @@ public partial class WaypointSystem
         return null;
     }
 
+    internal bool CoveredByMainRoll(Squad squad, Waypoint point)
+    {
+        if (squad?.MainObjectives == null || point.Category is not (WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot))
+            return false;
+        foreach (var main in squad.MainObjectives)
+            if (main.Type == MainObjectiveType.LootValue && !main.Completed
+                && (main.FullLootSweep || main.LootValueEnteredAt > 0f)
+                && main.CellCoords == WorldToCell(point.Position)) return true;
+        return false;
+    }
+
     internal bool ReservedForFullLootSweep(Squad squad, Waypoint point)
     {
         if (squad?.MainObjectives == null || point.Category is not (WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot))
@@ -40,6 +51,7 @@ public partial class WaypointSystem
                     && (!IsSquadPmc(squad) || !MultiStepAccess.CanForceUnlock(door))) return false;
         foreach (var member in squad.Members)
             if (member?.Bot != null && !member.Bot.IsDead && !member.ValueSkippedPoiIds.Contains(point.Id)
+                && !member.AccessRejectedPoiIds.BlockedApproach(point.Id, member.Position, Time.time)
                 && GotoObjectiveAction.IsLootableForAgent(member, point)) return true;
         return false;
     }

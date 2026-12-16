@@ -22,11 +22,11 @@ internal static class CottageSafeAccess
         if (job.Current != point || order.Location != point || order.RoomLootTarget != point
             || !Matches(job.Door, safe)) return false;
         var feet = actor.Position;
-        var offset = LootVisibility.ItemPosition(safe) - feet;
         // If the map exposes only recorded door access, use the physical floor and reach.
         // The session still checks structural occlusion before each interaction.
-        return (order.RoomLootStand?.Invoke(feet) ?? System.Math.Abs(offset.y) <= 2.1f)
-            && offset.sqrMagnitude <= WallLootApproach.ContainerReach * WallLootApproach.ContainerReach;
+        var offset = LootVisibility.ItemPosition(safe) - feet;
+        return (order.RoomLootStand?.Invoke(feet) ?? System.Math.Abs(offset.y) <= LootProximity.MaxHeight)
+            && offset.sqrMagnitude <= LootProximity.NavSnapRadius * LootProximity.NavSnapRadius;
     }
 
     // Both EFT operations can finish several frames after the request. Read the actual

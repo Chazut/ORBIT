@@ -10,7 +10,7 @@ namespace Orbit.Systems;
 // Shared by spawn and later travel recovery, so neither can skip an unfinished nearby search.
 internal sealed class LocalEscapeSearch
 {
-    internal bool Active, Complete, HasBest;
+    internal bool Active, Complete, HasBest, WithoutObjective;
     internal Vector3 Origin, Best;
     internal float BestDistance, LastUsed, CompletedAt;
     internal int Cursor, ReferenceCount;
@@ -79,8 +79,22 @@ public partial class MovementSystem
             var delay = progress.Fail(Time.time);
             agent.Stuck.LocalEscape.Reset();
             CancelSpawnWaypointSearch(agent);
+            ReplanOrphanedLoot(agent);
             Log.Info($"{agent} RESCUE VERIFY: no-progress objective={goal?.Id ?? -1} status={objective?.Status} travelled={progress.Distance:F1}m failures={progress.Failures} retryIn={delay:F0}s");
         }
+    }
+
+    // A failed guard walk after the last pickup has no personal waypoint
+    // left to invalidate. Do not spend the original travel budget standing still.
+    internal static void ReplanOrphanedLoot(Agent agent)
+    {
+        if (agent.Objective?.Location != null || agent.Objective?.Status != ObjectiveStatus.None
+            || agent.UnlockedRooms != null || agent.SoloExtractRequested
+            || agent.Squad is not { Size: 1, ExtractRequested: false } squad
+            || squad.Objective.Location?.Category is not (WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot)
+            || agent.Bot.Memory.GoalEnemy != null || agent.Bot.Memory.IsUnderFire) return;
+        agent.Guard.CoverPoint = null;
+        squad.Objective.RepickRequested = true;
     }
 
     private void RefreshEscapeBudget()
@@ -105,6 +119,7 @@ public partial class MovementSystem
         var search = agent.Stuck.LocalEscape;
         search.Reset();
         search.Active = true;
+        search.WithoutObjective = !objective.HasValue;
         search.Origin = agent.Position;
         // The objective remains useful when reachable, but it is not the only proof of an onward route.
         if (objective.HasValue) AddEscapeReference(search, objective.Value, true);
@@ -143,7 +158,7 @@ public partial class MovementSystem
         destination = default;
         if (!agent.Stuck.Recovery.Progress.CanAttempt(Time.time)) return EscapeResult.Pending;
         var search = agent.Stuck.LocalEscape;
-        if (!search.Active || (agent.Position - search.Origin).sqrMagnitude > 9f
+        if (!search.Active || search.WithoutObjective != !objective.HasValue || (agent.Position - search.Origin).sqrMagnitude > 9f
             || Time.time - search.LastUsed > 10f || search.Complete && Time.time - search.CompletedAt >= 5f)
             BeginEscapeSearch(agent, objective);
         search.LastUsed = Time.time;
@@ -156,6 +171,21 @@ public partial class MovementSystem
         }
         if (!TeleportSafe(agent, _humanPlayers)) return EscapeResult.Pending;
         RefreshEscapeBudget();
+        // Before searching for a better landing, require evidence that the current
+        // one cannot reach any external reference. Share the existing path budget.
+        if (!objective.HasValue && search.Cursor == 0)
+        {
+            if (_escapePaths + search.ReferenceCount * PartialPathChain.MaxQueries > EscapeQueryBudget) return EscapeResult.Pending;
+            for (int i = 0; i < search.ReferenceCount; i++)
+            {
+                var complete = IsPathComplete(agent.Position, search.References[i]);
+                _escapePaths += _rescueQueries;
+                if (!complete) continue;
+                search.Complete = true;
+                search.CompletedAt = Time.time;
+                return EscapeResult.Exhausted;
+            }
+        }
         var sampled = 0;
         var rejectedSurface = 0;
         var rejectedSafety = 0;

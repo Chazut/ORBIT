@@ -183,6 +183,7 @@ public static class ServerConfig
         [JsonProperty("dormant_others")] public bool DormantOthers = true;
         [JsonProperty("full_sleep")] public bool FullSleep = true;
         [JsonProperty("min_awake_bots")] public int MinAwakeBots = 6;
+        [JsonProperty("max_awake_bots")] public int MaxAwakeBots = 0;
         [JsonProperty("sleep_distance")] public float SleepDistance = 250f;
         [JsonProperty("wake_distance")] public float WakeDistance = 200f;
         [JsonProperty("hostile_wake_distance")] public float HostileWakeDistance = 75f;
