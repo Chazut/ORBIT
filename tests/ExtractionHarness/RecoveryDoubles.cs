@@ -85,7 +85,8 @@ namespace Orbit.Systems
     {
         private static bool IsNativeTraversal(Player player) => player.MovementContext.InNativeTraversal;
         private readonly WaypointSystem _waypointSystem=new();
-        private bool IsPathComplete(Vector3 a,Vector3 b)=>NavMesh.CalculatePath(a,b,NavMesh.AllAreas,_rescuePath)&&_rescuePath.status==NavMeshPathStatus.PathComplete;
+        private bool IsPathComplete(Vector3 a,Vector3 b){var ok=NavMesh.CalculatePath(a,b,NavMesh.AllAreas,_rescuePath);_rescueStatus=_rescuePath.status;_rescueQueries=1;return ok&&_rescueStatus==NavMeshPathStatus.PathComplete;}
+        private NavMeshPathStatus _rescueStatus;private int _rescueQueries;
         private readonly NavMeshPath _rescuePath=new();
         private readonly List<Player> _humanPlayers=new();
         private static LayerMask TeleportVisLayerMask=new(){value=1};

@@ -134,14 +134,22 @@ public class Squad(int id, float[] taskScores, int targetMembersCount) : Entity(
 
     /// <summary>
     /// How many consecutive times AssignNewObjective came back null (no eligible POI anywhere reachable from
-    /// this squad). Reset whenever a member actually reaches an objective. Past a small threshold the squad
-    /// is treated as 'islanded' and pinned to its current cell so it stops ping-ponging unreachable
-    /// objectives.
+    /// this squad). Past a small threshold the squad is treated as 'islanded' and pinned to its current cell
+    /// so it stops ping-ponging unreachable objectives. The pin is a verdict on the place the failures
+    /// happened: a successful dispatch or the leader leaving <see cref="FailedDispatchPosition"/>
+    /// (<see cref="ReleaseIslandPin"/>) clears it.
     /// </summary>
     public int ConsecutiveDispatchFailures;
     public float NextDispatchAttemptAt;
     public bool FailedDispatchWasExtract;
     public Vector3 FailedDispatchPosition;
+
+    /// <summary>Drops the islanded pin and the dispatch backoff, so the next pick searches beyond the own cell again.</summary>
+    public void ReleaseIslandPin()
+    {
+        ConsecutiveDispatchFailures = 0;
+        NextDispatchAttemptAt = 0f;
+    }
 
     /// <summary>
     /// How many consecutive times every squad member arrived at the "all members failed their objective

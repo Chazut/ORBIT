@@ -38,24 +38,42 @@ NavMesh.Sampler=(p,r)=>new Vector3(0,8,0);Check(!ExfilNavigation.TryApproachPoin
 NavMesh.Sampler=(p,r)=>new Vector3(100,0,0);Check(!ExfilNavigation.TryApproachPoint(exit,out _),"distant mesh rejected");
 NavMesh.Sampler=(p,r)=>new Vector3(12,0,0);DangerZones.Dangerous=true;Check(!ExfilNavigation.TryApproachPoint(exit,out _),"minefield rejected");DangerZones.Dangerous=false;
 exit.Collider=null;var before=NavMesh.Queries;Check(!ExfilNavigation.TryApproachPoint(exit,out _)&&before==NavMesh.Queries,"missing collider does no probe");
-var wp=new WaypointSystem();var squad=new Squad();
+// Every path costs `legs` queries (a chained long route); dispatch runs one query per queue step.
+var frames=0;WaypointSystem wp;Squad squad;
+foreach(var legs in new[]{1,4})
+{
+wp=new WaypointSystem{Legs=legs};squad=new Squad();
 for(int x=0,id=1;x<3;x++)for(int y=0;y<3;y++)for(int n=0;n<12;n++)wp.Add(id++,new(x,y));
-var frames=0;
+frames=0;
 do {
  Time.frameCount++;Time.time+=.02f;var previous=wp.Queries;
  var result=wp.RequestForInvestigation(squad,new(1,0,1));
  // Other callers pump in the same frame, sharing the original budget.
  wp.PumpFrameSearches();wp.PumpFrameSearches();
- Check(wp.Queries-previous<=4,"at most four path queries per frame, including repeated pumps");
+ Check(wp.Queries-previous<=4,$"at most four path queries per frame, including repeated pumps (legs={legs})");
  Check(result==null,"unreachable investigation has no false result");
- if(++frames>200)throw new Exception("investigation did not finish");
+ if(++frames>800)throw new Exception("investigation did not finish");
 } while(wp.DispatchPending(squad));
-Check(wp.Queries==108&&frames>26,"all 108 paths spread across frames");
+Check(wp.Queries==108*legs&&frames>27*legs-1,$"all 108 paths spread across frames (legs={legs})");
+}
 wp=new(){Reachable=true};wp.Add(1,new(1,1));squad=new();
 Time.frameCount++;wp.RequestForInvestigation(squad,new(1,0,1));
 wp.Claim(1);Waypoint picked=null;
 for(int i=0;i<10;i++){Time.frameCount++;picked=wp.RequestForInvestigation(squad,new(1,0,1));if(!wp.DispatchPending(squad))break;}
 Check(picked==null,"live claim prevents returning stale async result");
+// Interchange 2026-12-14: a local-only squad whose own and neighbouring cells hold nothing reachable looks
+// outward once per pin cycle (the third consecutive failure), nearest ring first, instead of idling all raid.
+Waypoint Near(WaypointSystem w,Squad s){Waypoint r=null;for(int i=0;i<40;i++){Time.frameCount++;r=w.RequestNear(s,new(0,0,0),null);if(!w.DispatchPending(s))break;}return r;}
+foreach(var islanded in new[]{false,true})
+{
+    foreach(var failures in new[]{0,2,3,4})
+    {
+        wp=new(){Reachable=true,Islanded=islanded};wp.Add(7,new(2,2));squad=new(){ConsecutiveDispatchFailures=failures};
+        Log.Messages.Clear();var far=Near(wp,squad);
+        Check((far?.Id==7)==(failures==3),$"outward search only on the third failure (islanded={islanded}, failures={failures})");
+        Check(Log.Messages.Any(m=>m.Contains("local area exhausted"))==(failures==3),"outward search is logged once");
+    }
+}
 Console.WriteLine($"PASS {checks} raid231 extraction/navigation/dispatch checks; 108 paths took {frames} frames");
 var observer=new EFT.BotOwner();var enemy=new EnemyInfo{Owner=observer,Person=new(){Position=new(0,0,1)}};observer.Memory.GoalEnemy=enemy;
 var manager=new VisionManager();var sain=new VisionBot{BotOwner=observer};sain.EnemyController.Enemies["enemy"]=new VisionEnemy();manager.Bots["observer"]=sain;

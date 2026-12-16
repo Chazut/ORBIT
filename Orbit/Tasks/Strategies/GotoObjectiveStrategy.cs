@@ -1760,6 +1760,11 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
     {
         if (waypointSystem.DispatchPending(squad)) completedCurrent |= squad.PendingDispatchCompletedCurrent;
         using var timing = PerformanceJournal.Measure(TransitionPhase.StrategySelection, "strategy-operation", "AssignNewObjective", squad.Id);
+        // The islanded pin belongs to the place of the failures. A leader that left it (a fight, a push,
+        // another system's relocation) searches beyond its own cell again.
+        if (squad.ConsecutiveDispatchFailures > 0
+            && (squad.Leader.Bot.Position - squad.FailedDispatchPosition).sqrMagnitude >= 9f)
+            squad.ReleaseIslandPin();
         // A null result must not rescan every cell on every strategy tick. Real movement or a new
         // extraction request can bypass the short backoff; an unchanged failure cannot.
         if (Time.time < squad.NextDispatchAttemptAt
