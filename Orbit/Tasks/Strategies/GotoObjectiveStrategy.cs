@@ -242,6 +242,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
 
             var escortingCorpse = squad.CorpseEscort.Maintain(squad, waypointSystem, SquadAnyMemberInCombat(squad));
             if (TryContinueLootExtractSweep(squad)) continue;
+            if (TryHandleExtractionRally(squad)) continue;
 
             // Extract interrupt: bee-line to the exfil the instant ExtractRequested is set, rather than letting
             // the squad finish (and wait out) its current objective first. Gated on an eligible exfil existing
@@ -779,6 +780,27 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
         return true;
     }
 
+    // Supporters follow the caller through the grace window. Keep the extraction request
+    // without replacing the rally with an exit that the next tick would immediately discard.
+    private bool TryHandleExtractionRally(Squad squad)
+    {
+        if (!squad.ExtractRequested || squad.CombatCallerWaypoint == null
+            || !ReferenceEquals(squad.Objective.Location, squad.CombatCallerWaypoint)) return false;
+
+        if (squad.CombatCallerMemberIdx >= 0)
+        {
+            UpdateAgents(squad, out _);
+        }
+        else
+        {
+            // A car may have departed during combat. Recheck availability via normal dispatch.
+            // A pending path search must never point the group back at the former caller.
+            squad.Objective.Location = null;
+            AssignNewObjective(squad);
+        }
+        return true;
+    }
+
     private bool HasReadyUnlockedRoom(Squad squad)
     {
         foreach (var member in squad.Members)
@@ -837,6 +859,8 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
             // member has a live SAIN sequence we'd queue a stale destination behind. Only non-combat members
             // are eligible supporters.
             if (squad.CombatCallerMemberIdx == i) continue;
+            // Let the active extraction action finish its countdown or abandon an unavailable exit.
+            if (squad.CombatCallerMemberIdx >= 0 && agentObjective.Status == ObjectiveStatus.Extracting) continue;
             var memberBot = agent.Bot;
             if (squad.CombatCallerMemberIdx >= 0
                 && memberBot?.Memory != null
