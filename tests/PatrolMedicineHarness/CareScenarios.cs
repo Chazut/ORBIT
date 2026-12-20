@@ -11,8 +11,75 @@ using UnityEngine.AI;
 
 internal static class CareScenarios
 {
+    private static void CheckMedicalHands(Action<bool,string> check)
+    {
+        var a = new Agent();
+        var care = a.PatrolCare;
+        var meds = a.Bot.Medecine;
+        var selector = a.Bot.WeaponManager.Selector;
+        var kit = new Meds { MedKitComponent = new(80, 50) };
+        var inventory = a.Player.InventoryController;
+        inventory.Items.Add(kit);
+        a.Player.HealthController.Parts[(int)EBodyPart.Head] = (34, 35);
+        care.Check(a, 0);
+        check(care.OwnsTreatment && meds.FirstAid.CurUsingMeds == kit, "Customs patrol starts first aid on Head");
+        var hands = new EFT.Player.MedsController { Item = kit };
+        a.Player.HandsController = hands;
+        a.Player.HealthController.Parts[(int)EBodyPart.Head] = (35, 35);
+        int now = 0;
+        void Wait(int seconds)
+        {
+            for (int i = 0; i < seconds; i++)
+            {
+                care.ObserveHands(meds.Using, a.Player.HandsController is EFT.Player.MedsController);
+                care.Check(a, ++now);
+            }
+        }
+        meds.Using = true;
+        Wait(10);
+        meds.Using = meds.FirstAid.Using = false;
+        hands.Callback = new();
+        Wait(10);
+        hands.Callback = null;
+        inventory.HasEvents = true;
+        Wait(10);
+        inventory.HasEvents = false;
+        inventory.Blocked = true;
+        Wait(10);
+        inventory.Blocked = false;
+        a.Bot.Memory.HaveEnemy = true;
+        Wait(10);
+        a.Bot.Memory.HaveEnemy = false;
+        selector.IsChanging = true;
+        Wait(10);
+        selector.IsChanging = false;
+        hands.Item = new();
+        Wait(10);
+        hands.Item = kit;
+        Wait(5);
+        a.Player.HandsController = new EFT.Player.MedsController { Item = kit };
+        Wait(6);
+        check(selector.Draws == 0, "active treatment, native callback, inventory, combat, selector or changed kit prevent a redraw");
+        Wait(1);
+        check(selector.Draws == 1 && care.OwnsTreatment, "stable idle kit requests a redraw without claiming it completed");
+        Wait(35);
+        check(selector.Draws == 2 && care.OwnsTreatment, "failed restoration stays bounded even with the same controller");
+        a.Player.HandsController = new EFT.Hands();
+        Wait(2);
+        check(!care.OwnsTreatment && meds.FirstAid.Calls == 1, "actual controller change releases treatment without a second dressing");
+
+        a.Player.HealthController.Parts[(int)EBodyPart.Head] = (34, 35);
+        Wait(1);
+        meds.FirstAid.Using = false;
+        a.Player.HandsController = hands;
+        care.Release();
+        Wait(10);
+        check(selector.Draws == 2, "a handoff revokes authority to redraw");
+    }
+
     internal static void Run(Action<bool,string> check)
     {
+        CheckMedicalHands(check);
         var patient = new Agent();
         var care = patient.PatrolCare;
         var health = patient.Player.HealthController;

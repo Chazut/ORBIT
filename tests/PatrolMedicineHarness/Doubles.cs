@@ -41,17 +41,38 @@ namespace EFT.InventoryLogic
     public class Stimulator : Meds { }
     public class Inventory
     {
+        public bool Blocked, HasEvents;
+        public bool IsInventoryBlocked() => Blocked;
+        public Inventory Equipment => this;
+        public Inventory GetSlot(int slot) => this;
+        public Weapon ContainedItem = new();
         public List<Meds> Items = new();
         public int Scans;
         public void GetAcceptableItemsNonAlloc<T>(int[] slots, List<Meds> target)
         { if (target.Count != 0) throw new Exception("Stale items"); Scans++; target.AddRange(Items); }
     }
+    public class Weapon { }
 }
 namespace EFT
 {
+    public enum EBotState { Active, Disposed }
     public class Sensor { public UnityEngine.Vector3 HeadPoint = UnityEngine.Vector3.up * 1.55f; }
     public class Hands { public bool IsHandsProcessing() => false; }
-    public class Player { public UnityEngine.Vector3 Velocity; public Health HealthController = new(); public Inventory InventoryController = new(); public Hands HandsController = new(); }
+    public class Player
+    {
+        public UnityEngine.Vector3 Velocity;
+        public Health HealthController = new();
+        public Inventory InventoryController = new();
+        public Inventory Inventory => InventoryController;
+        public Hands HandsController = new();
+        public class MedsController : Hands, Ballistics.IMedsController
+        {
+            public bool Destroyed;
+            public object CurrentHandsOperation = new(), Callback;
+            public Meds Item;
+            public object GetOnUsedCallback() => Callback;
+        }
+    }
     public class MedAction
     {
         public bool Ready = true, Using;
@@ -67,6 +88,11 @@ namespace EFT
     }
     public class Node
     {
+        public bool HaveEnemy, IsChanging, IsWeaponReady = true;
+        public int _mainWeapon, Draws;
+        public Node Selector => this;
+        public void UpdateWeaponsList() { }
+        public bool TryChangeToSlot(int slot, bool main) { Draws++; return true; }
         public Node FileSettings => this; public Node Mind => this;
         public bool CAN_USE_MEDS = true, Using, IsVisible, Shooting, IsUnderFire, Reloading, ThrowindNow, Interacting;
         public bool HaveSeen;
@@ -77,6 +103,9 @@ namespace EFT
     }
     public class Bot
     { public Sensor LookSensor = new();
+      public EBotState BotState = EBotState.Active;
+      public Bot gameObject => this;
+      public bool activeInHierarchy = true;
       public void SetPose(float pose) { LookSensor.HeadPoint = UnityEngine.Vector3.up * 1.05f; }
       public Node Settings = new(), Medecine = new(), Memory = new(), ShootData = new(), WeaponManager = new(), DoorOpener = new(); }
 }
@@ -95,4 +124,6 @@ namespace Orbit.Entities
 }
 namespace Orbit.Looting { internal static class MedicalLootReserve { internal static readonly int[] Carried = {1,2,3}; } }
 namespace Orbit.Systems { internal static class GhostBodyTransition { internal static bool Busy(Player _) => false; } }
-namespace Orbit { internal static class Log { internal static void Debug(string _) { } } }
+namespace Orbit.Helpers { internal static class InventoryEvents { internal static bool Any(Inventory inv) => inv.HasEvents; } }
+namespace Orbit.Looting { internal static class LootActorGuard { internal static bool IsCurrent(Bot bot, Player p) => bot.BotState == EBotState.Active; } }
+namespace Orbit { internal static class Log { internal static void Debug(string _) { } internal static void Info(string _) { } internal static void Warning(string _) { } } }

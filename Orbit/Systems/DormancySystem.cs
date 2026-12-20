@@ -722,6 +722,9 @@ public partial class DormancySystem
             }
             // Observe busy hands too, so the settling timer starts only after their operation ends.
             if (!GhostSleepReadiness.Ready(bot)) { _farBlockedHands++; return false; }
+            // A sleeping search requested a physical action. Keep its retry awake through the
+            // reveal delays too, even when no individual transfer currently owns the body.
+            if (loot?.HoldAwakeForInventory == true) { _farBlockedLoot++; return false; }
             var bodyReady = loot != null ? loot.CanEnterGhost : !GhostBodyTransition.Busy(agent.Player);
             if (!bodyReady)
             {

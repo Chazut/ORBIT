@@ -64,6 +64,45 @@ static partial class InventoryRegression
             s.Tick();
             Check(s.IsDone && s.InterruptedByCombat && h.Starts == 1, "combat interrupts a medical wait");
         }
+        foreach (bool alreadyAwake in new[] { false, true })
+        {
+            var (a,s,h) = Create(false);
+            h.Stats.LastItemsTaken = true;
+            for (int i = 0; i < 3; i++)
+            {
+                h.LastSessionFailed = h.LastSessionRetryable = true;
+                h.LootTaskRunning = false;
+                s.Tick();
+                a.Player.InventoryController.HasEvents = true;
+                Time.time += 3f;
+                s.Tick();
+                Check(h.Starts == i + 1, "post-medical equip must finish before the next retry");
+                a.Player.InventoryController.HasEvents = false;
+                a.IsDormant = i == 2;
+                s.Tick();
+            }
+            Check(h.Starts == 4 && h.DormantMode, "last ordinary retry can start asleep");
+            h.LastSessionFailed = h.LastSessionRetryable = true;
+            h.LootTaskRunning = false;
+            // LEKKER needed a physical drop on the final retry. Wake can race the action tick.
+            a.IsDormant = h.NeedsAwakeInventory = !alreadyAwake;
+            s.Tick();
+            Check(!s.IsDone && h.HoldAwakeForInventory, "preserve one awake continuation on either side of the wake");
+            Time.time += 3f;
+            if (!alreadyAwake)
+            {
+                s.Tick();
+                Check(h.Starts == 4, "physical operation never restarts on a sleeping body");
+                a.IsDormant = h.NeedsAwakeInventory = false;
+            }
+            s.Tick();
+            Check(h.Starts == 5 && !h.DormantMode && h.HoldAwakeForInventory, "keep physical retry awake during search delays");
+            h.LootTaskRunning = false;
+            h.LastSessionFailed = h.LastSessionRetryable = alreadyAwake;
+            s.Tick();
+            Check(s.IsDone && s.ItemsTaken && s.Success != alreadyAwake && !h.HoldAwakeForInventory,
+                "resume only once and release wake protection on success or final failure");
+        }
         return n;
     }
 }

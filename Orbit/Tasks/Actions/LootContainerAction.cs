@@ -28,7 +28,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
     private const float LootingWatchdogSeconds = 25f;
 
     private readonly Dictionary<int, BotLootState> _states = new();
-    private readonly Dictionary<int, float> _lootingStartTime = new();
+    private readonly Dictionary<int, (Waypoint Location, float StartedAt, bool Waiting)> _lootingStartTime = new();
 
     public override void UpdateScore(int ordinal)
     {
@@ -40,29 +40,27 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             var isLooting = agent.Objective.Status == ObjectiveStatus.Looting;
             agent.TaskScores[ordinal] = isLooting ? UtilityScore : 0f;
 
-            if (!isLooting || BotLootState.TreatmentActive(agent))
+            if (!isLooting || _states.ContainsKey(agent.Id))
             {
                 _lootingStartTime.Remove(agent.Id);
                 continue;
             }
 
-            // Once we've started looting (BotLootState exists), the watchdog stands down — BotLootState
-            // manages its own completion/cancellation.
-            if (_states.ContainsKey(agent.Id))
+            // A stale medical controller must not keep the whole escort waiting indefinitely.
+            // Give real treatments a longer window, without restarting it on each change of hands.
+            if (!_lootingStartTime.TryGetValue(agent.Id, out var wait) || wait.Location != agent.Objective.Location)
             {
-                _lootingStartTime.Remove(agent.Id);
+                _lootingStartTime[agent.Id] = (agent.Objective.Location, now, BotLootState.HandsBusy(agent));
                 continue;
             }
-
-            if (!_lootingStartTime.TryGetValue(agent.Id, out var startedAt))
+            if (!wait.Waiting && BotLootState.HandsBusy(agent))
             {
-                _lootingStartTime[agent.Id] = now;
-                continue;
+                wait.Waiting = true;
+                _lootingStartTime[agent.Id] = wait;
             }
-
-            if (now - startedAt >= LootingWatchdogSeconds)
+            if (now - wait.StartedAt >= (wait.Waiting ? BotLootState.InventoryWaitSeconds : LootingWatchdogSeconds))
             {
-                Log.Warning($"{agent} stuck at Status=Looting on {agent.Objective.Location} for {now - startedAt:F1}s without LootContainerAction taking over — failing objective");
+                Log.Warning($"{agent} stuck at Status=Looting on {agent.Objective.Location} for {now - wait.StartedAt:F1}s before session start, waitedForHands={wait.Waiting}");
                 if (agent.Objective.Location != null)
                     waypointSystem.ReleaseClaim(agent.Objective.Location.Id, agent.Id);
                 agent.Objective.Status = ObjectiveStatus.Failed;
@@ -125,7 +123,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // The scheduler may retain this action between strategy ticks even after completion.
             // Only a new loot order may start another session; existing sessions still finish below.
             if (objective.Status != ObjectiveStatus.Looting) return;
-            if (BotLootState.TreatmentActive(agent)) return;
+            if (BotLootState.WaitForHands(agent)) return;
             if (NeedsRoomApproach(agent, location)
                 || (location == objective.RoomLootTarget && location.Target is LootableContainer safe
                     && CottageSafeAccess.Matches(agent.UnlockedRooms?.Peek().Door, safe)
@@ -166,6 +164,16 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
 
         if (!state.IsDone) return;
         if (location.IsAirdrop) waypointSystem.EndLootSession(location, agent.Id);
+
+        if (state.InventoryWaitExpired)
+        {
+            // No new transfer started. Release the escort without marking the body looted
+            // for everyone else or cancelling an unrelated medical or inventory operation.
+            waypointSystem.ReleaseClaim(location.Id, agent.Id);
+            _states.Remove(agent.Id);
+            objective.Status = ObjectiveStatus.Failed;
+            return;
+        }
 
         if (!state.Success && agent.Squad?.Camp.PreserveInterruptedAirdropLoot(agent.Squad, location, waypointSystem) == true)
         {
@@ -823,6 +831,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
 
     protected override void Deactivate(Agent entity)
     {
+        _lootingStartTime.Remove(entity.Id);
         // Combat takeover or external task switch — abort the loot operation cleanly (close container if
         // open, cancel pending async work).
         if (_states.TryGetValue(entity.Id, out var state))
@@ -871,6 +880,8 @@ internal class BotLootState
     private bool _started;
     private int _inventoryRetries;
     private float _inventoryRetryAt;
+    internal const float InventoryWaitSeconds = 45f;
+    internal bool InventoryWaitExpired { get; private set; }
     private float? _poseBeforeCorpseLoot;
     private bool _proneBeforeCorpseLoot;
     private bool _lootingProne;
@@ -994,6 +1005,27 @@ internal class BotLootState
     internal static bool TreatmentActive(Agent agent) => agent.PatrolCare.OwnsTreatment
         || !agent.IsDormant && (agent.Bot?.Medecine?.Using == true || agent.Player?.HandsController is EFT.IMedsController);
 
+    // The native first-aid flag and hands can clear before the equip transaction.
+    // Wait outside the session so those frames cost neither a retry nor a posture change.
+    internal static bool HandsBusy(Agent agent)
+    {
+        var inventory = agent.Player?.InventoryController;
+        return TreatmentActive(agent) || agent.LootHandler?.TransferPending == true
+            || inventory == null || inventory.IsInventoryBlocked() || InventoryEvents.Any(inventory);
+    }
+
+    internal static bool WaitForHands(Agent agent)
+    {
+        if (agent.IsDormant && agent.LootHandler?.NeedsAwakeInventory == true) return true;
+        if (!HandsBusy(agent)) return false;
+        if (agent.IsDormant && LootActorGuard.IsCurrent(agent.Bot, agent.Player))
+        {
+            agent.LootHandler ??= OrbitLootHandler.ForBot(agent.Bot);
+            agent.LootHandler.NeedsAwakeInventory = true;
+        }
+        return true;
+    }
+
     public void Tick()
     {
         if (IsDone) return;
@@ -1009,9 +1041,14 @@ internal class BotLootState
             if (Time.time < _inventoryRetryAt) return;
             // A second treatment can start during the backoff. Preserve the session,
             // any partial pickup and the remaining retries until the hands are free.
-            if (TreatmentActive(_agent))
+            if ((_agent.IsDormant && _brain.HoldAwakeForInventory) || WaitForHands(_agent))
             {
-                if (Time.time - _inventoryRetryAt > StuckLootTimeoutSeconds) Cancel();
+                if (Time.time - _inventoryRetryAt >= InventoryWaitSeconds)
+                {
+                    Log.Warning($"LOOT RETRY: {_agent} location={_location} inventory wait expired");
+                    InventoryWaitExpired = IsDone = true;
+                    CleanupBrainTarget();
+                }
                 return;
             }
             _inventoryRetryAt = 0f;
@@ -1036,13 +1073,26 @@ internal class BotLootState
             ItemsTaken = ItemsTaken || _brain.Stats?.LastItemsTaken == true || lootedNow > _lootedAtStart;
             _agent.Squad?.Rush?.RecordRoomLoot(_agent, _location, ItemsTaken, _brain.LastSessionNoPlacement,
                 _brain.LastSessionWallBlocked, _brain.LastSessionFailed);
-            if (_brain.LastSessionRetryable && !_brain.LastSessionCancelled && !targetMissing && _inventoryRetries < 3)
+            if (_brain.LastSessionRetryable && !_brain.LastSessionCancelled && !targetMissing)
             {
-                _inventoryRetries++;
-                _inventoryRetryAt = Time.time + 2f;
-                _started = false;
-                Log.Info($"LOOT RETRY: {_agent} location={_location} attempt={_inventoryRetries}/3 reason=inventory-pending");
-                return;
+                // The wake may have cleared NeedsAwakeInventory before the action samples it.
+                // Preserve one awake continuation even if all three ordinary retries were spent.
+                if (!_brain.HoldAwakeForInventory && _brain.DormantMode && (_brain.NeedsAwakeInventory || !_agent.IsDormant))
+                {
+                    _brain.HoldAwakeForInventory = true;
+                    _inventoryRetryAt = Time.time + 2f;
+                    _started = false;
+                    Log.Info($"LOOT RETRY: {_agent} location={_location} reason=awaiting-awake-inventory");
+                    return;
+                }
+                if (_inventoryRetries < 3)
+                {
+                    _inventoryRetries++;
+                    _inventoryRetryAt = Time.time + 2f;
+                    _started = false;
+                    Log.Info($"LOOT RETRY: {_agent} location={_location} attempt={_inventoryRetries}/3 reason=inventory-pending");
+                    return;
+                }
             }
             // A partial transfer does not prove the rest of a failed inspection was completed.
             WallBlocked = _brain.LastSessionWallBlocked && !_brain.LastSessionCancelled && !targetMissing;
@@ -1149,6 +1199,7 @@ internal class BotLootState
 
     private void CleanupBrainTarget()
     {
+        _brain.HoldAwakeForInventory = false;
         _corpseFacing.Release(_agent);
         if (_poseBeforeCorpseLoot.HasValue)
         {

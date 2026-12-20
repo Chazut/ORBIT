@@ -88,6 +88,7 @@ namespace EFT.Interactive
 namespace Orbit.Navigation { public struct CoverPoint { } }
 namespace Orbit.Helpers
 {
+    internal static class InventoryEvents { internal static bool Any(Inventory inv) => inv.HasEvents; }
     public static class FikaDetection { public static bool FikaLoaded; }
     public static class Extensions
     {
@@ -139,6 +140,7 @@ namespace Orbit.Looting
     public static class LootConfig { public static float LootTimeout=180,ExtractAtLootValuePmc=1000; }
     public class OrbitLootHandler : ILootHandler
     {
+        internal bool TransferPending, NeedsAwakeInventory, HoldAwakeForInventory;
         internal bool LastSessionNoPlacement;
         internal bool ReviewedCorpse;
         internal readonly HashSet<int> Eligible = new();
@@ -193,9 +195,15 @@ namespace Orbit.Entities
     public class Movement { public MovementStatus Status; public bool HasPath; public float Pose=1f; public bool Prone; }
     public class MovementContext { public bool CanProne=true, IsInPronePose, Refuse; }
     public class Player { public GameObject gameObject=new(); public string ProfileId="test";
+        public Inventory InventoryController = new();
         public object HandsController;
         public MovementContext MovementContext=new();
         public void ExecuteInteraction(EFT.Interactive.LootableContainer c,EFT.InteractionResult r)=>c.Close(); }
+    public class Inventory
+    {
+        public bool Blocked, HasEvents;
+        public bool IsInventoryBlocked() => Blocked;
+    }
     public class Squad : Entity
     {
         public MarkedRushPort Rush; public CampPort Camp=new(); public List<MainObjective> MainObjectives=new();

@@ -123,6 +123,44 @@ static class Program
             action.Update();
             Check(patient.LootHandler.LootTaskRunning, "the same loot objective resumes once the hands are free");
         }
+        {
+            var (patient, loot, points, action, _) = Setup(false, WaypointCategory.Corpse, treating:true);
+            patient.Player.HandsController = new EFT.TreatmentHands();
+            action.UpdateScore(0);
+            Time.time += BotLootState.InventoryWaitSeconds;
+            action.UpdateScore(0);
+            action.Update();
+            Check(patient.Objective.Status == ObjectiveStatus.Failed && !points.Claimed(loot)
+                && !patient.Squad.CompletedPoiIds.Contains(loot.Id) && patient.LootHandler == null
+                && patient.PatrolCare.OwnsTreatment, "stale treatment releases the escort and claim without touching hands or consuming the corpse");
+        }
+        {
+            var (a, w, wp, action, _) = Setup(false, WaypointCategory.Corpse, treating:true);
+            a.PatrolCare.OwnsTreatment = false;
+            a.Player.InventoryController.HasEvents = true;
+            action.Update();
+            Check(a.LootHandler == null && !a.Movement.Prone && wp.Claimed(w), "pending medical equip prevents premature corpse entry");
+            a.Player.InventoryController.HasEvents = false;
+            a.Player.InventoryController.Blocked = true;
+            action.Update();
+            Check(a.LootHandler == null, "blocked inventory cannot start a search");
+            a.Player.InventoryController.Blocked = false;
+            action.Update();
+            var h = a.LootHandler;
+            Check(h.Starts == 1 && a.Movement.Prone, "hands clear and corpse search starts once");
+            h.LastSessionFailed = h.LastSessionRetryable = true;
+            h.LootTaskRunning = false;
+            action.Update();
+            h.TransferPending = true;
+            Time.time += 3f;
+            action.Update();
+            Check(h.Starts == 1 && wp.Claimed(w), "outstanding transfer reserves the same target without retrying");
+            Time.time += BotLootState.InventoryWaitSeconds;
+            action.Update();
+            Check(h.Stops == 0 && h.TransferPending && !wp.Claimed(w) && !a.Movement.Prone
+                && a.Objective.Status == ObjectiveStatus.Failed && !a.Squad.CompletedPoiIds.Contains(w.Id),
+                "expired retry restores posture and releases the escort without cancelling pending transactions");
+        }
         foreach (bool ghost in new[]{false,true})
         {
             var (a,w,wp,action,h)=Setup(ghost,WaypointCategory.Corpse);
