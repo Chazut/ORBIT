@@ -4,7 +4,11 @@ using UnityEngine;
 
 namespace Orbit.Systems
 {
- public partial class MovementSystem {internal bool ProgressTick(Agent a)=>CheckTravelProgress(a);}
+ public partial class MovementSystem
+ {
+    internal bool ProgressTick(Agent a)=>CheckTravelProgress(a);
+    internal bool ShortHop(Agent a)=>TryStuckEscape(a,2f);
+ }
 }
 static class TravelProgressTests
 {
@@ -66,6 +70,7 @@ static class CustomsNavigationTests
             SquadTravel.Override = null;
             Physics.Blocked = true;
             MovementSystem.SourceSafe = true;
+            RepeatedEscape(check);
             Edge(check);
             Door(check);
         }
@@ -80,6 +85,91 @@ static class CustomsNavigationTests
             Physics.Blocked = oldBlocked;
             MovementSystem.DoorsNearby = MovementSystem.DoorOpen = false;
         }
+    }
+
+    private static void RepeatedEscape(Action<bool,string> check)
+    {
+        // Customs, 12:39 to 13:19. After a short hop the escort never left its
+        // landing. The six-metre fallback then sent it back through the same area.
+        var first = new Vector3(346.79f, 7.65f, 144.90f);
+        var origin = new Vector3(345.69f, 7.64f, 145.77f);
+        var back = new Vector3(341.45f, 7.64f, 150.02f);
+        var side = new Vector3(345.69f, 7.64f, 138.81f);
+        var target = new Vector3(354.20f, 8.40f, 142.90f);
+        var previousCalls = UnityEngine.AI.NavMesh.PathCalls;
+        foreach (var mode in new[] { "only-back", "choice", "stale", "ghost", "unsupported", "retarget", "backoff", "nearby-goal" })
+        {
+            var (system, bot) = SprintTests.Create(target);
+            Time.time = 759.244f;
+            bot.Stuck.Recovery.RecordLocalRescue(first, origin);
+            bot.Bot.Position = origin;
+            bot.Objective.Location.Position = target;
+            bot.IsDormant = mode == "ghost";
+            Time.time += mode == "stale" ? 31f : 12.19f;
+            var other = new Vector3(331.8f,7.83f,156.3f);
+            UnityEngine.AI.NavMesh.Sample = (p,r) =>
+            {
+                if ((p-target).sqrMagnitude < .01f) return target;
+                if ((p-other).sqrMagnitude < .01f) return other;
+                if ((p-back).sqrMagnitude < .01f) return back;
+                if (mode is not ("only-back" or "backoff" or "nearby-goal") && (p-side).sqrMagnitude < 1f) return side;
+                return null;
+            };
+            BotGroundPlacement.Supported = p => mode != "unsupported" || (p-side).sqrMagnitude > .01f;
+            if (mode == "retarget")
+            {
+                MovementSystem.SourceSafe = false;
+                system.NearbyOnly(bot);
+                check(bot.Player.Teleports == 0, "a visible repeat cannot relocate");
+                MovementSystem.SourceSafe = true;
+                bot.Objective.Location.Position = other;
+            }
+            int queries = UnityEngine.AI.NavMesh.PathCalls;
+            system.NearbyOnly(bot);
+            check(bot.Player.Teleports == 1 && (bot.Position - (mode == "choice" ? side : back)).sqrMagnitude < .01f,
+                "same-ring landing honors onward progress, safety and first-attempt rules: " + mode);
+            check(UnityEngine.AI.NavMesh.PathCalls - queries <= 2, "ranking reuses the candidate path checks");
+            if (mode is not ("only-back" or "backoff" or "nearby-goal")) continue;
+            bot.Movement.Path = new[] { bot.Position, target };
+            bot.Movement.CurrentCorner = 1;
+            var progress = bot.Stuck.Recovery.Progress;
+            system.Verify(bot);
+            void Walk(Vector3 to, int frames)
+            {
+                var start = bot.Position;
+                for (int i = 1; i <= frames; i++)
+                {
+                    Time.time += .1f;
+                    bot.Bot.Position = Vector3.Lerp(start,to,(float)i/frames);
+                    system.Verify(bot);
+                }
+            }
+            Walk(new(344.36f,7.86f,149.86f), 18);
+            Walk(new(348.20f,8.18f,148.39f), 24);
+            check(progress.Pending && progress.Distance > 6, "a walk back into the failed area stays provisional");
+            Time.time = 789.368f;
+            UnityEngine.AI.NavMesh.Sample = (p,r) => p;
+            Physics.Blocked = false;
+            check(!system.ShortHop(bot) && bot.Player.Teleports == 1, "short hop cannot bypass the pending repeat check");
+            if (mode == "backoff")
+            {
+                for (int i = 0; i < 320; i++) { Time.time += .1f; system.Verify(bot); }
+                check(progress.Failures == 1 && !system.ShortHop(bot), "a new hop respects local failure backoff");
+                Time.time = progress.RetryAt + .1f;
+                check(system.ShortHop(bot), "the local failure backoff expires");
+                continue;
+            }
+            bot.Objective.Location.Id++;
+            var next = mode == "nearby-goal" ? origin : new Vector3(358.75f, 8.79f, 134.39f);
+            bot.Objective.Location.Position = bot.Movement.Target = bot.Movement.Path[1] = next;
+            Walk(next, 62);
+            check(!progress.Tracking, "walking clear or reaching a new objective confirms recovery");
+            check(system.ShortHop(bot), "a new obstacle outside the area retains normal recovery");
+        }
+        UnityEngine.AI.NavMesh.PathCalls = previousCalls;
+        UnityEngine.AI.NavMesh.Sample = (p,r) => p;
+        BotGroundPlacement.Supported = p => true;
+        Physics.Blocked = true;
     }
 
     private static void Edge(Action<bool,string> check)

@@ -329,6 +329,16 @@ internal sealed class OrbitMovementRecovery
         return position;
     }
 
+    // The last pair records a departure followed by its landing. Only another
+    // stall at that landing is a repeat, even if the squad has retargeted.
+    internal bool StalledAtLastLanding(Vector3 point, float window)
+    {
+        if (_rescueCount == 0) return false;
+        int i = (_rescueIndex + _rescuePoints.Length - 1) % _rescuePoints.Length;
+        return Time.time - _rescueTimes[i] < window
+            && (point - _rescuePoints[i]).sqrMagnitude <= 2f * 2f;
+    }
+
     internal bool RecentlyRescuedAt(Vector3 point)
     {
         for (var i = 0; i < _rescueCount; i++)

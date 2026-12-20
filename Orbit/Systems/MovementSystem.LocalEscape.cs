@@ -12,10 +12,11 @@ internal sealed class LocalEscapeSearch
 {
     internal bool Active, Complete, HasBest, WithoutObjective, LocalEdge;
     internal Vector3 Origin, Best;
+    internal bool Repeat, BestOnward;
     internal float BestDistance, LastUsed, CompletedAt;
     internal int Cursor, ReferenceCount;
     internal readonly Vector3[] References = new Vector3[3];
-    internal void Reset() { Active = Complete = HasBest = false; Cursor = ReferenceCount = 0; }
+    internal void Reset() { Active = Complete = HasBest = Repeat = BestOnward = false; Cursor = ReferenceCount = 0; }
 }
 
 public partial class MovementSystem
@@ -27,9 +28,9 @@ public partial class MovementSystem
     private const int EscapeQueryBudget = 32;
     private const int EscapeCandidateCount = 160;
 
-    private void BeginRescueVerification(Agent agent, string source)
+    private void BeginRescueVerification(Agent agent, string source, Vector3? repeatOrigin = null)
     {
-        agent.Stuck.Recovery.Progress.Begin(agent.Position, Time.time);
+        agent.Stuck.Recovery.Progress.Begin(agent.Position, Time.time, repeatOrigin);
         Log.Info($"{agent} RESCUE VERIFY: pending source={source} landing={agent.Position} failures={agent.Stuck.Recovery.Progress.Failures}");
     }
 
@@ -114,7 +115,7 @@ public partial class MovementSystem
         search.References[search.ReferenceCount++] = hit.position;
     }
 
-    private void BeginEscapeSearch(Agent agent, Vector3? objective)
+    private void BeginEscapeSearch(Agent agent, Vector3? objective, bool localEdge)
     {
         var search = agent.Stuck.LocalEscape;
         search.Reset();
@@ -123,6 +124,9 @@ public partial class MovementSystem
         search.Origin = agent.Position;
         // The objective remains useful when reachable, but it is not the only proof of an onward route.
         if (objective.HasValue) AddEscapeReference(search, objective.Value, true);
+        search.LocalEdge = localEdge;
+        search.Repeat = !localEdge && !agent.IsDormant && search.ReferenceCount > 0
+            && agent.Stuck.Recovery.StalledAtLastLanding(search.Origin, StuckEscape.CooldownSeconds);
         foreach (var human in _humanPlayers)
             if (human?.HealthController is { IsAlive: true }) AddEscapeReference(search, human.Position);
         // Use the nearest sampled external group as another reference. The human can itself be on
@@ -159,10 +163,10 @@ public partial class MovementSystem
         if (!agent.Stuck.Recovery.Progress.CanAttempt(Time.time)) return EscapeResult.Pending;
         var search = agent.Stuck.LocalEscape;
         if (!search.Active || search.LocalEdge != localEdge || search.WithoutObjective != !objective.HasValue || (agent.Position - search.Origin).sqrMagnitude > 9f
+            || search.Repeat && (agent.IsDormant || (objective.Value - search.References[0]).sqrMagnitude > 4f)
             || Time.time - search.LastUsed > 10f || search.Complete && Time.time - search.CompletedAt >= 5f)
         {
-            BeginEscapeSearch(agent, objective);
-            search.LocalEdge = localEdge;
+            BeginEscapeSearch(agent, objective, localEdge);
         }
         search.LastUsed = Time.time;
         if (search.Complete) return EscapeResult.Exhausted;
@@ -225,28 +229,32 @@ public partial class MovementSystem
                 else
                 {
                     var connected = false;
+                    var onward = false;
                     for (var i = 0; i < search.ReferenceCount; i++)
                     {
                         _escapePaths++;
                         if (IsPathComplete(point, search.References[i])
                             && (!localEdge || !agent.Stuck.Recovery.Avoid.Touches(_rescuePath.corners, out _)))
-                        { connected = true; break; }
+                        { connected = true; onward = search.Repeat && !alternateFloor && i == 0; break; }
                     }
                     if (!connected) rejectedRoute++;
                     else if (!BotGroundPlacement.TryResolve(agent.Player, point, out _, out _)) rejectedGround++;
                     else
                     {
-                        var d = delta.sqrMagnitude;
-                        if (!search.HasBest || d < search.BestDistance)
+                        // Stay on the nearest safe ring. On a repeat prefer a complete route
+                        // toward the goal over walking back from the far side of the obstruction.
+                        var d = onward ? (search.References[0] - point).sqrMagnitude : delta.sqrMagnitude;
+                        if (!search.HasBest || (onward != search.BestOnward ? onward : d < search.BestDistance))
                         {
                             search.HasBest = true;
+                            search.BestOnward = onward;
                             search.Best = point;
                             search.BestDistance = d;
                         }
                     }
                 }
             }
-            // Finish the ring before choosing its nearest actual landing, including snapped points.
+            // Finish the nearest safe ring before comparing its actual landings.
             if (search.Cursor % 8 == 0 && search.HasBest)
             {
                 destination = search.Best;
@@ -270,11 +278,12 @@ public partial class MovementSystem
         { agent.Stuck.LocalEscape.Reset(); return false; }
         var from = agent.Position;
         var alternateFloor = Mathf.Abs(destination.y - from.y) > 2f;
+        var repeat = agent.Stuck.LocalEscape.Repeat && !alternateFloor;
         if (!BotLandingGuard.TryPlace(agent.Bot, destination, alternateFloor ? "local-floor-escape" : "local-escape",
                 () => ResumeGroundPlacement(agent), validateGround: true))
         { agent.Stuck.LocalEscape.Reset(); return false; }
         agent.Stuck.Recovery.RecordLocalRescue(from, agent.Position);
-        BeginRescueVerification(agent, "local-escape");
+        BeginRescueVerification(agent, "local-escape", repeat ? from : null);
         if (agent.Squad != null)
         {
             agent.Squad.NextDispatchAttemptAt = 0f;
@@ -300,6 +309,10 @@ public partial class MovementSystem
         var player = agent.Player;
         if (Time.time < soft.NextEscapeAt || !agent.IsActive || agent.Bot == null || agent.Bot.IsDead
             || player.MovementContext?.IsGrounded != true || IsNativeTraversal(player)) return false;
+        // A short hop has its own cooldown but must not bypass a pending
+        // recovery or its backoff when the bot walks into the same trap.
+        var progress = agent.Stuck.Recovery.Progress;
+        if (!progress.CanAttempt(Time.time) && progress.InRepeatArea(agent.Position)) return false;
         soft.NextEscapeAt = Time.time + StuckEscape.CooldownSeconds;
         soft.EscapeTries = 0;
         return PlaceStuckEscape(agent, stillSeconds);
