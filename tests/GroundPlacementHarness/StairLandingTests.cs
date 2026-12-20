@@ -7,6 +7,7 @@ internal static class StairLandingTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        CustomsDescent(check);
         // Reconstruct the two observed approach heights at the Streets planter.
         // The narrow collider gap and lower hit are synthetic, not a map dump.
         var sill = new Vector3(103.77f, .61f, -15.03f);
@@ -157,6 +158,64 @@ internal static class StairLandingTests
         }
         Physics.Reset();
         NavMesh.Available = true;
+        NavMesh.Sampler = null;
+    }
+
+    private static void CustomsDescent(Action<bool, string> check)
+    {
+        // Recorded feet and corners on the two flights, with simulated collision surfaces.
+        // A 45 cm lookahead already drops over 45 cm on this continuous incline.
+        foreach (var (feet, corner) in new[]
+        {
+            (new Vector3(116.58f, 5.23f, -57.84f), new Vector3(117.30f, 4.35f, -57.60f)),
+            (new Vector3(116.64f, 5.16f, -57.82f), new Vector3(117.30f, 4.35f, -57.60f)),
+            (new Vector3(115.67f, 2.94f, -56.77f), new Vector3(114.90f, 2.05f, -57.00f))
+        })
+        foreach (var span in new[] { .45f, .75f })
+        {
+            var delta = corner - feet;
+            delta.y = 0f;
+            var dir = delta.normalized;
+            float pitch = (feet.y - corner.y) / delta.magnitude;
+            var slope = (Vector3.up + dir * pitch).normalized;
+            foreach (var mode in new[] { "stairs", "hole", "cliff", "wall", "lower-floor", "misaligned",
+                         "missing-mesh", "remote-mesh", "airborne", "uphill", "sidestep", "vertical-path",
+                         "too-steep", "prone", "crossing-floors", "outer-wall" })
+            {
+                Physics.Reset();
+                var player = new Player { Position = feet };
+                player.CharacterController.slopeLimit = 45;
+                player.MovementContext.IsGrounded = mode != "airborne";
+                player.MovementContext.IsInPronePose = mode == "prone";
+                NavMesh.Available = true;
+                NavMesh.Sampler = (p, r) => mode == "missing-mesh" ? null
+                    : mode == "remote-mesh" ? p - Vector3.up * 3f : p;
+                Physics.Support = (origin, radius) =>
+                {
+                    var d = Vector3.Dot(origin - feet, dir);
+                    if (mode == "hole" && MathF.Abs(d - .15f) < .02f) return null;
+                    var floor = feet.y - pitch * d;
+                    if (mode == "cliff") floor = d < .24f ? feet.y : feet.y - span * pitch;
+                    if (mode == "lower-floor") floor -= 3f;
+                    if (mode == "crossing-floors" && MathF.Abs(d - .15f) < .02f) floor -= 3f;
+                    var normal = mode == "wall" || mode == "outer-wall" && MathF.Abs(d - .15f) < .02f ? dir : slope;
+                    return new RaycastHit { point = new(origin.x, floor, origin.z),
+                        normal = normal, distance = origin.y - floor - radius };
+                };
+                Vector3? route = mode switch
+                {
+                    "misaligned" => new Vector3(feet.x - delta.z, corner.y, feet.z + delta.x),
+                    "vertical-path" => feet - Vector3.up * 3f,
+                    "too-steep" => corner - Vector3.up * 1.5f,
+                    "sidestep" => null,
+                    "uphill" => corner + Vector3.up * 2f,
+                    _ => corner
+                };
+                var refused = BotGroundPlacement.IsLedgeAhead(player, dir, span, out _, out _, route);
+                check(refused == (mode != "stairs"), $"Customs descent {feet}, {span} m: {mode}");
+            }
+        }
+        Physics.Reset();
         NavMesh.Sampler = null;
     }
 }

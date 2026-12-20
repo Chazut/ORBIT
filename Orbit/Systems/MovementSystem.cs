@@ -997,7 +997,8 @@ public partial class MovementSystem
                 && player.CurrentManagedState?.Name is EPlayerState.Run or EPlayerState.Sprint);
         // Check the direction and speed that this tick will actually apply, including squad steering.
         if (BotGroundPlacement.IsLedgeAhead(player, moveVector,
-                shouldSprint ? LedgeLookaheadSprint : LedgeLookahead, out var ledge, out var ledgeReason))
+                shouldSprint ? LedgeLookaheadSprint : LedgeLookahead, out var ledge, out var ledgeReason,
+                movement.Path[movement.CurrentCorner]))
         {
             RefuseLedge(agent, ledge, ledgeReason);
             return;
