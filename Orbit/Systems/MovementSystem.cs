@@ -883,6 +883,8 @@ public partial class MovementSystem
         // speed the door never finishes opening and the bot phases through; the only passes that opened
         // it were the ones where the bot happened to slow down.
         if (HoldForDoorRecovery(agent)) return;
+        if ((doorsNearby || agent.Stuck.TravelProgress.DoorStepUntil > 0f) && TryWalkAroundDoor(agent))
+            return;
 
         // Speed
         var movementSpeed = movement.Speed * moveSpeedMult;
@@ -1836,6 +1838,21 @@ public partial class MovementSystem
         }
         stuck.IdleRescueLastObservedAt = Time.time;
         var objective = agent.Objective;
+        // A rejected approach can already have released its waypoint. Use the last
+        // blocked destination as a connectivity reference only, never reassign it.
+        if (stuck.Recovery.TryBlockedStart(agent.Position, out var blockedTarget)
+            && agent.IsActive && !agent.IsDormant && !agent.Movement.HasPath
+            && agent.Movement.Status != MovementStatus.Moving
+            && objective?.Status is not (ObjectiveStatus.Finished or ObjectiveStatus.Looting or ObjectiveStatus.Extracting)
+            && !agent.Bot.Memory.IsUnderFire && agent.Bot.Memory.GoalEnemy == null
+            && agent.GrenadeInterruptions?.Armed(Time.time) != true
+            && agent.Player.MovementContext?.IsGrounded == true
+            && stuck.Recovery.ProbeDue(agent.Position))
+        {
+            if (TryNearbyEscape(agent, blockedTarget, out var step, localEdge: true) == EscapeResult.Found)
+                CompleteNearbyEscape(agent, step);
+            return;
+        }
         // A failed dispatch only warrants a connectivity check. A missing objective
         // must never by itself trigger a relocation or reuse a previous escape plan.
         bool missing = objective?.Location == null;

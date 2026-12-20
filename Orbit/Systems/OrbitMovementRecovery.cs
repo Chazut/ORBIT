@@ -65,6 +65,7 @@ internal sealed class OrbitMovementRecovery
 
     private Vector3 _failedEdge, _detourOrigin, _refusedDestination;
     private float _detourRetryAt, _destinationUntil;
+    private float _localEdgeUntil, _previousLocalRetry;
 
     internal bool HasFailedDetour(Vector3 origin) => Time.time < _detourRetryAt && (origin - _detourOrigin).sqrMagnitude < 4f;
 
@@ -74,9 +75,27 @@ internal sealed class OrbitMovementRecovery
 
     internal void DetourFailed(Vector3 origin, Vector3 edge, float retryAt)
     {
+        // The detour backoff itself lasts as long as ordinary route failure history.
+        // Count fresh searches at the same physical ledge, even across a new objective.
+        var local = Time.time - _ledgeAt <= 2f && (_ledgePoint - edge).sqrMagnitude <= 1f
+            && (origin - edge).sqrMagnitude <= 1f;
+        var repeated = local && _previousLocalRetry > 0f && Time.time >= _previousLocalRetry
+            && Time.time - _previousLocalRetry <= 5f && (_detourOrigin - origin).sqrMagnitude <= 1f
+            && (_failedEdge - edge).sqrMagnitude <= 1f;
+        _previousLocalRetry = local ? retryAt : 0f;
+        _localEdgeUntil = repeated ? Time.time + 3f : 0f;
         _detourOrigin = origin;
         _failedEdge = edge;
         _detourRetryAt = retryAt;
+    }
+
+    internal bool TryBlockedStart(Vector3 position, out Vector3 target)
+    {
+        target = _refusedDestination;
+        if (_previousLocalRetry <= 0f) return false;
+        if ((position - _detourOrigin).sqrMagnitude > 1f || Time.time > _previousLocalRetry + 5f)
+            _localEdgeUntil = _previousLocalRetry = 0f;
+        return Time.time < _localEdgeUntil;
     }
 
     internal bool CrossesFailedDetour(Vector3 origin, Vector3[] corners)
@@ -502,6 +521,7 @@ internal sealed class OrbitMovementRecovery
     /// </summary>
     internal void Recovered(Vector3 position)
     {
+        _localEdgeUntil = _previousLocalRetry = 0f;
         _probeOrigin = position;
         _failedProbes = 0;
         _nextProbe = Time.time + 5f;
@@ -651,6 +671,7 @@ internal sealed class OrbitMovementRecovery
 
     internal void Suspend()
     {
+        _localEdgeUntil = _previousLocalRetry = 0f;
         // Native combat or Ghost movement can relocate the body. Do not reuse the old anchor. The last supported
         // point (_supported) is kept: TryFallbackPoint only uses it while it is still near and recent.
         HasAnchor = false;

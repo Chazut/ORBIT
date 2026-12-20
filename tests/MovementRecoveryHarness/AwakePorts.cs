@@ -22,6 +22,9 @@ namespace Orbit.Systems {
   // These recovery scenarios run away from the Customs rail gate.
   private bool HoldAtRailGate(Agent agent, ref float step) => false;
   internal static bool DoorsNearby, SprintAllowed=true;
+  internal static bool DoorOpen;
+  private const float StuckTimerStaleSeconds = .2f;
+  private static bool NearOpenDoor(Agent agent) => DoorOpen;
   private static bool HandleDoors(Agent a)=>DoorsNearby;private static bool WantsTravelSprint(Agent a,bool want)=>want;private static bool CanSprint(Agent a)=>SprintAllowed;
   internal static bool ChooseDetour(Agent a, Orbit.Navigation.NavJob job, AvoidPoints avoid, Vector3 edge) => TryDetour(a,job,avoid,edge);
   internal void Awake(Agent a)=>UpdateMovement(a);

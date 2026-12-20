@@ -25,6 +25,9 @@ namespace Orbit.Helpers {
 namespace Orbit.Systems {
  internal class SquadTravelMotion { internal void Suspend() {} }
  internal static class SquadTravel {
+  internal static Func<Vector3,Vector3,bool> OpenLane = (_,_)=>true;
+  internal static bool TryLane(Vector3 start,Vector3 end,out Vector3 target)
+  { target=end; return OpenLane(start,end); }
   internal static Vector3? Override;internal static Vector3 Steer(Agent agent,Vector3 ordinary,bool doors,bool sprint)=>Override??ordinary;
  }
 }

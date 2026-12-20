@@ -46,3 +46,160 @@ static class TravelProgressTests
   for(int i=0;i<150;i++){Time.time+=.1f;check(!system.ProgressTick(a),"combat protected");}
  }
 }
+
+static class CustomsNavigationTests
+{
+    internal static void Run(Action<bool,string> check)
+    {
+        var oldTime = Time.time;
+        var oldSource = MovementSystem.SourceSafe;
+        var oldSample = UnityEngine.AI.NavMesh.Sample;
+        var oldPath = UnityEngine.AI.NavMesh.PathResult;
+        var oldSupport = BotGroundPlacement.Supported;
+        var oldLane = SquadTravel.OpenLane;
+        var oldBlocked = Physics.Blocked;
+        try
+        {
+            UnityEngine.AI.NavMesh.Sample = (p,r) => p;
+            UnityEngine.AI.NavMesh.PathResult = (a,b) => UnityEngine.AI.NavMeshPathStatus.PathComplete;
+            BotGroundPlacement.Supported = p => true;
+            SquadTravel.Override = null;
+            Physics.Blocked = true;
+            MovementSystem.SourceSafe = true;
+            Edge(check);
+            Door(check);
+        }
+        finally
+        {
+            Time.time = oldTime;
+            MovementSystem.SourceSafe = oldSource;
+            UnityEngine.AI.NavMesh.Sample = oldSample;
+            UnityEngine.AI.NavMesh.PathResult = oldPath;
+            BotGroundPlacement.Supported = oldSupport;
+            SquadTravel.OpenLane = oldLane;
+            Physics.Blocked = oldBlocked;
+            MovementSystem.DoorsNearby = MovementSystem.DoorOpen = false;
+        }
+    }
+
+    private static void Edge(Action<bool,string> check)
+    {
+        // Two real searches 11.326s apart. The intervening member dispatches
+        // have already released the objective by the next movement tick.
+        var start = new Vector3(323.55f,9.45f,-62.61f);
+        var end = new Vector3(323.28f,9.44f,-63.27f);
+        var (replay,bot) = SprintTests.Create(new(331.21f,9.45f,-66.30f));
+        Physics.Blocked = false;
+        foreach (var first in new[]{true,false})
+        {
+            Time.time = first ? 1323.028f : 1334.354f;
+            bot.Bot.Position = first ? start : end;
+            var probe = first ? new Vector3(323.52f,9.45f,-63.06f) : new Vector3(323.30f,9.44f,-63.12f);
+            bot.Stuck.Recovery.LedgeRepeated(probe);
+            bot.Stuck.Recovery.Avoid.AddHint(probe);
+            replay.Retry(bot,first ? new(331.21f,9.45f,-66.30f) : new(434.25f,1.09f,50.25f));
+            var job = replay._moveJobs.Peek().Job;
+            job.Path = [job.Origin,job.Target];
+            job.Status = UnityEngine.AI.NavMeshPathStatus.PathComplete;
+            UnityEngine.AI.NavMesh.PathResult = (a,b)=>UnityEngine.AI.NavMeshPathStatus.PathPartial;
+            Time.frameCount++;
+            replay.Jobs();
+            check(bot.Movement.Status==MovementStatus.Failed,"a complete route over the local edge is refused");
+            bot.Objective.Location = null;
+            bot.Objective.Status = ObjectiveStatus.None;
+            UnityEngine.AI.NavMesh.PathResult = (a,b)=>UnityEngine.AI.NavMeshPathStatus.PathComplete;
+            replay.Idle(bot);
+            check(bot.Player.Teleports==(first?0:1),"fresh detour failures survive expiry of ordinary failure history");
+        }
+        foreach (var mode in new[]{"clear","new-origin","stale","cached","combat","visible","contact",
+            "moving","looting","danger","suspended","no-floor","other-floor","blocked-route","wall","grenade","airborne"})
+        {
+            var (system,agent) = SprintTests.Create(new(331.21f,9.45f,-66.30f));
+            var recovery = agent.Stuck.Recovery;
+            agent.Bot.Position = start;
+            agent.Movement.Path = null;
+            agent.Movement.Status = MovementStatus.Failed;
+            agent.Objective.Location = null;
+            agent.Objective.Status = ObjectiveStatus.None;
+            Time.time = 1323.028f;
+            var edge = new Vector3(323.52f,9.45f,-63.06f);
+            recovery.LedgeRepeated(edge);
+            recovery.DetourFailed(start,edge,Time.time+10);
+            recovery.RefusedDestination(agent.Movement.Target);
+            system.Idle(agent);
+            check(agent.Player.Teleports == 0,"one ledge refusal cannot move a body");
+            if(mode=="suspended") recovery.Suspend();
+            Time.time = mode=="stale" ? 1340 : 1334.354f;
+            agent.Bot.Position = mode=="new-origin" ? end+Vector3.up*3 : end;
+            edge = new(323.30f,9.44f,-63.12f);
+            recovery.LedgeRepeated(edge);
+            if(mode!="cached") recovery.DetourFailed(agent.Position,edge,Time.time+10);
+            recovery.Avoid.AddHint(edge);
+            recovery.RefusedDestination(new(434.25f,1.09f,50.25f));
+            agent.Bot.Memory.IsUnderFire = mode=="combat";
+            if(mode=="contact") agent.Bot.Memory.GoalEnemy = new object();
+            if(mode=="grenade") agent.GrenadeInterruptions = new(){Active=true};
+            agent.Player.MovementContext.IsGrounded = mode!="airborne";
+            Physics.Blocked = mode=="wall";
+            if(mode=="looting") agent.Objective.Status = ObjectiveStatus.Looting;
+            if(mode=="moving") agent.Movement.Status = MovementStatus.Moving;
+            MovementSystem.SourceSafe = mode!="visible";
+            BotGroundPlacement.Supported = p=>mode!="no-floor";
+            Orbit.Navigation.DangerZones.Contains = p=>mode=="danger";
+            UnityEngine.AI.NavMesh.Sample = (p,r)=>mode=="other-floor" ? p+Vector3.up*1.25f : p;
+            UnityEngine.AI.NavMesh.PathResult = (a,b)=>mode=="blocked-route"
+                ? UnityEngine.AI.NavMeshPathStatus.PathPartial : UnityEngine.AI.NavMeshPathStatus.PathComplete;
+            system.Idle(agent);
+            check(agent.Player.Teleports == (mode=="clear"?1:0),"ledge recovery guard: "+mode);
+            if(mode=="clear")
+            {
+                var delta = agent.Position-end;
+                check(delta.magnitude<=4.1f && Mathf.Abs(delta.y)<.6f && agent.Objective.Location==null,
+                    "the closest connected ring keeps the same floor and does not restore an abandoned objective");
+                check(agent.Stuck.Recovery.Progress.Tracking,"a local landing still needs proof of travel");
+            }
+            Orbit.Navigation.DangerZones.Contains = _=>false;
+            MovementSystem.SourceSafe = true;
+            BotGroundPlacement.Supported = p=>true;
+            UnityEngine.AI.NavMesh.Sample = (p,r)=>p;
+            UnityEngine.AI.NavMesh.PathResult = (a,b)=>UnityEngine.AI.NavMeshPathStatus.PathComplete;
+        }
+    }
+
+    private static void Door(Action<bool,string> check)
+    {
+        foreach(var mode in new[]{"left","right","blocked","unsafe","shut","contact","grenade",
+            "ordinary","resume","lost-support","aborted","timeout","new-route"})
+        {
+            var (system,agent) = SprintTests.Create(new(0,0,20));
+            Time.time = 765.98f;
+            MovementSystem.DoorsNearby = true;
+            MovementSystem.DoorOpen = mode!="shut";
+            agent.Stuck.Soft.Timer = mode=="ordinary" ? .2f : .85f;
+            agent.Stuck.Soft.LastUpdate = Time.time;
+            if(mode=="contact") agent.Bot.Memory.GoalEnemy = new object();
+            if(mode=="grenade") agent.GrenadeInterruptions = new(){Active=true};
+            SquadTravel.OpenLane = (_,end)=>mode!="blocked" && (mode!="right" || end.x>0);
+            BotGroundPlacement.Supported = p=>mode!="unsafe" || Mathf.Abs(p.x)<.1f;
+            system.Awake(agent);
+            var walking = mode is "left" or "right" or "resume" or "timeout" or "lost-support" or "aborted" or "new-route";
+            check((Mathf.Abs(agent.Player.InputDirection.x)>.7f)==walking,"local walk gate: "+mode);
+            check(agent.Player.Teleports==0 && agent.Player.MovementContext.JumpRequests==0
+                && agent.Player.MovementContext.VaultRequests==0,"door recovery never warps or climbs: "+mode);
+            if(!walking) continue;
+            check((agent.Player.InputDirection.x>0)==(mode=="right"),"only the unobstructed side is used");
+            var watch = agent.Stuck.TravelProgress;
+            if(mode=="resume") agent.Bot.Position=watch.DoorStepTarget;
+            if(mode=="aborted") agent.Bot.Memory.IsUnderFire=true;
+            if(mode=="lost-support") BotGroundPlacement.Supported = p=>Mathf.Abs(p.x)<.1f;
+            if(mode=="new-route") agent.Movement.PathRevision++;
+            Time.time += mode=="timeout" ? 1f : .05f;
+            system.Awake(agent);
+            if(mode=="resume")
+                check(system._moveJobs.Count==1 && system._moveJobs.Peek().Job.Target.z==20 &&
+                    agent.Movement.Status==MovementStatus.Moving,"replan the same objective from the new stand");
+            else if(mode is "aborted" or "timeout" or "new-route" or "lost-support")
+                check(watch.DoorStepUntil==0 && system._moveJobs.Count==0,"stop the lateral input promptly: "+mode);
+        }
+    }
+}

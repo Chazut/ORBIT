@@ -10,7 +10,7 @@ namespace Orbit.Systems;
 // Shared by spawn and later travel recovery, so neither can skip an unfinished nearby search.
 internal sealed class LocalEscapeSearch
 {
-    internal bool Active, Complete, HasBest, WithoutObjective;
+    internal bool Active, Complete, HasBest, WithoutObjective, LocalEdge;
     internal Vector3 Origin, Best;
     internal float BestDistance, LastUsed, CompletedAt;
     internal int Cursor, ReferenceCount;
@@ -153,14 +153,17 @@ public partial class MovementSystem
         return true;
     }
 
-    private EscapeResult TryNearbyEscape(Agent agent, Vector3? objective, out Vector3 destination)
+    private EscapeResult TryNearbyEscape(Agent agent, Vector3? objective, out Vector3 destination, bool localEdge = false)
     {
         destination = default;
         if (!agent.Stuck.Recovery.Progress.CanAttempt(Time.time)) return EscapeResult.Pending;
         var search = agent.Stuck.LocalEscape;
-        if (!search.Active || search.WithoutObjective != !objective.HasValue || (agent.Position - search.Origin).sqrMagnitude > 9f
+        if (!search.Active || search.LocalEdge != localEdge || search.WithoutObjective != !objective.HasValue || (agent.Position - search.Origin).sqrMagnitude > 9f
             || Time.time - search.LastUsed > 10f || search.Complete && Time.time - search.CompletedAt >= 5f)
+        {
             BeginEscapeSearch(agent, objective);
+            search.LocalEdge = localEdge;
+        }
         search.LastUsed = Time.time;
         if (search.Complete) return EscapeResult.Exhausted;
         if (search.ReferenceCount == 0)
@@ -190,7 +193,9 @@ public partial class MovementSystem
         var rejectedSafety = 0;
         var rejectedRoute = 0;
         var rejectedGround = 0;
-        while (search.Cursor < EscapeCandidateCount && _escapeSamples < EscapeQueryBudget
+        // A ledge at the bot's feet warrants only the two closest rings on the same floor.
+        int limit = localEdge ? 16 : EscapeCandidateCount;
+        while (search.Cursor < limit && _escapeSamples < EscapeQueryBudget
             && _escapePaths + search.ReferenceCount <= EscapeQueryBudget)
         {
             var index = search.Cursor++;
@@ -211,16 +216,21 @@ public partial class MovementSystem
                 var flat = delta.x * delta.x + delta.z * delta.z;
                 var height = Mathf.Abs(delta.y);
                 if (!BotGroundPlacement.Finite(point) || flat > 9f * 9f || flat < 1.5f * 1.5f
+                    || localEdge && (flat > 16f || height > .6f)
                     || height > (alternateFloor ? 6.5f : 2f) || alternateFloor && height <= 2f)
                     rejectedSurface++;
-                else if (!ClearEscapeLanding(agent, point)) rejectedSafety++;
+                else if (!ClearEscapeLanding(agent, point)
+                    || localEdge && Physics.Linecast(agent.Position + Vector3.up, point + Vector3.up,
+                        out _, agent.Player.MovementContext.GroundMask)) rejectedSafety++;
                 else
                 {
                     var connected = false;
                     for (var i = 0; i < search.ReferenceCount; i++)
                     {
                         _escapePaths++;
-                        if (IsPathComplete(point, search.References[i])) { connected = true; break; }
+                        if (IsPathComplete(point, search.References[i])
+                            && (!localEdge || !agent.Stuck.Recovery.Avoid.Touches(_rescuePath.corners, out _)))
+                        { connected = true; break; }
                     }
                     if (!connected) rejectedRoute++;
                     else if (!BotGroundPlacement.TryResolve(agent.Player, point, out _, out _)) rejectedGround++;
@@ -243,7 +253,7 @@ public partial class MovementSystem
                 return EscapeResult.Found;
             }
         }
-        if (search.Cursor >= EscapeCandidateCount)
+        if (search.Cursor >= limit)
         {
             search.Complete = true;
             search.CompletedAt = Time.time;
