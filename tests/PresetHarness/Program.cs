@@ -173,6 +173,7 @@ try
     var oldDefault = JsonNode.Parse(ConfigService.DefaultJson)!;
     oldDefault["ai_limiter"]!.AsObject().Remove("native_ghost_movement");
     oldDefault["ai_limiter"]!.AsObject().Remove("wake_for_spectators");
+    oldDefault["ai_limiter"]!.AsObject().Remove("allow_ghost_by_type");
     oldDefault["ai_limiter"]!.AsObject().Remove("ghost_awake_behavior");
     File.WriteAllText(Path.Combine(defaultRoot, "config.json"), oldDefault.ToJsonString());
     var oldDefaultMap = JsonSerializer.SerializeToNode(clean.Zones.DefaultSnapshot()["RezervBase"])!;
@@ -183,10 +184,20 @@ try
     Check(oldDefaults.Presets.ActiveId == "default" && oldDefaults.Presets.Choices.Count == 1, "Untouched old defaults do not create a spurious Custom");
     Check(oldDefaults.Configs.Config.GhostMode.GhostAwakeBehavior == "sleep_awake", "Old config inherits preferred Ghost sleep mode");
     Check(oldDefaults.Configs.Config.GhostMode.WakeForSpectators, "Old config inherits spectator wake default");
+    var permissions = oldDefaults.Configs.Config.GhostMode.AllowGhostByType;
+    Check(permissions.Count == 18 && permissions.Values.All(allow => allow), "Old presets allow every Ghost type");
+    permissions["Goons"] = false;
+    permissions["PlayerScav"] = false;
     oldDefaults.Configs.Config.GhostMode.GhostAwakeBehavior = "wake_ghost";
     oldDefaults.Presets.Save();
+    var gamePolicy = JsonNode.Parse(Open("old-default").Presets.ConfigForGame())!["ai_limiter"]!;
+    Check(!gamePolicy["allow_ghost_by_type"]!["Goons"]!.GetValue<bool>()
+        && !gamePolicy["allow_ghost_by_type"]!["PlayerScav"]!.GetValue<bool>()
+        && gamePolicy["allow_ghost_by_type"]!["Scav"]!.GetValue<bool>() && gamePolicy["dormant_goons"]!.GetValue<bool>(),
+        "Game receives saved permissions independently of sleep distances after restart");
     Check(Open("old-default").Configs.Config.GhostMode.GhostAwakeBehavior == "wake_ghost", "Encounter mode survives preset save and restart");
     oldDefaults.Presets.Switch("default");
+    Check(oldDefaults.Configs.Config.GhostMode.AllowGhostByType["Goons"], "Default preset has independent Ghost permissions");
     Check(oldDefaults.Configs.Config.GhostMode.GhostAwakeBehavior == "sleep_awake", "Default preset keeps preferred sleep mode");
     var zonesOnlyRoot = Path.Combine(root, "old-zones");
     Directory.CreateDirectory(Path.Combine(zonesOnlyRoot, "zones"));

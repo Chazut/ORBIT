@@ -9,6 +9,7 @@
     <Compile Include="../../Orbit/Patches/DormantVisionPatch.cs" Link="VisionPatch.cs" />
     <Compile Include="../../Orbit/Systems/GhostWakeReason.cs" Link="GhostWakeReason.cs" />
     <Compile Include="../../Orbit/Systems/DormancySystem.NativePolicy.cs" Link="NativePolicy.cs" />
+    <Compile Include="../../Orbit/Helpers/HuntFactionPolicy.cs" Link="HuntFactionPolicy.cs" />
     <Compile Include="../../Orbit/Systems/DormancySystem.Spawn.cs" Link="Spawn.cs" Condition="'$(SpawnSource)' == ''" />
     <Compile Include="$(SpawnSource)" Link="Spawn.cs" Condition="'$(SpawnSource)' != ''" />
     <Compile Include="../../Orbit.Server/Config/OrbitServerConfig.cs" Link="OrbitServerConfig.cs" />

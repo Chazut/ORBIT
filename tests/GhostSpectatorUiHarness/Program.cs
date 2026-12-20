@@ -27,6 +27,68 @@ foreach(var reset in new[]{"ResetLimiter","ResetPage"})
     Check(config.Config.GhostMode.WakeForSpectators, reset+" restores spectator default");
 }
 Check(System.Text.Json.JsonDocument.Parse(config.ToJson()).RootElement.GetProperty("ai_limiter").GetProperty("wake_for_spectators").GetBoolean(),"UI field uses published config key");
+
+const string permissionsTitle = "Allow Ghost Mode by bot type";
+const string sleepTitle = "Sleep by default";
+Dictionary<string, object?> Card(string title) =>
+    page.Controls(typeof(SettingsCard)).Single(card => (string)card["Title"]! == title);
+Dictionary<string, Dictionary<string, object?>> Switches(string title) =>
+    page.Controls(typeof(OrbitSwitch), (RenderFragment)Card(title)["ChildContent"]!).ToDictionary(s => (string)s["Label"]!);
+
+var permissions = Switches(permissionsTitle);
+var ghost = config.Config.GhostMode;
+var categories = new (string Key, string Label, string? SleepGroup)[]
+{
+    ("PMC", "PMCs", null), ("PlayerScav", "AI player Scavs", null),
+    ("Scav", "Scavs", "Scavs and sniper Scavs"), ("SniperScav", "Sniper Scavs", "Scavs and sniper Scavs"),
+    ("Goons", "Goons", "Goons"), ("Boss", "Bosses", "Bosses and followers"),
+    ("Follower", "Boss followers", "Bosses and followers"), ("Cultist", "Cultists", "Cultists"),
+    ("Raider", "Raiders", "Raiders and Rogues"), ("Rogue", "Rogues", "Raiders and Rogues"),
+    ("Bloodhound", "Bloodhounds", "Bloodhounds"), ("UNTAR", "UNTAR", "Modded factions and other bots"),
+    ("RUAF", "RUAF", "Modded factions and other bots"), ("BlackDivision", "Black Division", "Modded factions and other bots"),
+    ("ISB", "ISB", "Modded factions and other bots"), ("Combine", "Combine Soldiers", "Modded factions and other bots"),
+    ("ArmyOfTwo", "Rook and Tombstone", "Modded factions and other bots"), ("Other", "Other bots", "Modded factions and other bots"),
+};
+Check(permissions.Count == categories.Length && ghost.AllowGhostByType.Count == categories.Length, "One permission per bot type");
+await ((EventCallback<bool>)Switches(sleepTitle)["Raiders and Rogues"]["ValueChanged"]!).InvokeAsync(false);
+Check(!ghost.DormantRaiders && ghost.AllowGhostByType.Values.All(v => v), "Default sleep policy leaves permissions alone");
+foreach (var (key, label, _) in categories)
+{
+    var control = permissions[label];
+    Check((bool)control["Value"]! && !(bool)control["Disabled"]!, label + " starts allowed and editable");
+    await ((EventCallback<bool>)control["ValueChanged"]!).InvokeAsync(false);
+    Check(!ghost.AllowGhostByType[key] && !(bool)Switches(permissionsTitle)[label]["Value"]!, label + " writes and displays its permission");
+}
+Check(Switches(sleepTitle).Values.All(s => (bool)s["Disabled"]!), "All restricted groups disable the sleep policy controls");
+Check(!ghost.DormantRaiders && ghost.DormantBosses, "Disabled groups retain their saved policies");
+using (var saved = System.Text.Json.JsonDocument.Parse(config.ToJson()))
+{
+    var types = saved.RootElement.GetProperty("ai_limiter").GetProperty("allow_ghost_by_type");
+    Check(categories.All(c => !types.GetProperty(c.Key).GetBoolean()), "The wire format preserves each disabled permission");
+}
+foreach (var (key, label, group) in categories)
+{
+    var change = (EventCallback<bool>)permissions[label]["ValueChanged"]!;
+    await change.InvokeAsync(true);
+    Check(ghost.AllowGhostByType.Single(pair => pair.Value).Key == key, label + " can be allowed independently");
+    var policies = Switches(sleepTitle);
+    Check(policies.Count == 7 && policies.All(pair => (bool)pair.Value["Disabled"]! == (pair.Key != group)),
+        label + " enables only its own sleep group");
+    await change.InvokeAsync(false);
+}
+await ((EventCallback)Card(permissionsTitle)["OnReset"]!).InvokeAsync();
+Check(ghost.AllowGhostByType.Values.All(v => v) && !ghost.DormantRaiders, "Permission reset preserves sleep policy");
+await ((EventCallback<bool>)permissions["Bosses"]["ValueChanged"]!).InvokeAsync(false);
+await ((EventCallback)Card(sleepTitle)["OnReset"]!).InvokeAsync();
+Check(!ghost.AllowGhostByType["Boss"] && ghost.DormantRaiders, "Sleep policy reset preserves permissions");
+ghost.Enabled = false;
+foreach (var title in new[] { permissionsTitle, sleepTitle })
+    Check((bool)Card(title)["ResetDisabled"]! && Switches(title).Values.All(s => (bool)s["Disabled"]!), title + " respects the master switch");
+ghost.Enabled = true;
+ghost.DormantGoons = false;
+typeof(GhostMode).GetMethod("ResetPage", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
+Check(ghost.AllowGhostByType.Values.All(v => v) && ghost.DormantGoons, "Page reset restores permissions and default sleep policy");
+
 foreach (bool fullSleep in new[] { true, false })
 {
     config.Config.GhostMode.FullSleep = fullSleep;
@@ -133,9 +195,11 @@ public sealed class TestPage : GhostMode, IHandleEvent
         using var builder=new RenderTreeBuilder(); BuildRenderTree(builder);
         return Find(builder) ?? throw new Exception("Missing spectator switch");
     }
-    public List<Dictionary<string, object?>> Controls(Type type)
+    public List<Dictionary<string, object?>> Controls(Type type, RenderFragment? content = null)
     {
-        using var builder = new RenderTreeBuilder(); BuildRenderTree(builder);
+        using var builder = new RenderTreeBuilder();
+        if (content == null) BuildRenderTree(builder);
+        else content(builder);
         var matches = new List<Dictionary<string, object?>>();
         void Walk(RenderTreeBuilder tree)
         {

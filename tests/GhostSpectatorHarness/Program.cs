@@ -26,6 +26,14 @@ Network Fika(bool headless)
 }
 Check(JsonConvert.DeserializeObject<ServerConfig.GhostModeSection>("{}").WakeForSpectators,"Old client config default enabled");
 Check(!JsonConvert.DeserializeObject<ServerConfig.GhostModeSection>("{\"wake_for_spectators\":false}").WakeForSpectators,"Client honors false");
+var legacyGhost = JsonConvert.DeserializeObject<ServerConfig.GhostModeSection>("""{"dormant_goons":false}""");
+Check(!legacyGhost.DormantGoons && legacyGhost.AllowGhostByType.Values.All(allowed => allowed),
+    "Old distance choices do not opt any type out of Ghost Mode");
+var permissions = JsonConvert.DeserializeObject<ServerConfig.GhostModeSection>("""{"allow_ghost_by_type":{"Goons":false,"PlayerScav":false}}""");
+Check(!permissions.AllowGhostByType["Goons"] && !permissions.AllowGhostByType["PlayerScav"] &&
+    permissions.AllowGhostByType["Scav"] && permissions.DormantGoons, "Client applies partial permissions independently");
+var mapCopy = JsonConvert.DeserializeObject<ServerConfig.GhostModeSection>(JsonConvert.SerializeObject(permissions));
+Check(!mapCopy.AllowGhostByType["Goons"] && mapCopy.AllowGhostByType["PMC"], "Per-map config clone retains permissions");
 Reset();
 var player=new Player { IsYourPlayer=true };
 var bot=new Player { IsAI=true };

@@ -74,7 +74,7 @@ internal static class SpawnContactTests
             contact.CheckLookEnemy();
             check(contact.VisionEvaluations==1&&contact.HaveSeenPersonal,"eight-second bound remains strict; registrations never extend it");
         }
-        foreach(var gate in new[]{"human-owner","human-target","human-contact","no-human","second-human","scope-owner","scope-target","hurt-owner","hurt-target","under-fire-owner","under-fire-target","goal-owner","goal-target","seen","visible","fired","hands","meds","grenade","floor","policy","disabled","no-native","no-movement","spectator","real-fights","wake-preferred","old-target","expired-owner","unsafe-member"})
+        foreach(var gate in new[]{"human-owner","human-target","human-contact","no-human","second-human","scope-owner","scope-target","hurt-owner","hurt-target","under-fire-owner","under-fire-target","goal-owner","goal-target","seen","visible","fired","hands","meds","grenade","floor","policy","opt-out-owner","opt-out-target","disabled","no-native","no-movement","spectator","real-fights","wake-preferred","old-target","expired-owner","unsafe-member"})
         {
             var(sys,pmc,sniper,contact)=Setup();
             switch(gate)
@@ -100,6 +100,8 @@ internal static class SpawnContactTests
                 case "grenade":pmc.Bot.WeaponManager.Grenades.ThrowindNow=true;break;
                 case "floor":sys._minAwakeBots=1;break;
                 case "policy":sys._cfg.DormantScavs=false;break;
+                case "opt-out-owner":sys._cfg.AllowGhostByType["PMC"]=false;break;
+                case "opt-out-target":sys._cfg.AllowGhostByType["SniperScav"]=false;break;
                 case "disabled":sys._enabled=false;break;
                 case "no-native":sys._cfg.NativeGhostMovement=false;break;
                 case "no-movement":sys.GhostMovementEnabled=false;break;

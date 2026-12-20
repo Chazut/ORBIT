@@ -82,6 +82,19 @@ internal static class AwakeLimitTests
             Poll();
             check(!system._vanillaDormant.Contains(native) && near.IsDormant, "native newcomer outranks distant PMC");
 
+            foreach (var managed in new[] { false, true })
+            {
+                Reset(1);
+                system._cfg.AllowGhostByType["Goons"] = false;
+                near = Add(80);
+                var goon = managed ? Add(180).Bot : new BotOwner { GetPlayer = new() { Position = new(180, 0, 0) } };
+                goon.Profile.Info.Settings.Role = WildSpawnType.bossKnight;
+                if (!managed) system.AddNative(goon);
+                Poll();
+                check(near.IsDormant && goon.gameObject.activeSelf && !system.DormantProfileIds.Contains(goon.ProfileId),
+                    $"awake cap reserves a slot for an opted-out Goon (managed={managed})");
+            }
+
             Reset(1);
             system._minAwakeBots = 6;
             Add(100);

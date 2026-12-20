@@ -56,7 +56,7 @@ internal static class SpawnGroupTests
             oldNative.Memory.GoalEnemy=new();oldNative.GetPlayer.HealthController.Hp=350;
             check(sys.DeferSpawnContact(new(){Owner=ready,Person=oldNative.GetPlayer}),"ongoing simulated fight does not require waking its participant");
         }
-        foreach(var mode in new[]{"timeout","human","scope","hurt-member","combat-member","under-fire-member","grenade-member","medicine-member","old-member","disabled","spectator","real-fights","wake-preferred","floor","ineligible-role"})
+        foreach(var mode in new[]{"timeout","human","scope","hurt-member","combat-member","under-fire-member","grenade-member","medicine-member","old-member","disabled","spectator","real-fights","wake-preferred","floor","ineligible-role","opt-out-member"})
         {
             var (sys,ready,loading,ghost,squad)=Setup();
             switch(mode)
@@ -76,6 +76,7 @@ internal static class SpawnGroupTests
                 case "wake-preferred":sys._cfg.GhostAwakeBehavior="wake_ghost";break;
                 case "floor":sys._minAwakeBots=1;ready.Profile.Info.Settings.Role=WildSpawnType.pmcBEAR;break;
                 case "ineligible-role":loading.Profile.Info.Settings.Role=WildSpawnType.shooterBTR;break;
+                case "opt-out-member":loading.Profile.Info.Settings.Role=WildSpawnType.exUsec;sys._cfg.AllowGhostByType["Rogue"]=false;break;
             }
             check(!sys.DeferSpawnContact(new(){Owner=ready,Person=ghost.Player}),"contact protection releases: "+mode);
             // Exercise the production coordinator even when its usual caller would skip a disabled mode.

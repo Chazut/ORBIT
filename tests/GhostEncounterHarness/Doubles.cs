@@ -10,7 +10,12 @@ namespace UnityEngine
 }
 namespace EFT
 {
-    public enum WildSpawnType { assault, assaultGroup, shooterBTR, marksman, pmcBEAR, pmcUSEC, bossKnight, followerBigPipe, followerBirdEye, sectantPriest, sectantWarrior, cursedAssault, pmcBot, exUsec, arenaFighter, arenaFighterEvent, crazyAssaultEvent, bossBully, bossGluhar, bossKilla, bossKojaniy, bossSanitar, bossTagilla, bossTest, bossZryachiy, bossBoar, bossKolontay, bossPartisan }
+    public enum WildSpawnType { assault, assaultGroup, shooterBTR, marksman, pmcBEAR, pmcUSEC, bossKnight, followerBigPipe, followerBirdEye, sectantPriest, sectantWarrior, cursedAssault, pmcBot, exUsec, arenaFighter, arenaFighterEvent, crazyAssaultEvent, bossBully, bossGluhar, bossKilla, bossKojaniy, bossSanitar, bossTagilla, bossTest, bossZryachiy, bossBoar, bossKolontay, bossPartisan,
+        followerBully, bossBoarSniper, tagillaHelperAgro, bossTagillaAgro, bossKillaAgro, infectedTagilla, peacefullZryachiyEvent, ravangeZryachiyEvent,
+        sectactPriestEvent, sectantPredvestnik, sectantPrizrak, sectantOni,
+        untarSoldier = 1000, ruafSoldier, remnantSoldier, blackDivSoldier, ISBSpecialForces, CombineSoldier, bossRook, followerTombstone, customFaction }
+    public class SpawnData { public SpawnParameters SpawnParams; }
+    public class SpawnParameters { public string Id_spawn; }
     public enum EBotState { Active, NonActive, PreActive }
     public enum EPlayerState { Idle, Pickup }
     public class State { public EPlayerState Name; }
@@ -35,6 +40,7 @@ namespace EFT
     public class Patrol { public void Pause() { } public void Unpause() { } }
     public class BotOwner
     {
+        public SpawnData SpawnProfileData;
         public Memory Memory=new(); public Medicine Medecine=new(); public EBotState BotState { [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] get; [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] set; } = EBotState.Active;
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] public void PreActivate() { BotState=EBotState.PreActive; }
         public bool IsDead, SleepBlocked, Excluded, InCombatLayer; public bool Eligible=true,Scoped,RetainsEnemy; public Player GetPlayer=new(); public Profile Profile=>GetPlayer.Profile;
@@ -183,6 +189,7 @@ namespace Orbit.Brain
 {
     internal static class OrbitBrainLayer
     {
+        internal static bool LegacyUntarHunts;
         internal static bool InCombatLayer(EFT.BotOwner bot) => bot.InCombatLayer;
     }
 }

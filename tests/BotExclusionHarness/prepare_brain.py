@@ -37,6 +37,7 @@ guards += """
     internal static readonly Dictionary<object, bool> _sleepChecks = new();
     internal static readonly SleepConfig _cfg = new();
     internal sealed class SleepConfig { public int MaxAwakeBots; }
+    private static bool AllowsGhost(EFT.BotOwner bot) => true;
     private static void UpdateHpTracking(Squad squad) { }
 """
 for marker in ('    private static bool IsSquadDormant(', '    private static int SquadDormantCount('):

@@ -54,6 +54,10 @@ Bots pursue objectives, loot, upgrade their gear and extract. Ghost Mode keeps d
 
 Distant bots use a lighter simulation to reduce CPU load while continuing supported activities.
 
+Under **Ghost Mode > Allow Ghost Mode by bot type**, turn off **Goons** to keep Knight, Big Pipe and Bird Eye awake while ORBIT still controls them. A single excluded member keeps the whole squad awake, even above **Maximum awake bots**. All types start enabled, including in older presets. Save your changes before the next raid.
+
+**Sleep by default** controls when eligible bots sleep. With it on, they can sleep just beyond the wake distance and don't count toward **Minimum awake bots**. With it off, ORBIT-controlled bots follow the standard PMC distances and bots using their native AI stay awake. PMCs and AI player Scavs always use standard distances when allowed.
+
 Set **Ghost Mode > Limiter > Maximum awake bots** to reduce CPU use in crowded raids. The default of **0** leaves the limit off. The nearest groups get priority across ORBIT and eligible native bots. A squad of three uses three slots and stays together. The maximum takes priority over the minimum when they conflict. Bots within 50 m of a player (or the configured wake distance if shorter), visible bots and ongoing actions such as combat can temporarily push the count above the target. At capacity, bot proximity alone triggers wakes within 25 m or the configured hostile wake distance, whichever is shorter. New off-screen fights in Real mode wait for enough slots for both groups. Changes apply on the next raid.
 
 - **Continued activity:** movement, looting and gunfire investigation.
