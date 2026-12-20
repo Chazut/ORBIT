@@ -30,15 +30,15 @@ namespace Orbit.Helpers {
 }
 namespace Orbit.Entities {
  public enum SquadObjectiveState {None,Moving}
- public enum ObjectiveStatus {None,Failed}
+ public enum ObjectiveStatus {None,Failed,Finished}
  public class Entity {}
- public class Bot {public bool IsDead;public Player GetPlayer=new();}
+ public class Bot:EFT.BotOwner {public Player GetPlayer=new();}
  public class Player {public string ProfileId=Guid.NewGuid().ToString();}
  public class Objective {public Waypoint Location;public SquadObjectiveState Status;}
- public class Agent:Entity {public Vector3 Position;public Bot Bot=new();public AgentObjective Objective=new();}
+ public class Agent:Entity {public Vector3 Position;public Bot Bot=new();public AgentObjective Objective=new();public bool IsActive,IsDormant;public Squad Squad;}
  public class AgentObjective {public ObjectiveStatus Status;}
  public class MainObjective {public bool Completed, AreaReturnDeferred; public float AreaStartedAt; public Vector2Int CellCoords;}
- public class Squad:Entity {public int Id;public Agent Leader=new();public List<Agent> Members=[];public List<MainObjective> MainObjectives=[];public Objective Objective=new();public bool ExtractRequested,PendingDispatchCompletedCurrent,Combat;public HashSet<int> CompletedPoiIds=new();}
+ public class Squad:Entity {public int Id;public Agent Leader=new();public List<Agent> Members=[];public List<MainObjective> MainObjectives=[];public Objective Objective=new();public bool ExtractRequested,PendingDispatchCompletedCurrent,Combat;public HashSet<int> CompletedPoiIds=new();public Camp Camp=new();}
 }
 namespace Orbit.Navigation {
  public enum WaypointCategory {Quest,LooseLoot}

@@ -389,6 +389,7 @@ public partial class DormancySystem
 
     public void Update(List<Agent> liveAgents, List<Squad> squads)
     {
+        AwakeVisionDiagnostics.PollAirdropGuards(liveAgents);
         // Redraws can finish after a wake, including when spectators suspend Ghost Mode.
         for (var i = 0; i < liveAgents.Count; i++)
         {

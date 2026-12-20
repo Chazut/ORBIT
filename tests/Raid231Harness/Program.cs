@@ -81,3 +81,82 @@ Check(!enemy.IsVisible&&!enemy.CanShoot,"diagnostics never force native visibili
 Time.time=155;AwakeVisionDiagnostics.Observe(observer);
 Check(Log.Messages.Last().Contains("LineofSightAge=153.00")&&Log.Messages.Last().Contains("VisionAge=153.00"),"installed SAIN compact private array also exposes ray results");
 Console.WriteLine($"PASS {checks} including bounded read-only awake vision diagnostics");
+
+AwakeVisionDiagnostics.Clear();
+var guard = new Agent { IsActive = true, Squad = new(), Objective = new() { Status = ObjectiveStatus.Finished } };
+var camp = guard.Squad.Camp;
+camp.Holding = true;
+camp.Site.Kind = Orbit.Settings.CampSiteKind.Airdrop;
+var contact = new EnemyInfo { Owner = guard.Bot, Person = new() { Position = new(0, 0, 20.2f) },
+    IsVisible = true, HaveSeenPersonal = true, PersonalSeenTime = 200 };
+guard.Bot.EnemiesController.EnemyInfos["enemy"] = contact;
+sain.BotOwner = guard.Bot;
+var tracked = (VisionEnemy)sain.EnemyController.Enemies["enemy"];
+tracked.EnemyKnown = true;
+sain.EnemyController.GoalEnemy = tracked;
+var events = Orbit.Helpers.PerformanceJournal.Events;
+events.Clear();
+void Poll(float time)
+{
+    Time.time = time;
+    AwakeVisionDiagnostics.PollAirdropGuards([guard]);
+}
+Orbit.Helpers.PerformanceJournal.Enabled = false;
+Poll(202);
+Check(events.Count == 0, "no data collected with diagnostics off");
+Orbit.Helpers.PerformanceJournal.Enabled = true;
+contact.PersonalSeenTime = 203;
+Poll(203.5f);
+Check(events.Count == 0, "allow a normal target handoff");
+guard.Bot.Memory.GoalEnemy = contact;
+Poll(204);
+guard.Bot.Memory.GoalEnemy = null;
+guard.IsDormant = true;
+Poll(205);
+guard.IsDormant = false;
+DormancySystem.Dormant.Add("enemy");
+Poll(206);
+DormancySystem.Dormant.Clear();
+camp.Site.Kind = Orbit.Settings.CampSiteKind.Extract;
+Poll(207);
+camp.Site.Kind = Orbit.Settings.CampSiteKind.Airdrop;
+camp.Looter = guard;
+Poll(208);
+camp.Looter = null;
+guard.IsActive = false;
+Poll(209);
+guard.IsActive = true;
+Check(events.Count == 0, "exclude combat, sleeping agents, other camps and looters");
+contact.IsVisible = false;
+Poll(210);
+Check(events.Count == 0, "an old lost contact expires");
+contact.PersonalSeenTime = 209;
+contact.Person.Position = new(0, 0, 61);
+Poll(210.5f);
+contact.Person.Position = new(0, 0, 20.2f);
+contact.HaveSeenPersonal = false;
+Poll(211);
+Check(events.Count == 0, "exclude distant targets and contacts without personal sight");
+contact.HaveSeenPersonal = true;
+contact.PersonalSeenTime = 210.1f;
+Poll(211.5f);
+Check(events.Count == 1 && events[0].StartsWith("airdrop-vision") && events[0].Contains("nativeVisible=False")
+    && events[0].Contains("nativeCanShoot=False") && events[0].Contains("sainGoal=True sainKnown=True")
+    && events[0].Contains("sainVisible=False sainCanShoot=False") && events[0].Contains("VisionAge="),
+    "short sighting without a native goal records actual native and SAIN status");
+contact.IsVisible = contact.CanShoot = true;
+contact.PersonalSeenTime = 212;
+Poll(214);
+Check(events.Count == 1, "throttle repeated sightings");
+Poll(222);
+Check(events.Count == 2 && events[1].Contains("nativeVisible=True") && events[1].Contains("nativeCanShoot=True"),
+    "recheck sustained contacts during looting");
+Check(guard.Bot.Memory.GoalEnemy == null && contact.IsVisible && contact.CanShoot && !tracked.Vision.IsVisible,
+    "observing a mismatch cannot force detection or combat");
+AwakeVisionDiagnostics.Forget(guard.Bot);
+Poll(223);
+Check(events.Count == 3, "forget clears airdrop throttle");
+AwakeVisionDiagnostics.Clear();
+Poll(223);
+Check(events.Count == 4, "raid reset clears airdrop state");
+Console.WriteLine($"PASS {checks} including unselected airdrop sightings");
