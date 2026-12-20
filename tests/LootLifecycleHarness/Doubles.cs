@@ -50,8 +50,12 @@ namespace EFT
     public enum EInteractionType { Close }
     public class InteractionResult(EInteractionType type) { public EInteractionType Type=type; }
     public enum WildSpawnType { Pmc,Scav,assault=Scav }
+    public class MedecineState { public bool Using; }
+    public interface IMedsController { }
+    public sealed class TreatmentHands : IMedsController { }
     public class BotOwner
     {
+        public readonly MedecineState Medecine = new();
         public bool IsDead;
         public Orbit.Entities.Player GetPlayer;
         public GameObject gameObject=>GetPlayer.gameObject;
@@ -189,6 +193,7 @@ namespace Orbit.Entities
     public class Movement { public MovementStatus Status; public bool HasPath; public float Pose=1f; public bool Prone; }
     public class MovementContext { public bool CanProne=true, IsInPronePose, Refuse; }
     public class Player { public GameObject gameObject=new(); public string ProfileId="test";
+        public object HandsController;
         public MovementContext MovementContext=new();
         public void ExecuteInteraction(EFT.Interactive.LootableContainer c,EFT.InteractionResult r)=>c.Close(); }
     public class Squad : Entity

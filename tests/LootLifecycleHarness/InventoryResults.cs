@@ -32,6 +32,38 @@ static partial class InventoryRegression
             (a,s,h)=Create(ghost);h.LastSessionFailed=h.LastSessionRetryable=true;h.LootTaskRunning=false;s.Tick();
             a.Bot.Memory.HaveEnemy=true;s.Tick();Check(s.IsDone&&!s.Success&&h.Starts==1,"combat cancels a waiting retry immediately");
         }
+        {
+            var (a,s,h) = Create(false);
+            h.LastSessionFailed = h.LastSessionRetryable = true;
+            h.Stats.LastItemsTaken = true;
+            h.LootTaskRunning = false;
+            s.Tick();
+            // Customs: a new treatment started between two inventory attempts.
+            for (int i = 0; i < 12; i++)
+            {
+                Time.time += 2f;
+                a.PatrolCare.OwnsTreatment = i < 4;
+                a.Bot.Medecine.Using = i >= 4 && i < 8;
+                a.Player.HandsController = i >= 8 ? new EFT.TreatmentHands() : null;
+                s.Tick();
+                Check(!s.IsDone && h.Starts == 1, "treatment must not spend any inventory attempts");
+            }
+            a.Player.HandsController = null;
+            s.Tick();
+            Check(h.Starts == 2 && h.LootTaskRunning, "retry the same search once hands are free");
+            h.LootTaskRunning = false;
+            s.Tick();
+            Check(s.Success && s.ItemsTaken, "preserve transfers across treatment");
+
+            (a,s,h) = Create(false);
+            h.LastSessionFailed = h.LastSessionRetryable = true;
+            h.LootTaskRunning = false;
+            s.Tick();
+            a.Bot.Medecine.Using = a.Bot.Memory.IsUnderFire = true;
+            Time.time += 3f;
+            s.Tick();
+            Check(s.IsDone && s.InterruptedByCombat && h.Starts == 1, "combat interrupts a medical wait");
+        }
         return n;
     }
 }

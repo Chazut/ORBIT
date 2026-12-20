@@ -40,7 +40,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             var isLooting = agent.Objective.Status == ObjectiveStatus.Looting;
             agent.TaskScores[ordinal] = isLooting ? UtilityScore : 0f;
 
-            if (!isLooting || agent.PatrolCare.OwnsTreatment)
+            if (!isLooting || BotLootState.TreatmentActive(agent))
             {
                 _lootingStartTime.Remove(agent.Id);
                 continue;
@@ -125,7 +125,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
             // The scheduler may retain this action between strategy ticks even after completion.
             // Only a new loot order may start another session; existing sessions still finish below.
             if (objective.Status != ObjectiveStatus.Looting) return;
-            if (agent.PatrolCare.OwnsTreatment) return;
+            if (BotLootState.TreatmentActive(agent)) return;
             if (NeedsRoomApproach(agent, location)
                 || (location == objective.RoomLootTarget && location.Target is LootableContainer safe
                     && CottageSafeAccess.Matches(agent.UnlockedRooms?.Peek().Door, safe)
@@ -990,6 +990,10 @@ internal class BotLootState
 
     private bool AtCottageSafe() => CottageSafeAccess.AtAssignedSafe(_agent, _location);
 
+    // Layer changes can clear patrol ownership before EFT has put the kit away.
+    internal static bool TreatmentActive(Agent agent) => agent.PatrolCare.OwnsTreatment
+        || !agent.IsDormant && (agent.Bot?.Medecine?.Using == true || agent.Player?.HandsController is EFT.IMedsController);
+
     public void Tick()
     {
         if (IsDone) return;
@@ -999,7 +1003,17 @@ internal class BotLootState
         {
             if (inCombat)
             { Cancel(combat: true); return; }
+            if (_location.Target == null || _location.Target is LootItem { Item: null }
+                || !LootActorGuard.IsCurrent(_agent.Bot, _agent.Player))
+            { Cancel(); return; }
             if (Time.time < _inventoryRetryAt) return;
+            // A second treatment can start during the backoff. Preserve the session,
+            // any partial pickup and the remaining retries until the hands are free.
+            if (TreatmentActive(_agent))
+            {
+                if (Time.time - _inventoryRetryAt > StuckLootTimeoutSeconds) Cancel();
+                return;
+            }
             _inventoryRetryAt = 0f;
             Begin();
             if (IsDone)

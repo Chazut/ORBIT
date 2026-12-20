@@ -112,6 +112,14 @@ static class Program
             Check(handler?.LootTaskRunning != true && patient.Objective.Status == ObjectiveStatus.Looting && points.Claimed(loot),
                 "ordinary treatment keeps the loot claim without starting a hands transaction or expiring the watchdog");
             patient.PatrolCare.OwnsTreatment = false;
+            patient.Bot.Medecine.Using = true;
+            action.Update();
+            Check(patient.LootHandler == null, "native treatment survives a patrol handoff");
+            patient.Bot.Medecine.Using = false;
+            patient.Player.HandsController = new EFT.TreatmentHands();
+            action.Update();
+            Check(patient.LootHandler == null, "return animation keeps the claim until the kit is put away");
+            patient.Player.HandsController = null;
             action.Update();
             Check(patient.LootHandler.LootTaskRunning, "the same loot objective resumes once the hands are free");
         }
