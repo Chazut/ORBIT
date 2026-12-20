@@ -246,6 +246,7 @@ namespace Orbit.Entities
 #endif
         public Agent() : base(1,new float[4]) { }
         public bool IsActive=true,IsDormant,SoloExtractRequested;
+        internal bool ExtractionInProgress;
         public string SoloExtractReason;public Waypoint SoloExtractTarget;
         public Objective Objective = new(); public Movement Movement = new(); public Squad Squad = new();
         public Guard Guard = new(); public Look Look = new(); public Player Player = new(); public Bot Bot = new();
@@ -257,14 +258,32 @@ namespace Orbit.Entities
     public partial class Player { public Transform Transform = new(); public Bones PlayerBones = new(); public string ProfileId="bot"; }
     public class Bones { public Transform Head = new(); }
     public partial class Bot { public Player GetPlayer = new(); public Sensor LookSensor; public Profile Profile = new(); public LeaveData LeaveData=new(); public void SetPose(float v) {} }
-    public class LeaveData { public int Removals; public void RemoveFromMap() => Removals++; }
+    public class LeaveData
+    {
+        public int Removals;
+        public Action Removing;
+        public void RemoveFromMap() { Removals++; Removing?.Invoke(); }
+    }
     public class Sensor { public Vector3 HeadPoint; }
     public partial class Profile { public Info Info = new(); }
     public class Info { public Settings Settings = new(); }
     public class Settings { public int Role; }
 }
 namespace Comfort.Common { public static class Singleton<T> { public static T Instance; } }
-namespace Orbit.Core { public class OrbitManager { public Action<Agent> Removed; public void RemoveAgent(Agent a) => Removed?.Invoke(a); } }
+namespace Orbit.Core
+{
+    public class OrbitManager
+    {
+        public Action<Agent> Removed;
+        internal readonly Dictionary<Agent, AgentRemoval> Removals = new();
+        public bool HasAgent(Agent agent) => !Removals.ContainsKey(agent);
+        public void RemoveAgent(Agent agent) => RemoveAgent(agent, AgentRemoval.Death);
+        internal void RemoveAgent(Agent agent, AgentRemoval cause)
+        {
+            if (Removals.TryAdd(agent, cause)) Removed?.Invoke(agent);
+        }
+    }
+}
 namespace Orbit.Systems
 {
     public partial class MovementSystem

@@ -15,7 +15,7 @@ namespace UnityEngine {
 namespace Orbit.Navigation {
  public enum WaypointCategory { Synthetic,ContainerLoot,LooseLoot,Corpse,Quest,Exfil }
  public class CoverPoint { }
- public class Waypoint { public int Id;public Vector3 Position;public WaypointCategory Category; }
+ public class Waypoint { public int Id;public Vector3 Position;public WaypointCategory Category;public float RadiusSqr; }
 }
 namespace Orbit.Entities {
  public class Entity { }

@@ -926,8 +926,11 @@ public partial class MovementSystem
             // Last corner reached: maybe the path doesn't go all the way to the target (navmesh truncation,
             // dynamic geometry). Retry if we're still too far from the actual destination.
             var objective = agent.Objective;
-            bool preciseArrival = agent.PatrolCare.Surgery.Requested || objective?.Status == ObjectiveStatus.Moving
-                && (objective.Location?.Category == WaypointCategory.Corpse || objective.WallApproach?.Stand != null);
+            // A short approach after waking keeps the corpse claim and the Looting status.
+            bool preciseArrival = agent.PatrolCare.Surgery.Requested
+                || objective?.Status is ObjectiveStatus.Moving or ObjectiveStatus.Looting
+                    && objective.Location?.Category == WaypointCategory.Corpse
+                || objective?.Status == ObjectiveStatus.Moving && objective.WallApproach?.Stand != null;
             // The broad stop radius can end a loot trip a few steps below a landing. Keep walking
             // to the final path corner until level with it. Leave horizontal reach and sight to the loot action.
             if (objective?.Status == ObjectiveStatus.Moving
@@ -1870,6 +1873,8 @@ public partial class MovementSystem
             stuck.IdleRescueSince = -1f;
             stuck.LocalEscape.Reset();
         }
+        // The spawn watchdog has already exhausted the same targetless local search.
+        if (missing && Time.time < stuck.SpawnIslandNextProbeAt) return;
         if (!missing && objective.Status == ObjectiveStatus.Moving) stuck.IdleRescueIntent = true;
         if (!missing && !stuck.IdleRescueIntent) return;
         var pos = agent.Position;
@@ -2202,6 +2207,8 @@ public partial class MovementSystem
             // Stairs can make nearby candidates valid again without ever leaving the spawn radius.
             CancelSpawnWaypointSearch(agent);
             stuck.SpawnIslandWaypointCursor = 0;
+            stuck.SpawnIslandAttempts = 0;
+            stuck.SpawnIslandNextProbeAt = 0f;
             stuck.SpawnIslandDisconnectedSince = -1f;
         }
         if (stuck.SpawnIslandSeenAt <= 0f)
@@ -2220,7 +2227,11 @@ public partial class MovementSystem
         }
 
         if (Time.time - stuck.SpawnIslandSeenAt < SpawnIslandGraceSeconds) return;
-        if (agent.Objective.Status is ObjectiveStatus.Looting or ObjectiveStatus.Extracting)
+        // A short patrol can end inside the spawn radius. Let the Scav finish
+        // guarding the point without treating that deliberate pause as a stall.
+        if (agent.Objective.Status is ObjectiveStatus.Looting or ObjectiveStatus.Extracting
+            || agent.Objective is { Status: ObjectiveStatus.Finished, Location: { Category: WaypointCategory.Synthetic, Name: ScavPatrol.Tag } patrol }
+                && (patrol.Position - pos).sqrMagnitude <= patrol.RadiusSqr)
         {
             stuck.SpawnIslandDisconnectedSince = -1f;
             CancelSpawnWaypointSearch(agent);
@@ -2240,30 +2251,18 @@ public partial class MovementSystem
         if (stuck.LocalEscape.Active && !stuck.LocalEscape.Complete
             && (pos - stuck.LocalEscape.Origin).sqrMagnitude <= 9f
             && Time.time - stuck.LocalEscape.LastUsed <= 10f && ContinueSpawnEscape(agent)) return;
+        // Never relocate before the entire snapshot has failed, even if the
+        // only reachable bot is checked last. Spend at most one path per frame.
+        if (!stuck.SpawnProgress.ProbeComplete(agent, liveAgents, SpawnIslandMinReferenceDistSqr,
+            _rescuePath, out var connected)) return;
         PerfMonitor.SpawnIslandProbes++;
-
-        // Find the nearest live agent we CANNOT reach; reaching ANY of them means we're on the main mesh.
-        Agent reference = null;
-        var bestDistSqr = float.MaxValue;
-        for (var i = 0; i < liveAgents.Count; i++)
+        if (connected)
         {
-            var other = liveAgents[i];
-            if (other == null || other == agent) continue;
-            // Skip same-squad agents: squadmates spawn on the same island, so one would falsely read as a
-            // reachable reference or anchor the TP back onto the disconnected chunk.
-            if (agent.Squad != null && other.Squad != null && other.Squad.Id == agent.Squad.Id) continue;
-            if (other.Player?.HealthController is not { IsAlive: true }) continue;
-            var d = (other.Position - pos).sqrMagnitude;
-            if (d < SpawnIslandMinReferenceDistSqr) continue; // too close — might be on the same chunk
-            if (IsPathComplete(pos, other.Position))
-            {
-                stuck.SpawnIslandRescued = true; // reachable => not islanded
-                return;
-            }
-            if (d < bestDistSqr) { bestDistSqr = d; reference = other; }
+            stuck.SpawnIslandRescued = true;
+            return;
         }
 
-        if (reference == null)
+        if (!stuck.SpawnProgress.HadReference)
         {
             stuck.SpawnIslandDisconnectedSince = -1f;
             // No usable far reference right now (transient — bots die/spawn): retry at the current cadence

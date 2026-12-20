@@ -81,6 +81,8 @@ namespace Orbit.Systems {
   public Vector2Int WorldToCell(Vector3 p)=>new((int)p.x,(int)p.z);
   private bool IsValidCell(Vector2Int c)=>c.x>=0&&c.y>=0&&c.x<3&&c.y<3;
   private bool FactionLocalOnly(Entity e)=>true;private bool IsCurrentCellAnchorOfPendingMain(Squad s,Vector2Int c)=>false;private bool IsSquadIslanded(Entity e)=>false;
+  private static bool CanPatrolLocally(DispatchSearch search)=>false;
+  private IEnumerable<Waypoint> SearchLocalPatrol(DispatchSearch search)=>throw new InvalidOperationException("Ordinary squads cannot request a stranded Scav patrol.");
   private Vector2 ScopedAttraction(Squad s,Vector2Int c)=>default;private Vector2 ComputeHomeAttraction(Entity e,Vector2Int c)=>default;private Vector2 ComputeMainObjectiveAttraction(Entity e,Vector2Int c)=>default;
  }
 }

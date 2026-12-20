@@ -71,6 +71,7 @@ static class Program
     }
     static void Main(string[] args)
     {
+        CorpseRecoveryTests.Run(Check);
         foreach (bool dormant in new[] { false, true })
         {
             var wp = new WaypointSystem();

@@ -50,9 +50,9 @@ namespace UnityEngine.AI
 }
 namespace EFT
 {
-    public class Profile {public string Nickname="Test";}
+    public partial class Profile {public string Nickname="Test";}
     public class TestBrain { public object BaseBrain = new(); }
-    public class BotOwner { public TestBrain Brain=new(); public Lay BotLay=new();public AIData AIData=new();public AimManager AimingManager=new();public void SetPose(float p)=>GetPlayer.PoseLevel=p; public Profile Profile=new();public int Id;public bool IsDead; public Transform Transform=new();public Vector3 Position {get=>Transform.position;set=>Transform.position=value;} public BotMover Mover; private Player _player;public Player GetPlayer=>_player??=new(){Owner=this};public void SetPlayer(Player p)=>_player=p; public Memory Memory=new(); }
+    public partial class BotOwner { public TestBrain Brain=new(); public Lay BotLay=new();public AIData AIData=new();public AimManager AimingManager=new();public void SetPose(float p)=>GetPlayer.PoseLevel=p; public Profile Profile=new();public int Id;public bool IsDead; public Transform Transform=new();public Vector3 Position {get=>Transform.position;set=>Transform.position=value;} public BotMover Mover; private Player _player;public Player GetPlayer=>_player??=new(){Owner=this};public void SetPlayer(Player p)=>_player=p; public Memory Memory=new(); }
     public class Memory { public bool IsUnderFire; public object GoalEnemy; }
     public class Health { public bool IsAlive=true; }
     public class Transform { public Vector3 position; public Vector3 forward=new(0,0,1); }
@@ -107,7 +107,7 @@ namespace Orbit.Entities
     public class Stuck {internal readonly Orbit.Systems.TravelProgressWatch TravelProgress=new();internal Orbit.Systems.LocalEscapeSearch LocalEscape=new();public float IdleRescueLastObservedAt=-1;public bool IdleRescueIntent;internal readonly Orbit.Systems.SpawnRescueProgress SpawnProgress=new();public float SpawnIslandDisconnectedSince=-1;public float SpawnIslandSeenAt,SpawnIslandNextProbeAt;public bool SpawnIslandRescued;public int SpawnIslandAttempts;public int GhostInvalidPathStreak,SpawnIslandWaypointCursor;public Vector3 SpawnIslandPos;public SoftStuck Soft=new(); public HardStuck Hard=new(); internal Orbit.Systems.OrbitMovementRecovery Recovery=new();public Vector3 IdleRescueAnchor;public float IdleRescueSince=-1,IdleRescueLastMovingAt=-1;public bool IdleRescued; }
     public enum ObjectiveStatus { None,Moving,Failed,Finished,Looting,Extracting }
     public class WallState {public Vector3? Stand;} public class Objective {public WallState WallApproach;public Vector3[] ArrivalPath; public ObjectiveStatus Status=ObjectiveStatus.Moving;public Location Location=new(); }
-    public class Location { public int Id;public Orbit.Navigation.WaypointCategory Category;public Vector3? ExfilInteriorPosition;public Vector3 Position=new(200,0,0); }
+    public class Location { public int Id;public string Name;public float RadiusSqr;public Orbit.Navigation.WaypointCategory Category;public Vector3? ExfilInteriorPosition;public Vector3 Position=new(200,0,0); }
     public enum SquadObjectiveState{Wait} public class SquadObjective {public Orbit.Navigation.Waypoint Location,LocationPrevious; public bool RepickRequested;public SquadObjectiveState Status;public float StartTime,Duration;public bool DurationAdjusted;} public class Squad {public int Size => Members.Count;public Orbit.Systems.RushStub Rush;public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; public float GhostFightUntil;public int Id,Generated;public bool ExtractRequested,SpawnIslandRelocated;public Vector3 SpawnPosition;public SquadObjective Objective=new(); public List<Agent> Members=new(); }
     public class Look {public object Target;}
     public class PatrolCareDouble
@@ -117,7 +117,7 @@ namespace Orbit.Entities
     }
     public class SurgeryDouble { public bool Requested; }
     public class GuardDouble { public object CoverPoint; }
-    public class Agent {public GuardDouble Guard = new(); public object UnlockedRooms; public PatrolCareDouble PatrolCare = new(); public GrenadeMemory GrenadeInterruptions; public Look Look=new(); public Orbit.Navigation.ArrivalFailureHistory ArrivalFailures=new();public bool IsDormant,SoloExtractRequested;public Movement Movement=new();public Objective Objective=new();public Squad Squad=new(); public EFT.BotOwner Bot; public bool IsActive; public Stuck Stuck=new();public EFT.Player Player; public Vector3 Position=>Bot.Position; public bool PathReset=>Movement.PathRevision>0; }
+    public partial class Agent {public GuardDouble Guard = new(); public object UnlockedRooms; public PatrolCareDouble PatrolCare = new(); public GrenadeMemory GrenadeInterruptions; public Look Look=new(); public Orbit.Navigation.ArrivalFailureHistory ArrivalFailures=new();public bool IsDormant,SoloExtractRequested;public Movement Movement=new();public Objective Objective=new();public Squad Squad=new(); public EFT.BotOwner Bot; public bool IsActive; public Stuck Stuck=new();public EFT.Player Player; public Vector3 Position=>Bot.Position; public bool PathReset=>Movement.PathRevision>0; }
 }
 namespace Orbit.Systems
 {
@@ -239,7 +239,7 @@ namespace SPT.Reflection.Patching
 namespace Orbit.Helpers {public static class PerfMonitor {public static int NavJobsQueuedPeak,SpawnIslandProbes;}}
 namespace Orbit.Navigation {public enum WaypointCategory{Synthetic,Exfil,Corpse,LooseLoot,ContainerLoot} public class Waypoint {public WaypointCategory Category;public int Id;public UnityEngine.Vector3 Position;}}
 namespace Orbit.Systems {
- public class WaypointSystem {
+ public partial class WaypointSystem {
   internal readonly FrameSearchQueue SearchQueue=new();
   internal bool UseReachableForFrameSearches=true;
   internal void ScheduleFrameSearch(IFrameSearch search)=>SearchQueue.Add(search);
@@ -256,7 +256,7 @@ namespace Orbit.Systems {
   public Cell[,] Cells=new Cell[,]{{new Cell()}};public float CellSize=1000;
   public (int x,int y) WorldToCell(Vector3 p)=>(0,0);
   public Func<Vector3,Vector3,bool> Reachable=(a,b)=>true;public int ReachChecks;
-  public bool IsReachableFromPosition(Vector3 a,Vector3 b){ReachChecks++;return Reachable(a,b);}
+  public bool IsReachableFromPosition(Vector3 a,Vector3 b){ReachChecks++;_reachabilityScratchPath.corners = new[]{a,b};return Reachable(a,b);}
  }
 }
 

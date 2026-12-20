@@ -41,7 +41,7 @@ namespace UnityEngine
         public static float Distance(Vector3 a,Vector3 b) => MathF.Sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z));
     }
     public static class Time { public static float time; }
-    public static class Mathf { public static float Clamp01(float x) => Math.Clamp(x,0,1); public static int CeilToInt(float x)=>(int)MathF.Ceiling(x); public static float Abs(float x)=>MathF.Abs(x); }
+    public static class Mathf { public static float Sqrt(float x)=>MathF.Sqrt(x); public static float Clamp01(float x) => Math.Clamp(x,0,1); public static int CeilToInt(float x)=>(int)MathF.Ceiling(x); public static float Abs(float x)=>MathF.Abs(x); }
     public static class Random { public static float value => 0; public static float Range(float a,float b) => a; }
 }
 namespace EFT
@@ -55,6 +55,7 @@ namespace EFT
     public sealed class TreatmentHands : IMedsController { }
     public class BotOwner
     {
+        public LookSensor LookSensor;
         public readonly MedecineState Medecine = new();
         public bool IsDead;
         public Orbit.Entities.Player GetPlayer;
@@ -67,6 +68,7 @@ namespace EFT
     public class Info { public Settings Settings = new(); }
     public class Settings { public WildSpawnType Role; }
     public class Memory { public bool HaveEnemy,IsUnderFire; }
+    public class LookSensor { public Vector3 HeadPoint; }
     public class Steering { public void LookToPoint(Vector3 p) { } }
     public class Mover {
         public Orbit.Entities.Player Player;
@@ -79,6 +81,7 @@ namespace EFT
 namespace EFT.Interactive
 {
     public class InteractableObject : MonoBehaviour { public Transform TrackableTransform => transform; }
+    public class Corpse : InteractableObject { }
     public class Door : InteractableObject { public string Id; public Collider Collider; public EDoorState DoorState; }
     public class LootItem : InteractableObject { public TestItem Item = new(); }
     public class TestItem { public float Price=10,PerSlot=10; public bool Fits=true; }
@@ -156,13 +159,14 @@ namespace Orbit.Looting
         public bool ForceEnabled { get; set; } public bool DormantMode { get; set; }
         public bool LastSessionCancelled { get; set; }
         public bool LastSessionWallBlocked;
+        internal bool LastSessionCorpseOutOfReach;
         public bool LastSessionFailed { get; set; }
         public bool LastSessionRetryable { get; set; }
         public int Starts,Stops;
         internal Func<bool> SafeAccess;
         internal void StartLooting(Func<bool> safeAccess) { SafeAccess=safeAccess; StartLooting(); }
         public void Init(EFT.BotOwner b) { }
-        public void StartLooting() { Starts++;LootTaskRunning=true;LastSessionCancelled=false;LastSessionFailed=false;LastSessionRetryable=false;Stats.LastItemsTaken=false; }
+        public void StartLooting() { Starts++;LootTaskRunning=true;LastSessionCancelled=false;LastSessionFailed=false;LastSessionRetryable=false;LastSessionCorpseOutOfReach=false;Stats.LastItemsTaken=false; }
         public void StopLooting() { Stops++;LootTaskRunning=false;LastSessionCancelled=true; }
         public void Cancel()=>StopLooting();
         internal bool HasSpaceForLooseLoot(EFT.Interactive.LootItem item)=>item.Item.Fits;
@@ -192,7 +196,7 @@ namespace Orbit.Entities
     }
     public class Guard { public CoverPoint? CoverPoint; }
     public enum MovementStatus { Stopped, Moving }
-    public class Movement { public MovementStatus Status; public bool HasPath; public float Pose=1f; public bool Prone; }
+    public class Movement { public MovementStatus Status; public bool HasPath; public float Pose=1f; public bool Prone; public int PathRevision; }
     public class MovementContext { public bool CanProne=true, IsInPronePose, Refuse; }
     public class Player { public GameObject gameObject=new(); public string ProfileId="test";
         public Inventory InventoryController = new();

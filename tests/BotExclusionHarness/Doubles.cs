@@ -156,13 +156,13 @@ namespace Orbit.Core
             if(!Squads.TryGetValue(bot.Group,out var squad))Squads[bot.Group]=squad=new();
             agent.Squad=squad; squad.Members.Add(agent); Roster.Agents.Add(bot,agent);return agent;
         }
-        public void RemoveAgent(Entities.Agent agent, bool detachedAlive = false)
+        internal void RemoveAgent(Entities.Agent agent, AgentRemoval cause = AgentRemoval.Death)
         {
             if(!HasAgent(agent))return;
             if (ThrowRemoval) throw new InvalidOperationException("test removal failure");
             agent.Squad?.Members.Remove(agent);
             Roster.Agents.Remove(agent.Bot);
-            if (detachedAlive) DetachedAlive++; else Deaths++;
+            if (cause == AgentRemoval.Detached) DetachedAlive++; else Deaths++;
         }
     }
 }

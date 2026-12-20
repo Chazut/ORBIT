@@ -6,6 +6,7 @@ using Orbit.Systems;
 using UnityEngine;
 using UnityEngine.AI;
 int checks=0;
+if(args.Contains("--woods")){WoodsPatrolTests.Run(Check);Console.WriteLine($"Woods patrol: {checks} checks passed.");return;}
 if(args.Contains("--customs-navigation")){CustomsNavigationTests.Run(Check);Console.WriteLine($"Customs navigation: {checks} checks passed.");return;}
 if(args.Contains("--raid401")){RetryTests.Run(Check);Console.WriteLine($"Raid401 retry: {checks} checks passed.");return;}
 if(args.Contains("--raid399")){TravelProgressTests.Run(Check);Console.WriteLine($"Raid399 travel progress: {checks} checks passed.");return;}
@@ -214,4 +215,5 @@ Raid150Tests.Run(Check);
 Raid154Tests.Run(Check);
 Raid156Tests.Run(Check);
 CustomsNavigationTests.Run(Check);
+WoodsPatrolTests.Run(Check);
 Console.WriteLine($"Movement recovery: {checks} checks passed; {probes} failed probes over ten simulated minutes.");

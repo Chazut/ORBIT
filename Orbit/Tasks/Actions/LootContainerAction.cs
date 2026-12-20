@@ -16,7 +16,8 @@ namespace Orbit.Tasks.Actions;
 /// per-bot inventory engine, then on completion blacklists the POI for the squad, fires the extract trigger,
 /// and either chains into a scavenge sweep on a nearby item or hands back to the dispatcher.
 /// </summary>
-public class LootContainerAction(AgentData dataset, WaypointSystem waypointSystem, float hysteresis) : Task<Agent>(hysteresis)
+public class LootContainerAction(AgentData dataset, WaypointSystem waypointSystem, float hysteresis,
+    MovementSystem movementSystem = null) : Task<Agent>(hysteresis)
 {
     // Must beat GotoObjectiveAction's max (0.65) so the dispatcher keeps the agent in this task while the
     // loot is in progress.
@@ -155,7 +156,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
                 return;
             }
             Log.Debug($"{agent} LootContainerAction: starting loot on {location} (target={location.Target?.GetType().Name ?? "null"})");
-            state = new BotLootState(agent, location);
+            state = new BotLootState(agent, location, waypointSystem, movementSystem);
             _states[agent.Id] = state;
             state.Begin();
         }
@@ -165,13 +166,13 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
         if (!state.IsDone) return;
         if (location.IsAirdrop) waypointSystem.EndLootSession(location, agent.Id);
 
-        if (state.InventoryWaitExpired)
+        if (state.ReleaseWithoutBlacklist)
         {
             // No new transfer started. Release the escort without marking the body looted
             // for everyone else or cancelling an unrelated medical or inventory operation.
             waypointSystem.ReleaseClaim(location.Id, agent.Id);
             _states.Remove(agent.Id);
-            objective.Status = ObjectiveStatus.Failed;
+            if (objective.Status == ObjectiveStatus.Looting) objective.Status = ObjectiveStatus.Failed;
             return;
         }
 
@@ -875,17 +876,20 @@ internal class BotLootState
     private readonly Agent _agent;
     private readonly Waypoint _location;
     private readonly OrbitLootHandler _brain;
+    private readonly WaypointSystem _waypoints;
+    private readonly MovementSystem _movement;
     private float _lootedAtStart;
     private float _beganAt;
     private bool _started;
     private int _inventoryRetries;
     private float _inventoryRetryAt;
     internal const float InventoryWaitSeconds = 45f;
-    internal bool InventoryWaitExpired { get; private set; }
+    internal bool ReleaseWithoutBlacklist { get; private set; }
     private float? _poseBeforeCorpseLoot;
     private bool _proneBeforeCorpseLoot;
     private bool _lootingProne;
     private CorpseLootFacing _corpseFacing;
+    private CorpseLootRecovery _corpseRecovery;
 
     public bool IsDone { get; private set; }
     public bool Success { get; private set; }
@@ -899,10 +903,12 @@ internal class BotLootState
     /// </summary>
     public bool ItemsTaken { get; private set; }
 
-    public BotLootState(Agent agent, Waypoint location)
+    public BotLootState(Agent agent, Waypoint location, WaypointSystem waypoints = null, MovementSystem movement = null)
     {
         _agent = agent;
         _location = location;
+        _waypoints = waypoints;
+        _movement = movement;
 
         var handler = OrbitLootHandler.ForBot(agent.Bot);
         handler.CorpseLootReachSqr = agent.Objective.CorpseLootReachSqr;
@@ -1033,6 +1039,13 @@ internal class BotLootState
         bool inCombat = mem != null && (mem.HaveEnemy || mem.IsUnderFire);
         if (_inventoryRetryAt > 0f)
         {
+            if (_location.Category == WaypointCategory.Corpse && (_agent.Objective.Status != ObjectiveStatus.Looting
+                || _waypoints == null || !_waypoints.IsClaimed(_location.Id) || _waypoints.IsClaimedByOther(_location.Id, _agent.Id)))
+            {
+                ReleaseWithoutBlacklist = IsDone = true;
+                CleanupBrainTarget();
+                return;
+            }
             if (inCombat)
             { Cancel(combat: true); return; }
             if (_location.Target == null || _location.Target is LootItem { Item: null }
@@ -1043,14 +1056,16 @@ internal class BotLootState
             // any partial pickup and the remaining retries until the hands are free.
             if ((_agent.IsDormant && _brain.HoldAwakeForInventory) || WaitForHands(_agent))
             {
+                _corpseRecovery?.Stop();
                 if (Time.time - _inventoryRetryAt >= InventoryWaitSeconds)
                 {
                     Log.Warning($"LOOT RETRY: {_agent} location={_location} inventory wait expired");
-                    InventoryWaitExpired = IsDone = true;
+                    ReleaseWithoutBlacklist = IsDone = true;
                     CleanupBrainTarget();
                 }
                 return;
             }
+            if (!_agent.IsDormant && _location.Target is Corpse corpse && !PrepareCorpseRetry(corpse)) return;
             _inventoryRetryAt = 0f;
             Begin();
             if (IsDone)
@@ -1071,6 +1086,17 @@ internal class BotLootState
             // The backpack continuation can notice combat before this tick. Release the container and pose as usual.
             if (_brain.LastSessionCancelled && inCombat) { Cancel(combat: true); return; }
             ItemsTaken = ItemsTaken || _brain.Stats?.LastItemsTaken == true || lootedNow > _lootedAtStart;
+            // Going prone can move the actor after the arrival check. Keep this claim
+            // and the committed pickups while the bot gets back up and closes the gap.
+            if (_brain.LastSessionFailed && _brain.LastSessionCorpseOutOfReach && !_brain.LastSessionCancelled && !_brain.LastSessionWallBlocked
+                && _corpseRecovery == null && !_agent.IsDormant && _location.Target is Corpse && !targetMissing)
+            {
+                if (inCombat) { Cancel(combat: true); return; }
+                _brain.HoldAwakeForInventory = true;
+                _inventoryRetryAt = Time.time + .1f;
+                _started = false;
+                return;
+            }
             _agent.Squad?.Rush?.RecordRoomLoot(_agent, _location, ItemsTaken, _brain.LastSessionNoPlacement,
                 _brain.LastSessionWallBlocked, _brain.LastSessionFailed);
             if (_brain.LastSessionRetryable && !_brain.LastSessionCancelled && !targetMissing)
@@ -1138,6 +1164,55 @@ internal class BotLootState
         MaintainCorpsePosture();
     }
 
+    private bool PrepareCorpseRetry(Corpse corpse)
+    {
+        if (_brain.CurrentTarget != corpse || !_agent.IsActive
+            || !CorpseLootRecovery.Allowed(_agent, _location, _waypoints, _agent.Position))
+        {
+            IsDone = true;
+            CleanupBrainTarget();
+            return false;
+        }
+        var body = LootVisibility.BodyPosition(corpse);
+        float distanceSqr = (body - _agent.Position).sqrMagnitude;
+        bool near = CorpseApproach.WithinLootReach(distanceSqr, _brain.CorpseLootReachSqr);
+        if (_corpseRecovery == null && (_brain.LastSessionCorpseOutOfReach || !near))
+        {
+            // A physical inventory operation can wake the actor on a different safe
+            // stand. Recheck before starting a new transfer, even on the last retry.
+            _brain.HoldAwakeForInventory = true;
+            _corpseFacing.Release(_agent);
+            _corpseRecovery = new CorpseLootRecovery(_agent, _location, _waypoints, _movement);
+            if (!_poseBeforeCorpseLoot.HasValue)
+            {
+                _poseBeforeCorpseLoot = _agent.Movement.Pose;
+                _proneBeforeCorpseLoot = _agent.Movement.Prone;
+            }
+            _lootingProne = false;
+            _agent.Movement.Prone = false;
+            _agent.Movement.Pose = 0f;
+            if (_agent.Player.MovementContext.IsInPronePose)
+            {
+                try { _agent.Bot.Mover?.DoProne(false); }
+                catch (System.Exception e) { Log.Debug($"{_agent} corpse crouch request failed: {e.Message}"); }
+            }
+            Log.Info($"LOOT RETRY: {_agent} location={_location} reason=corpse-range distance={Mathf.Sqrt(distanceSqr):F2}m itemsTaken={ItemsTaken}");
+            // Read the new pose and the live pelvis on the next action tick.
+            return false;
+        }
+        if (_corpseRecovery == null) return true;
+        switch (_corpseRecovery.Tick(corpse, body, near))
+        {
+            case CorpseLootRecovery.Result.Waiting: return false;
+            case CorpseLootRecovery.Result.Ready: return true;
+            default:
+                Log.Info($"LOOT RETRY: {_agent} location={_location} corpse recovery ended out of reach or blocked");
+                IsDone = true;
+                CleanupBrainTarget();
+                return false;
+        }
+    }
+
     private void MaintainCorpsePosture()
     {
         if (_brain.CurrentTargetKind != LootKind.Corpse || _brain.CurrentTarget == null || _agent.IsDormant || !_agent.IsActive
@@ -1199,6 +1274,7 @@ internal class BotLootState
 
     private void CleanupBrainTarget()
     {
+        _corpseRecovery?.Stop();
         _brain.HoldAwakeForInventory = false;
         _corpseFacing.Release(_agent);
         if (_poseBeforeCorpseLoot.HasValue)

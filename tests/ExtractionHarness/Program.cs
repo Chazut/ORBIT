@@ -89,6 +89,7 @@ Check(avoidedEdges.Touches(longPath, out var edge) && edge.x == 40, "an edge ins
 
 HermeticLeverTests.Run(Check);
 NativeDepartureTests.Run(Check);
+ExtractionRemovalTests.Run(Check);
 CampWatchTests.Run(Check);
 VoronLootTests.Run(Check);
 FactoryDrawerTests.Run(Check);

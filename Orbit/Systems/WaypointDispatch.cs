@@ -32,6 +32,7 @@ public partial class WaypointSystem
         internal IEnumerator<Waypoint> Steps;
         internal Vector2Int? Cell;
         internal MainObjective Sweep;
+        internal bool LocalPatrol;
         internal Waypoint Result;
         internal bool Done;
         internal float RequestedAt;
@@ -142,6 +143,13 @@ public partial class WaypointSystem
         var cell = search.Cell;
         CancelDispatch(entity);
         if (result == null) return null;
+        // Local patrols are private to the stranded Scav. They have no entry in the shared POI grid.
+        if (search.LocalPatrol)
+        {
+            if (!CanPatrolLocally(search) || (search.Leader.Position - search.Origin).sqrMagnitude > 1f
+                || DangerZones.IsInside(result.Position)) return null;
+            return CommitWaypoint(entity, WorldToCell(result.Position), result);
+        }
         // Recheck live filters when consuming a result: loot, doors and claims may have changed
         // while another squad was being processed. No new path queries are allowed here.
         _cachedDispatchPick = true;
@@ -291,15 +299,15 @@ public partial class WaypointSystem
             //, fall through.
         }
 
-        // If this squad has been failing to find anything reachable for a while (scavs spawned on an island,
-        // PMC trapped behind a closed door), don't let the dispatcher keep handing them neighbour/ map-wide
-        // cells they can't reach either. Pin them to their own cell only, they'll wait there until a member
-        // naturally drifts or the failure counter resets.
+        // Keep stranded Scavs local. A disconnected zone can still have its own walkable patrol routes.
         if (IsSquadIslanded(entity))
         {
             var currentCell = _cells[requestCoords.x, requestCoords.y];
-            if (!currentCell.HasWaypoints) yield break;
-            foreach (var point in SearchCell(search, entity, requestCoords)) yield return point;
+            if (currentCell.HasWaypoints)
+                foreach (var point in SearchCell(search, entity, requestCoords))
+                { yield return point; if (point != null) yield break; }
+            if (CanPatrolLocally(search))
+                foreach (var point in SearchLocalPatrol(search)) yield return point;
             yield break;
         }
 

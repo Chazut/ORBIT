@@ -120,22 +120,19 @@ public class SquadRegistry(SquadData squadData, StrategyManager strategyManager,
         Log.Debug($"Added {agent} to {squad} with {squad.Size} members");
     }
 
-    public void RemoveAgent(Agent agent) => RemoveAgent(agent, detachedAlive: false);
+    public void RemoveAgent(Agent agent) => RemoveAgent(agent, AgentRemoval.Death);
 
-    internal void RemoveAgent(Agent agent, bool detachedAlive)
+    internal void RemoveAgent(Agent agent, AgentRemoval cause)
     {
         var squad = agent.Squad;
         waypointSystem?.CancelUnlockedRooms(agent);
         squad.RemoveAgent(agent);
         Log.Debug($"Removed {agent} from {squad} with {squad.Size} members remaining");
 
-        // If the squad had committed to extracting and the death wiped enough loot to fall below the
-        // new sum-of-survivors threshold, cancel the extract — the surviving members no longer have a
-        // reason to bee-line for the exfil. Re-eval BEFORE the leader-reassign / empty-squad cleanup so
-        // we don't compute against a half-deconstructed squad. Pass the dead agent so the re-eval can
-        // also arm a dead-member-loot-recovery dispatch (survivors bee-line to the corpse).
-        if (!detachedAlive) LootContainerAction.ReevaluateExtractOnDeath(squad, agent);
-        else LootContainerAction.ReevaluateExtractForSquad(squad);
+        // A successful extraction banks the member's loot. Keep the remaining squad's departure
+        // intact even if the departing leader carried most of the loot across the threshold.
+        if (cause == AgentRemoval.Death) LootContainerAction.ReevaluateExtractOnDeath(squad, agent);
+        else if (cause == AgentRemoval.Detached) LootContainerAction.ReevaluateExtractForSquad(squad);
 
         if (squad.Size > 0)
         {

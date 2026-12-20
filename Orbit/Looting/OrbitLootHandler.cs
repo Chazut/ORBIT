@@ -116,6 +116,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     /// forever (observed: 'doom' looping 6 times on the same sewing kit).</summary>
     public bool LastSessionCancelled { get; private set; }
     internal bool LastSessionWallBlocked { get; private set; }
+    internal bool LastSessionCorpseOutOfReach { get; private set; }
     internal bool LastSessionNoPlacement { get; private set; }
 
     private bool RecordPlacementFailure(CancellationToken ct)
@@ -209,6 +210,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         LastSessionCancelled = false;
         LastSessionFailed = false;
         LastSessionWallBlocked = false;
+        LastSessionCorpseOutOfReach = false;
         LastSessionNoPlacement = false;
         LastSessionRetryable = false;
         Stats.LastItemsTaken = false;

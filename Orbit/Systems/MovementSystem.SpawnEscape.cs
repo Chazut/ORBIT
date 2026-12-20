@@ -157,6 +157,7 @@ public partial class MovementSystem
 
     private void CancelSpawnWaypointSearch(Agent agent)
     {
+        agent.Stuck.SpawnProgress.CancelProbe();
         if (_spawnWaypointSearches.Remove(agent, out var search)) _waypointSystem.CancelFrameSearch(search);
     }
 
@@ -186,6 +187,9 @@ public partial class MovementSystem
             }
         }
         var delay = SpawnIslandRetryDelay(++stuck.SpawnIslandAttempts);
+        if (agent.Objective?.Location == null && agent.Squad?.ConsecutiveDispatchFailures >= 3
+            && stuck.SpawnIslandWaypointCursor == 0)
+            delay = SpawnRescueProgress.RetryDelay(stuck.SpawnIslandAttempts);
         stuck.SpawnIslandNextProbeAt = Time.time + delay;
         Log.Debug($"{agent} spawn-island rescue: attempt {stuck.SpawnIslandAttempts} found no reachable waypoint, next probe in {delay:F0}s");
     }

@@ -9,6 +9,23 @@ internal static class StairArrivalTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        foreach (var category in new[] { WaypointCategory.Corpse, WaypointCategory.ContainerLoot })
+        {
+            NavMesh.Edge = false;
+            MovementSystem.DoorsNearby = false;
+            BotGroundPlacement.Supported = _ => true;
+            var owner = new BotOwner { Position = new(0, 0, 1.22f) };
+            owner.Mover = new() { _owner = owner };
+            var bot = new Agent { Bot = owner, Player = new() { Owner = owner }, IsActive = true };
+            bot.Objective.Location.Category = category;
+            bot.Objective.Status = ObjectiveStatus.Looting;
+            bot.Movement.Path = new[] { bot.Position, bot.Movement.Target };
+            bot.Movement.CurrentCorner = 1;
+            bot.Movement.Status = MovementStatus.Moving;
+            new MovementSystem().Awake(bot);
+            check((bot.Movement.Status == MovementStatus.Moving) == (category == WaypointCategory.Corpse),
+                $"{category} after wake at 1.22 m with the search still claimed");
+        }
         foreach (var category in new[] { WaypointCategory.LooseLoot, WaypointCategory.ContainerLoot, WaypointCategory.Synthetic })
         foreach (var gap in new[] { .8f, -.8f, .02f })
         {

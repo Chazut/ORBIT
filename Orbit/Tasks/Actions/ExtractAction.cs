@@ -389,24 +389,32 @@ public class ExtractAction(AgentData dataset, float hysteresis) : Task<Agent>(hy
             return true;
         }
 
+        var manager = Singleton<OrbitManager>.Instance;
+        var loc = agent.Objective.Location;
+        Log.Info($"{agent} ExtractAction: extracting via {loc} (LeaveData.RemoveFromMap)");
+        agent.ExtractionInProgress = true;
         try
         {
-            var loc = agent.Objective.Location;
-            Log.Info($"{agent} ExtractAction: extracting via {loc} (LeaveData.RemoveFromMap)");
             using (Orbit.Helpers.NativeExtractionDiagnostics.Begin(agent.Player?.ProfileId))
                 agent.Bot.LeaveData.RemoveFromMap();
         }
         catch (System.Exception e)
         {
             Log.Error($"{agent} ExtractAction.RemoveFromMap failed: {e}");
+            // A later game listener may throw after our synchronous callback already removed the agent.
+            if (manager != null && !manager.HasAgent(agent)) return true;
             if (!preserveApproach)
                 agent.Objective.Status = NoBackpackExfil.RetainAfterDrop(agent, agent.Objective.Location)
                     ? ObjectiveStatus.Extracting : ObjectiveStatus.Failed;
             return false;
         }
+        finally
+        {
+            agent.ExtractionInProgress = false;
+        }
 
-        var manager = Singleton<OrbitManager>.Instance;
-        manager?.RemoveAgent(agent);
+        // No synchronous callback on some paths. RemoveAgent ignores an already retired registration.
+        manager?.RemoveAgent(agent, AgentRemoval.Extracted);
         return true;
     }
 

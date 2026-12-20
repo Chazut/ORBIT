@@ -49,7 +49,14 @@ wake = method(dormancy, 'private void WakeAgentWithReason(')
 assert wake.index('IsBotExcluded') < wake.index('_movementSystem.MoveToByPath(')
 assert 'HasSleepBlockedMember(fight.Winner)' in read(dormancy)
 registry = method('Orbit/Core/Registries.cs', 'internal void RemoveAgent(')
-assert 'if (!detachedAlive) LootContainerAction.ReevaluateExtractOnDeath' in registry
+assert 'if (cause == AgentRemoval.Death) LootContainerAction.ReevaluateExtractOnDeath' in registry
+assert 'else if (cause == AgentRemoval.Detached) LootContainerAction.ReevaluateExtractForSquad' in registry
+removed = method(manager, 'private void OnBotRemoved(')
+assert 'ReferenceEquals(agent.Bot, bot)' in removed
+assert 'agent.ExtractionInProgress ? AgentRemoval.Extracted : AgentRemoval.Death' in removed
+assert 'RemoveAgent(agent, cause)' in removed
+assert 'SquadRegistry.RemoveAgent(agent, cause)' in method(manager, 'internal void RemoveAgent(')
+assert 'public void RemoveAgent(Agent agent) => RemoveAgent(agent, AgentRemoval.Death)' in read(manager)
 assert 'GetAssemblies' not in read('Orbit/Core/BotExclusions.cs')
 assert 'PbtCheater' not in read('Orbit/Brain/OrbitBrainLayer.cs')
 print('Exclusion and enable wiring: integration guards passed.')
