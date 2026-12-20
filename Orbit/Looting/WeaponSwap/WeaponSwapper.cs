@@ -598,6 +598,7 @@ public static partial class WeaponSwapper
         var weaponSlots = itemA is Weapon || itemB is Weapon ? WeaponSlotsOf(bot, addrA, addrB) : null;
         try
         {
+            CorpseSwapPatch.Track(op.Value, ic);
             return await RunGuardedTransactionAsync(bot, op, $"Swap({itemA.LocalizedName()}@{descA} ↔ {itemB.LocalizedName()}@{descB})", nick, ct);
         }
         finally

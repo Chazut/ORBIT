@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SptRoot Condition="'$(SptRoot)' == ''">$(OrbitTestSptRoot)</SptRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Orbit/Looting/CorpseSwapPatch.cs" />
+    <Reference Include="Assembly-CSharp" HintPath="$(SptRoot)/EscapeFromTarkov_Data/Managed/Assembly-CSharp.dll" />
+    <Reference Include="Comfort" HintPath="$(SptRoot)/EscapeFromTarkov_Data/Managed/Comfort.dll" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(SptRoot)/EscapeFromTarkov_Data/Managed/UnityEngine.CoreModule.dll" />
+    <Reference Include="spt-reflection" HintPath="$(SptRoot)/BepInEx/plugins/spt/spt-reflection.dll" />
+    <Reference Include="0Harmony" HintPath="$(SptRoot)/BepInEx/core/0Harmony.dll" />
+    <Reference Include="BepInEx" HintPath="$(SptRoot)/BepInEx/core/BepInEx.dll" />
+  </ItemGroup>
+</Project>

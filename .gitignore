@@ -29,6 +29,7 @@ tests/
 !/tests/AirdropClaimRegression/
 !/tests/AuthoredPointRegression/
 !/tests/CorpseBeltRegression/
+!/tests/CorpseSwapRegression/
 !/tests/CorpseRemainderRegression/
 !/tests/CustomsBackportRegression/
 !/tests/WoodsInteractionRegression/

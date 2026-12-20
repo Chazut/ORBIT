@@ -205,6 +205,7 @@ public class Plugin : BaseUnityPlugin
         EnableSafe(new AirdropLandedPatch());
         EnableSafe(new AirdropReleasedPatch());
         EnableSafe(new InventoryChangePatch());
+        EnableSafe(new CorpseSwapPatch());
         EnableSafe(new LootItemKilledPatch());
         EnableSafe(new CorpseRegistrationPatch());
         GhostDeathDiagnostics.Enable();
