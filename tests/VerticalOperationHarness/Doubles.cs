@@ -231,9 +231,11 @@ namespace Orbit.Systems
         internal void RegisterUnlockedRoom(Agent agent, EFT.Interactive.Door door) { }
         internal Orbit.Sain.QuestMainPool BuildQuestDraw(Squad squad, List<Waypoint> points, ISet<int> reachable)
         {
-            var pool = new Orbit.Sain.QuestMainPool(activeMultiplier: 4f);
+            var spawn = squad.SpawnPosition;
+            var pool = new Orbit.Sain.QuestMainPool(4f, reachable != null || spawn == Vector3.zero
+                ? null : position => IsReachableFromPosition(spawn, position));
             foreach (var point in points)
-                if (reachable != null ? reachable.Contains(point.Id) : squad.SpawnPosition == Vector3.zero || IsReachableFromPosition(squad.SpawnPosition, point.Position))
+                if (reachable == null || reachable.Contains(point.Id))
                     pool.Add(point, null, false);
             return pool;
         }
@@ -279,7 +281,12 @@ namespace Orbit.Systems
         public Vector3 CellToWorld(Vector2Int c)=>new(c.x*100,0,c.y*100);
         public float SumCellLootValue(Vector2Int c)=>100;
         public int QuestQueries;
-        public bool IsReachableFromPosition(Vector3 a,Vector3 b) { QuestQueries++; return UnityEngine.AI.NavMesh.Reachable; }
+        public Func<Vector3,Vector3,bool> QuestRoute;
+        public bool IsReachableFromPosition(Vector3 a,Vector3 b)
+        {
+            QuestQueries++;
+            return QuestRoute?.Invoke(a,b) ?? UnityEngine.AI.NavMesh.Reachable;
+        }
         public int CoverQueries;
         public bool HaveCover=true;
         public WaypointSystem() { for(int x=0;x<4;x++)for(int y=0;y<4;y++)_cells[x,y].Waypoints=new(); }

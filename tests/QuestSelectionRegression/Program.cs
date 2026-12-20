@@ -204,6 +204,47 @@ Check(stockShared.Title == sharedZone.Title, "shared zones keep only their eligi
 settings.IncludeModdedQuests = true;
 Check(second.BuildQuestDraw(squad,[unknown],null).Pick(35,_=>true,Draw,out _) == unknown, "allow scene-only mod locations again");
 
+// A selected quest retains its single ticket while we try its other points.
+// In particular, a blocked active step cannot boost the quest's remaining neutral step.
+var paths = new QuestMainPool(4, p => p.x >= 0);
+var blocked = new Waypoint(500, "blocked", null, new(-1));
+var accessible = new Waypoint(501, "accessible", null, new(1));
+var otherQuest = new QuestDestination { QuestId=Id(600), Title="Alternative", Level=35 };
+paths.Add(blocked, modPlant, true);
+paths.Add(accessible, modPlant, false);
+paths.Add(new(502, "shared", null, new(-1)), otherQuest, false);
+var steps = paths.PickSteps(35, _ => true, () => .9f).GetEnumerator();
+Check(steps.MoveNext() && steps.Current.Point == null && paths.Probes == 1, "failed probe suspends before the next path");
+Check(steps.MoveNext() && steps.Current.Point == accessible && !steps.Current.Active && !steps.MoveNext()
+    && paths.Probes == 2 && paths.Reachable == 1, "blocked active step can fall back to a reachable neutral objective");
+paths.Pick(35, _ => true, Draw, out _);
+Check(paths.Probes == 2, "both successful and failed routes are cached by position across rolls");
+
+int neutralWins = 0, activeWins = 0;
+var draws = new System.Random(20261220);
+for (int i = 0; i < 12000; i++)
+{
+    // Use a fresh cache on each first draw. Both groups have one reachable point.
+    foreach (bool activePoint in new[] { false, true })
+    {
+        var pool = new QuestMainPool(4, p => p.x >= 0);
+        pool.Add(blocked,modPlant,true);
+        pool.Add(accessible,modPlant,activePoint);
+        pool.Add(new(503, "alternative", null, new(2)),otherQuest,false);
+        var chosen = pool.Pick(35,_ => true,draws.NextSingle,out var result);
+        if (chosen == blocked || chosen == null || result.Active != (activePoint && chosen == accessible))
+            throw new Exception("Invalid quest selection or boost");
+        if (chosen == accessible)
+        {
+            if (activePoint) activeWins++;
+            else neutralWins++;
+        }
+    }
+}
+Check(Math.Abs(neutralWins - 6000) < 225, "a blocked active target leaves equal neutral weights");
+Check(Math.Abs(activeWins - 9600) < 225, "a reachable active alternative retains the full 4x weight");
+Console.WriteLine($"First-draw checks, neutral {neutralWins}/12000, active {activeWins}/12000.");
+
 // Optional integration check against actual installed SPT/mod files without starting the server.
 if (args.Length > 0)
 {

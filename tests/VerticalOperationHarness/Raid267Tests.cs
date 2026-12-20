@@ -40,6 +40,66 @@ internal static class Raid267Tests
         for(int i=0;i<120&&w.MainObjectivesPending(other);i++){Time.frameCount++;w.PumpWork();}
         Check(other.MainObjectives.Any(m=>m.Type==MainObjectiveType.Quest),"recycled squad ID does not cancel new squad work");
 
+        // Customs, 20 December. Nine PMC squads used to scan all 193 positions
+        // each, even though only seven rolled a quest and two needed no route.
+        var customs = new WaypointSystem();
+        customs.Setup([]);
+        for(int i=0;i<241;i++)
+            customs.Add(new(i,WaypointCategory.Quest,"Customs"+i,new(105+i%193,0,100),1,new(),new(),null));
+        var squads = new List<Squad>();
+        for(int i=0;i<9;i++)
+        {
+            var pmc = new Squad { Id=i, Personality=new() { MainCount=1, MainMixQuestWeight=i<7?1:0,
+                MainMixKillsWeight=0, MainMixLootValueWeight=i<7?0:1 } };
+            pmc.Members.Add(new() { Squad=pmc });
+            squads.Add(pmc);
+            customs.QueueMainObjectives(pmc);
+        }
+        int frames=0;
+        while(squads.Any(customs.MainObjectivesPending) && frames<20)
+        {
+            Time.frameCount++;
+            int before = customs.QuestQueries;
+            customs.PumpWork();
+            Check(customs.QuestQueries-before <= 2,"Customs queue respects the shared path budget");
+            frames++;
+        }
+        Check(!squads.Any(customs.MainObjectivesPending) && customs.QuestQueries==7,
+            "only seven paths for seven reachable draws, none for loot-only squads");
+        Check(squads.Take(7).All(bot=>bot.MainObjectives.Single().Type==MainObjectiveType.Quest)
+            && squads.Skip(7).All(bot=>bot.MainObjectives.Single().Type==MainObjectiveType.LootValue),
+            "all nine squads receive their requested main objective");
+        Console.WriteLine($"Customs with first choices reachable: {customs.QuestQueries} route checks in {frames} frames.");
+
+        // Give every squad a different set of reachable positions and make
+        // most of the routes fail. A different spawn cannot reuse a path.
+        customs.QuestRoute = (from,to) => (int)(to.x - from.x) % 13 == 0;
+        customs.QuestQueries=0;
+        foreach(var pmc in squads)
+        {
+            pmc.SpawnPosition = new(100+pmc.Id,0,100);
+            pmc.MainObjectives = null;
+            customs.QueueMainObjectives(pmc);
+        }
+        frames=0;
+        while(squads.Any(customs.MainObjectivesPending) && frames<110)
+        {
+            Time.frameCount++;
+            int before = customs.QuestQueries;
+            customs.PumpWork();
+            Check(customs.QuestQueries-before <= 2,"failed Customs paths respect the shared frame budget");
+            frames++;
+        }
+        Check(!squads.Any(customs.MainObjectivesPending) && customs.QuestQueries>7 && customs.QuestQueries<=7*13,
+            "sparse spawns retry only until their first accessible quest point");
+        foreach(var bot in squads.Take(7))
+        {
+            var main = bot.MainObjectives.Single();
+            Check(main.Type==MainObjectiveType.Quest && customs.QuestRoute(bot.SpawnPosition, main.Position),
+                "each selected quest must be reachable from this squad's spawn");
+        }
+        Console.WriteLine($"Customs with sparse routes: {customs.QuestQueries} route checks in {frames} frames.");
+
         var progress=new OperationProgress();progress.Observe(new(0,0,0),new(0,20,0),0);
         Check(!progress.SniperStalled(29),"ordinary approach gets time to find stairs");
         progress.ReachedLeg();progress.ReachedLeg();progress.ReachedLeg();
