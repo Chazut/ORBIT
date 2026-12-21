@@ -220,7 +220,9 @@ internal static class BotGroundPlacement
         var step = end.point - feet;
         step.y = 0f;
         var span = step.magnitude;
-        if (span < .30f || span > .76f || run < span - .06f || run > 3f
+        // The middle 30 cm probe is computed from a world-space ray hit.
+        // Allow sub-millimetre rounding without accepting the inner 15 cm probe.
+        if (span < .299f || span > .76f || run < span - .06f || run > 3f
             || drop < .8f * run || drop > 1.35f * run
             || Vector3.Dot(step, route) < .96f * span * run) return false;
 

@@ -8,6 +8,7 @@ internal static class StairLandingTests
     internal static void Run(Action<bool, string> check)
     {
         CustomsDescent(check);
+        CustomsShortProbe(check);
         // Reconstruct the two observed approach heights at the Streets planter.
         // The narrow collider gap and lower hit are synthetic, not a map dump.
         var sill = new Vector3(103.77f, .61f, -15.03f);
@@ -158,6 +159,34 @@ internal static class StairLandingTests
         }
         Physics.Reset();
         NavMesh.Available = true;
+        NavMesh.Sampler = null;
+    }
+
+    private static void CustomsShortProbe(Action<bool, string> check)
+    {
+        // The middle probe of a 45 cm lookahead can land a few microns
+        // short of 30 cm in world space. Use the actual lower flight hit.
+        Physics.Reset();
+        var feet = new Vector3(115.259972f, 2.457305f, -56.98527f);
+        var corner = new Vector3(114.9f, 2.04999542f, -57f);
+        var delta = new Vector3(114.9603f, feet.y, -56.9713249f) - feet;
+        var dir = delta.normalized;
+        var player = new Player { Position = feet };
+        player.CharacterController.slopeLimit = 45;
+        NavMesh.Available = true;
+        NavMesh.Sampler = (p, r) => p;
+        Physics.Support = (origin, radius) =>
+        {
+            var d = Vector3.Dot(origin - feet, dir);
+            float y = 2.28320241f - d * 1.051f;
+            return new RaycastHit { point = new(origin.x, y, origin.z),
+                normal = new Vector3(-.7199045f, .677621961f, -.1502203f), distance = origin.y - y - radius };
+        };
+        check(!BotGroundPlacement.IsLedgeAhead(player, dir, delta.magnitude, out _, out _, corner),
+            "Customs lower stairs: retain the middle support probe after world-space rounding");
+        check(BotGroundPlacement.IsLedgeAhead(player, dir, delta.magnitude, out _, out _),
+            "No route evidence on the same steep descent");
+        Physics.Reset();
         NavMesh.Sampler = null;
     }
 
