@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using EFT;
@@ -146,10 +147,8 @@ public static class RigSwapper
     }
 
     /// <summary>
-    /// Move every item out of <paramref name="oldRig"/>'s grids and into <paramref name="newRig"/>'s grids
-    /// using QFAP. Returns false when any item can't be placed — the caller then aborts the swap so nothing
-    /// is lost. We do this BEFORE the atomic Swap so the new rig (with the bot's items already inside) ends
-    /// up in the bot's TacticalVest after the exchange.
+    /// Move the carry into the candidate before exchanging the two rigs. Each move
+    /// commits separately, so check the final ownership limits before the first move.
     /// </summary>
     private static async Task<bool> TransferRigContentsAsync(BotOwner bot, Item oldRig, Item newRig, string nick, CancellationToken ct)
     {
@@ -168,6 +167,28 @@ public static class RigSwapper
                 if (item != null) itemsToMove.Add(item);
         }
         if (itemsToMove.Count == 0) return true;
+
+        // The dry run sees the incoming rig before it contains the bot's gear.
+        // Check only restricted types in the carry. An unrelated over-limit stack
+        // elsewhere in the inventory must not prevent a legal upgrade.
+        var limited = new HashSet<MongoID>();
+        foreach (var item in oldRig.GetAllItems())
+        {
+            if (!ReferenceEquals(item, oldRig) && ic.IsLimitedAtAddress(item, null, out _))
+                limited.Add(item.TemplateId);
+        }
+        if (limited.Count != 0)
+        {
+            // EFT checks the first address of each type. List owned gear first
+            // while it is still equipped, then add the contents of the incoming rig.
+            var projected = ic.Inventory.Equipment.GetAllItems().Concat(newRig.GetAllItems())
+                .Where(item => !ReferenceEquals(item, oldRig) && limited.Contains(item.TemplateId));
+            if (!ic.CheckOverLimit(projected, null, false, out _))
+            {
+                if (Log.DebugEnabled) Log.Debug($"RigSwap({nick}): incoming rig would exceed an item limit; keeping current gear");
+                return false;
+            }
+        }
 
         Log.Debug($"RigSwap.Transfer({nick}): moving {itemsToMove.Count} item(s) from {oldRig.LocalizedName()} → {newRig.LocalizedName()}");
         foreach (var item in itemsToMove)
