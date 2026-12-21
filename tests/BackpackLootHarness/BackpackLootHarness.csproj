@@ -6,5 +6,8 @@
     <Compile Include="../../Orbit/Looting/RaidLootPlacement.cs" />
     <Compile Include="../../Orbit/Looting/MedicalLootReserve.cs" />
     <Compile Include="../../Orbit/Looting/OrbitLootHandler.Backpack.cs" />
+    <Compile Include="../../Orbit/Looting/OrbitLootHandler.Inventory.cs" />
+    <Compile Include="../../Orbit/Looting/LootInventoryBusyException.cs" />
+    <Compile Include="../../Orbit/Helpers/InventoryEvents.cs" />
   </ItemGroup>
 </Project>

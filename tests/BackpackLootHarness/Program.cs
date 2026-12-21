@@ -224,3 +224,98 @@ var recheck = freed.Bot.Prepare(freed.Source,freed.IC);
 var extraGrid = new Grid { ParentItem=freed.Bag.ParentItem, Owner=freed.IC, GridWidth=3, GridHeight=4 };
 ((CompoundItem)freed.Bag.ParentItem).Grids = [freed.Bag, extraGrid];
 Check((await recheck).Succeeded && freed.IC.Dropped.Count == 1, "new space during the pause avoids another drop");
+
+// Interchange. A weapon change can acquire the inventory between reveal and pickup.
+static (OrbitLootHandler Handler, InventoryController IC, Item Source, Grid Bag) Corpse()
+{
+    var c = SetUp(4,4);
+    c.Bot.CurrentTargetKind = LootKind.Corpse;
+    c.Bot._currentSourceRoot = c.World.ParentItem;
+    return (c.Bot, c.IC, c.Source, c.Bag);
+}
+var pickup = Corpse();
+pickup.IC.ActiveEvents.Add(null);
+Check(pickup.Handler.Ready(pickup.Source).IsCompletedSuccessfully, "idle corpse pickup never yields");
+pickup.IC.Blocked = true;
+int polls = 0;
+pickup.Handler.Checkpoint = () =>
+{
+    pickup.IC.Blocked = false;
+    if (++polls == 1)
+    {
+        pickup.IC.ActiveEvents.Add(new ItemEventArgs());
+        Put(pickup.Bag,0,0);
+    }
+    else pickup.IC.ActiveEvents.Clear();
+};
+Check(await pickup.Handler.Ready(pickup.Source) && polls == 2 && !pickup.Handler.Retryable,
+    "same corpse entry waits for both the lock and the following item event");
+pickup.Handler.Checkpoint = null;
+var move = await pickup.Handler.Prepare(pickup.Source, pickup.IC);
+Check(move.Succeeded && (await pickup.IC.TryRunNetworkTransaction(move,null)).Succeed
+    && pickup.Bag.Items.Count == 2 && pickup.Bag.Items.Contains(pickup.Source),
+    "pickup uses current free space after the wait");
+
+var rig = Corpse();
+rig.IC.ActiveEvents.Add(new ItemEventArgs());
+rig.Handler.Checkpoint = rig.IC.ActiveEvents.Clear;
+Check(await rig.Handler.Ready(rig.Source, rig:true) && !rig.Handler.Retryable,
+    "a transient event clears before starting a rig transfer");
+rig.IC.Blocked = true;
+rig.Handler.Checkpoint = () => UnityEngine.Time.realtimeSinceStartup += 3;
+Check(!await rig.Handler.Ready(rig.Source, rig:true) && !rig.Handler.Retryable && rig.Bag.Items.Count == 0,
+    "persistent lock skips the optional rig upgrade before any carry moves");
+try { await rig.Handler.Ready(rig.Source); throw new Exception("expected inventory retry"); }
+catch (LootInventoryBusyException busy) { Check(busy.Message == "inventory-blocked", "required pickup retains bounded retry on timeout"); }
+rig.Handler.DormantMode = true;
+rig.IC.Blocked = false;
+rig.IC.ActiveEvents.Add(new ItemEventArgs());
+Check(rig.Handler.Ready(rig.Source).IsCompletedSuccessfully, "dormant looting never waits for active hands");
+try { rig.Handler.CheckInventoryForSession(default); throw new Exception("expected wake request"); }
+catch (LootInventoryBusyException busy)
+{
+    Check(busy.Message == "active-item-event" && rig.Handler.NeedsAwakeInventory && rig.Handler.Retryable,
+        "transaction guard still requests wake and retry for a dormant event");
+}
+
+var taken = Corpse();
+taken.IC.Blocked = true;
+taken.Handler.Checkpoint = () => taken.Source.CurrentAddress = null;
+Check(!await taken.Handler.Ready(taken.Source) && !taken.Handler.Retryable,
+    "a missing item is skipped without repeating the search");
+var moved = Corpse();
+moved.IC.Blocked = true;
+moved.Handler.Checkpoint = () =>
+{
+    moved.IC.Blocked = false;
+    moved.Handler._currentSourceRoot = new CompoundItem();
+};
+Check(!await moved.Handler.Ready(moved.Source, rig:true), "a rig no longer on the corpse cannot enter the transfer");
+using (var token = new CancellationTokenSource())
+{
+    var pending = Corpse();
+    pending.IC.Blocked = true;
+    var wait = pending.Handler.Ready(pending.Source, ct:token.Token);
+    token.Cancel();
+    await ExpectCancelled(wait.AsTask());
+    Check(!pending.Handler.Retryable, "canceling an inventory wait never schedules an inventory retry");
+}
+foreach (string cause in new[] { "combat", "layer", "session", "inventory", "target" })
+{
+    var c = Corpse();
+    c.IC.Blocked = true;
+    c.Handler.Checkpoint = () =>
+    {
+        c.IC.Blocked = false;
+        switch (cause)
+        {
+            case "combat": c.Handler._bot.Memory.HaveEnemy = true; break;
+            case "layer": c.Handler._bot.Owned = false; break;
+            case "session": c.Handler.HasLiveOwner = false; break;
+            case "inventory": c.Handler._player.InventoryController = new InventoryController(); break;
+            case "target": c.Handler.CurrentTarget = new LootItem(); break;
+        }
+    };
+    await ExpectCancelled(c.Handler.Ready(c.Source).AsTask());
+    Check(!c.Handler.Retryable && c.Bag.Items.Count == 0, "inventory wait yields on change of " + cause);
+}

@@ -4,5 +4,5 @@ namespace Orbit.Looting;
 
 internal sealed class LootInventoryBusyException : Exception
 {
-    internal LootInventoryBusyException() : base("Inventory operation still pending") { }
+    internal LootInventoryBusyException(string reason = "inventory-pending") : base(reason) { }
 }

@@ -9,7 +9,7 @@ namespace EFT.InventoryLogic {
  public class Weapon:Item {public bool IsUnderBarrelDeviceActive;}
  public enum EquipmentSlot { FirstPrimaryWeapon, SecondPrimaryWeapon, Holster }
  public class ItemEventArgs { }
- public class Operation {public bool Succeeded=true;public string Error=>"fixture";}
+ public class Operation {public bool Succeeded=true;public string Error=>"fixture";public Operation Value=>this;}
  public static class ItemManipulator {
   public static bool Accept=true;
   public static Operation Swap(Item a,object to,Item b,object from,object ic,bool simulate)=>new(){Succeeded=Accept};
@@ -47,6 +47,13 @@ namespace Orbit.Entities {
 }
 namespace Orbit.Core {public class BotRoster {public Agent Agent;public Agent GetAgent(BotOwner bot)=>Agent?.Bot==bot?Agent:null;}}
 namespace Orbit.Looting {
+ internal static class CorpseSwapPatch {
+  internal static Controller Executor;
+  internal static void Track(Operation result,Controller executor) {
+   if (!result.Succeeded) throw new InvalidOperationException("Rejected swap registered for completion");
+   Executor=executor;
+  }
+ }
  public class OrbitLootHandler {internal readonly LootTransactionGate Gate=new();public bool LootTaskRunning;public bool CanEnterGhost=>!Gate.Busy;}
  public static class LootActorGuard {
     public static void RequireOrbitOwned(BotOwner bot,CancellationToken ct) { RequireCurrent(bot,ct); if(!bot.OrbitOwned) throw new OperationCanceledException(); }

@@ -20,6 +20,7 @@ namespace Diz.LanguageExtensions
 }
 namespace UnityEngine
 {
+    internal static class Time { internal static float realtimeSinceStartup; }
     internal static class Random
     {
         internal static readonly List<int> Delays = new();
@@ -33,7 +34,11 @@ namespace UnityEngine
     }
 }
 namespace EFT { }
-namespace EFT.Interactive { public class LootItem { public Item Item; } }
+namespace EFT.Interactive
+{
+    public class InteractableObject { public string name => "source"; }
+    public class LootItem : InteractableObject { public Item Item; }
+}
 namespace EFT.InventoryLogic
 {
     public record NoFreeSpaceError(Item Item);
@@ -142,7 +147,14 @@ namespace EFT.InventoryLogic
     public record TransferResult(Item TargetItem) : ITransferOrMergeResult;
     public record SortResult(Action RollBack, Action Execute) : IOperationResult;
     public record Reply(bool Succeed);
-    public partial class InventoryController : IAntiRMTItemController
+    public class ItemEventArgs {}
+    public class ItemController
+    {
+        public readonly List<ItemEventArgs> ActiveEvents = new();
+        public bool Blocked;
+        public bool IsInventoryBlocked() => Blocked;
+    }
+    public partial class InventoryController : ItemController, IAntiRMTItemController
     {
         public InventoryController Inventory => this;
         public Equipment Equipment = new();
@@ -204,6 +216,10 @@ namespace Orbit.Looting
     internal static class PackNStrapCompat { public static bool IsProtected(Item i) => i.Protected; }
     internal static class LootWorkBudget { public static Task Checkpoint(CancellationToken ct) { ct.ThrowIfCancellationRequested(); return Task.CompletedTask; } }
     internal static class LootActorGuard {
+        public static void RequireOrbitOwned(OrbitLootHandler.BotDouble bot,CancellationToken ct)
+        {
+            if (!bot.Owned) throw new OperationCanceledException(ct);
+        }
         public static Task LastTransaction;
         public static Task<T> TrackTransaction<T>(object bot,Task<T> work)
         {
@@ -212,15 +228,14 @@ namespace Orbit.Looting
         }
         public static Task<T> AwaitTransaction<T>(Task<T> work,CancellationToken ct) => work.WaitAsync(ct);
     }
-    internal class LootInventoryBusyException : Exception {}
     internal enum LootKind { Item, Container, Corpse }
     public partial class OrbitLootHandler
     {
         internal LootKind CurrentTargetKind;
-        internal object CurrentTarget;
+        internal EFT.Interactive.InteractableObject CurrentTarget;
         internal Item _currentSourceRoot;
         internal bool DormantMode, NeedsAwakeInventory;
-        internal class BotDouble { internal readonly MemoryDouble Memory = new(); }
+        internal class BotDouble { internal readonly MemoryDouble Memory = new(); internal bool Owned = true; }
         internal class MemoryDouble { internal bool HaveEnemy, IsUnderFire; }
         internal class PlayerDouble { internal InventoryController InventoryController; }
         internal readonly BotDouble _bot = new();
@@ -231,10 +246,20 @@ namespace Orbit.Looting
         internal readonly StatsModel Stats=new();
         internal class StatsModel { public float InventoryValue, TotalGained; public float SpawnValue = 0; }
         class BodyGate { public IDisposable Enter(bool physical) => null; }
-        void CheckSession(CancellationToken ct) => ct.ThrowIfCancellationRequested();
-        void EnsureInventoryAvailable(CancellationToken ct) => CheckSession(ct);
+        internal Action Checkpoint;
+        bool LootTaskRunning => true;
+        bool OwnsSession(CancellationToken ct) => HasLiveOwner;
+        void CheckSession(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Checkpoint?.Invoke();
+            if (!OwnsSession(ct)) throw new OperationCanceledException(ct);
+        }
+        internal ValueTask<bool> Ready(Item item, bool rig = false, CancellationToken ct = default)
+            => ReadyForCorpseTransferAsync(item, ct, rig);
         void ReportInventoryProgress(CancellationToken ct) {}
-        void ReportInventoryFailure(CancellationToken ct,bool retryable) {}
+        internal bool Retryable;
+        void ReportInventoryFailure(CancellationToken ct,bool retryable) => Retryable |= retryable;
         string DescribeFreeSpace(InventoryController ic) => "";
         internal Task<OperationResult<IItemOperationResult>> Prepare(Item item, InventoryController ic, CancellationToken ct = default)
             => FindCargoPlaceAsync(item,ic,ct);

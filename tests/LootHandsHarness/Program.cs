@@ -14,6 +14,7 @@ foreach(bool swap in new[]{true,false}) {
  var a=Setup();a.LootHandler.LootTaskRunning=true;using var ct=new CancellationTokenSource();
  Task<bool> task=swap?WeaponSwapper.SwapInPlaceAsync(a.Bot,new Weapon(),new Weapon(),"case",ct.Token):WeaponSwapper.MoveIntoSlotAsync(a.Bot,new Weapon(),new Slot(),"case",ct.Token);
  Check(a.LootHandsPending,"weapon mutation queues recovery BEFORE cancellable native transaction");
+ if(swap) Check(Orbit.Looting.CorpseSwapPatch.Executor==a.Player.InventoryController,"corpse swap records its executor before the native transaction");
  ct.Cancel();try{await task;throw new Exception("waiter not cancelled");}catch(OperationCanceledException){}
  a.LootHandler.LootTaskRunning=false;Tick(a,1);Check(a.Bot.WeaponManager.Selector.Draws==0,"cancelled waiter cannot draw over pending native operation");
  WeaponSwapper.Native.SetResult(true);Tick(a,2);Check(a.Bot.WeaponManager.Selector.Draws==1&&a.LootHandsPending,"combat takeover still permits safe knife recovery, acknowledgement not completion");
