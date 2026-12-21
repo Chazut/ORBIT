@@ -74,7 +74,7 @@ namespace UnityEngine
     public class MeshCollider : Collider { public Mesh sharedMesh; }
     public class Collider : Object { public Func<Ray,RaycastHit?> SurfaceProbe; public bool Raycast(Ray ray, out RaycastHit hit, float length) { var contact = SurfaceProbe?.Invoke(ray); hit = contact.GetValueOrDefault(); return contact.HasValue; } public Transform transform = new(); public Bounds bounds; public Func<Vector3,Vector3> Closest; public Vector3 ClosestPoint(Vector3 p) => Closest?.Invoke(p) ?? new(Math.Clamp(p.x,bounds.min.x,bounds.max.x),Math.Clamp(p.y,bounds.min.y,bounds.max.y),Math.Clamp(p.z,bounds.min.z,bounds.max.z)); }
     public class BoxCollider : Collider { public Vector3 size, center; public bool enabled = true; }
-    public enum QueryTriggerInteraction { Ignore }
+    public enum QueryTriggerInteraction { Ignore, Collide }
     public static partial class Physics {
         public static bool Blocked;
         public static Func<Vector3,Vector3,RaycastHit?> SegmentHit;
@@ -150,7 +150,7 @@ namespace Unity.Collections
 namespace Unity.Jobs { public struct JobHandle { public bool IsCompleted => true; public void Complete() { } } }
 public enum CoverLevel { Stay, Sit }
 public enum CoverType { Wall, Foliage, Other }
-public static class LayersMaskController { public const int HighPolyWithTerrainMask = 1, LowPolyColliderLayerMask = 2, DoorLayer = 3, PlayerStaticDoorMask = 16; }
+public static class LayersMaskController { public const int HighPolyWithTerrainMask = 1, LowPolyColliderLayerMask = 2, DoorLayer = 3, PlayerStaticDoorMask = 16, Foliage = 32; }
 public static class LocationScene { public static T[] GetAllObjects<T>() => Array.Empty<T>(); }
 namespace EFT.Ballistics { public static class BallisticsCalculatorConstants { public const int HitMask=1; } }
 namespace EFT.Interactive
@@ -226,13 +226,13 @@ namespace Orbit.Entities
         public Personality Personality = new();
     }
     public partial class Personality { public float SprintPropensity=0.5f; }
-    public class CampPort { public Agent Looter; public bool Enabled; public CampSitePort Site = new(); public bool Owns(Agent agent) => Enabled; }
-    public class CampSitePort { public Vector3 Position; public Orbit.Settings.CampSiteKind Kind; }
+    public class CampPort { public Agent Looter; public bool Enabled; public CampSitePort Site = new(); public bool Owns(Agent agent) => Enabled; public int BlindPosts; public void ReconsiderAirdropPost(Agent agent) => BlindPosts++; }
+    public class CampSitePort { public Vector3 Position; public Orbit.Settings.CampSiteKind Kind; public bool Landed; }
     public enum MovementStatus { Moving,Stopped,Failed }
     public enum MovementUrgency { Low }
     public partial class Movement { public Vector3 Target; public int PathRevision,Retry;public float DoorInteractHoldUntil,NextGhostDoorCheck,Speed=1;public bool Prone;public MovementUrgency Urgency;public MovementStatus Status; public bool HasPath,Sprint; public float Pose=1; public Vector3[] Path; }
     public enum GuardStatus { None,Moving,Sweep,Watch }
-    public class Guard { public CoverPoint? CoverPoint; public GuardStatus Status; public int ExtractWatchProbe, ExtractWatchMisses; public AreaSweepJob AreaSweepJob; public List<Vector3> WatchDirections = new(); public float WatchTimeout; }
+    public class Guard { public CoverPoint? CoverPoint; public GuardStatus Status; public int ExtractWatchProbe, ExtractWatchMisses; internal AirdropAmbushWatch AirdropWatch; public AreaSweepJob AreaSweepJob; public List<Vector3> WatchDirections = new(); public float WatchTimeout; }
     public class AreaSweepJob { public int Count; public bool IsCompleted = true; public Unity.Jobs.JobHandle Handle; public Unity.Collections.NativeArray<RaycastCommand> Commands; public Unity.Collections.NativeArray<RaycastHit> Hits; }
     public enum LookType { Position, Direction }
     public class Look { public Vector3? Target; public LookType Type; }

@@ -13,6 +13,23 @@ internal sealed partial class CampPlan
         && Looter.Objective.Status == ObjectiveStatus.Finished;
     private float _resumeCheckAt;
     private string _pauseReason;
+    internal Vector3? BlindAirdropPost { get; private set; }
+
+    internal void ReconsiderAirdropPost(Agent agent)
+    {
+        var squad = agent.Squad;
+        // A single obstructed lookout cannot cancel another member's ambush or loot.
+        if (squad.Size != 1 || Looter != null || !Owns(agent) || !Holding) return;
+        if (BlindAirdropPost.HasValue)
+        {
+            // The replacement failed too. Use the normal loot path instead of
+            // repeatedly suspending the same mission on poor terrain.
+            _held = _duration;
+            return;
+        }
+        BlindAirdropPost = agent.Position;
+        SuspendAirdrop(squad, "no visible airdrop approach");
+    }
 
     internal string AirdropAbandonReason(Squad squad)
     {
@@ -92,6 +109,7 @@ internal sealed partial class CampPlan
 
     private void ResetAirdropContinuation()
     {
+        BlindAirdropPost = null;
         AirdropPaused = false;
         _pauseReason = null;
         _resumeCheckAt = 0;

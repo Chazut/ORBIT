@@ -40,6 +40,7 @@ public class Guard
     public AreaSweepJob AreaSweepJob;
     public float WatchTimeout;
     internal int ExtractWatchProbe, ExtractWatchMisses;
+    internal AirdropAmbushWatch AirdropWatch;
     public readonly List<Vector3> WatchDirections = [];
 
     public override string ToString()

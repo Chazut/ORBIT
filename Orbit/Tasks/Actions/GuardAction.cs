@@ -168,8 +168,9 @@ public class GuardAction(AgentData dataset, MovementSystem movementSystem, float
 
                     // Sleeping guards need no sweep. Extract campers check a walkable approach
                     // from their actual eye position when awake.
-                    if (agent.IsDormant || (camping && camp.Site.Kind == CampSiteKind.Extract))
+                    if (agent.IsDormant || (camping && camp.Site.Kind is CampSiteKind.Extract or CampSiteKind.Airdrop))
                     {
+                        guard.AirdropWatch = default;
                         guard.Status = GuardStatus.Watch;
                         continue;
                     }
@@ -196,6 +197,13 @@ public class GuardAction(AgentData dataset, MovementSystem movementSystem, float
                             if (agent.Squad.Camp.Site.Kind == CampSiteKind.Extract)
                             {
                                 WatchExtractApproach(agent, agent.Squad.Camp.Site.Position);
+                                continue;
+                            }
+                            if (agent.Squad.Camp.Site is { Kind: CampSiteKind.Airdrop, Landed: true } drop
+                                && agent.Squad.Camp.Looter != agent)
+                            {
+                                if (!guard.AirdropWatch.Watch(agent, drop.Position))
+                                    agent.Squad.Camp.ReconsiderAirdropPost(agent);
                                 continue;
                             }
                             var toward = agent.Squad.Camp.Site.Position + Vector3.up - agent.Player.PlayerBones.Head.position;
@@ -231,6 +239,7 @@ public class GuardAction(AgentData dataset, MovementSystem movementSystem, float
         MovementSystem.ResetGait(agent, pose: 0f);
         agent.Guard.ExtractWatchProbe = 0;
         agent.Guard.ExtractWatchMisses = 0;
+        agent.Guard.AirdropWatch = default;
         agent.Guard.WatchTimeout = 0f;
         if (camp.Site.Kind == CampSiteKind.Extract) agent.Look.Target = null;
         Log.Debug($"{agent} resumed crouched ambush kind={camp.Site.Kind} at {agent.Position}");
@@ -271,6 +280,7 @@ public class GuardAction(AgentData dataset, MovementSystem movementSystem, float
         guard.Status = GuardStatus.None;
         guard.ExtractWatchProbe = 0;
         guard.ExtractWatchMisses = 0;
+        guard.AirdropWatch = default;
         // The pool retains unfinished jobs until completion, including after death or combat takeover.
         DrainAreaSweepJob(guard);
         guard.WatchDirections.Clear();
