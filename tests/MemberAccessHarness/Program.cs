@@ -155,3 +155,76 @@ Console.WriteLine($"Member access: {checks} checks passed.");
  Check(!wp.TryPrepareMemberWaypoint(m,p,null,out _),"fresh eligibility does not clear a real route failure");
 }
 Console.WriteLine($"PASS {checks} including temporary member eligibility regressions");
+
+// Interchange, 21 December. A lower-level visitor made the shared route look
+// reachable to a scav upstairs. The two endpoints can even overlap in XZ.
+foreach (bool ghost in new[] { false, true })
+foreach (var (id, destination, end) in new[]
+{
+    (1096, new Vector3(-163.31f, 21.35f, 6.63f), new Vector3(-163.31f, 27.11f, 6.63f)),
+    (1095, new Vector3(-219.41f, 21.34f, 6.37f), new Vector3(-197.12f, 27.11f, 11.9f)),
+    (941, new Vector3(-275.81f, 23.53f, -49.25f), new Vector3(-196.77f, 27.39f, -44.73f)),
+    (1000048, new Vector3(-214.77f, 21.36f, 11.38f), new Vector3(-197.12f, 27.11f, 11.9f)),
+})
+{
+    var (wp,s,m,p,_) = Setup(false);
+    wp._mapId = "Interchange";
+    p.Id = id;
+    p.Category = id == 1000048 ? WaypointCategory.Corpse : WaypointCategory.Synthetic;
+    p.Position = destination;
+    if (p.Category == WaypointCategory.Corpse)
+    {
+        p.Position = new(-214, 21.38f, 10.10f);
+        p.Target = new Corpse { Pelvis = destination };
+    }
+    m.IsDormant = ghost;
+    m.Bot.Position = end + new Vector3(3, 0, 0);
+    wp.SeedPositive(p);
+    Check(wp.SharedReachable(p,s) && wp.Queries == 0, "another visitor primed the reachability cache");
+    wp.Path = (a,b,path) =>
+    {
+        Check(a == m.Position && b == destination, "check from the assigned member to the current target");
+        path.status = ghost ? NavMeshPathStatus.PathComplete : NavMeshPathStatus.PathPartial;
+        path.corners = new[]{a,end};
+        return true;
+    };
+    wp.ExhaustBudget();
+    Check(!wp.TryPrepareMemberWaypoint(m,p,null,out var pending) && pending && wp.Queries == 0,
+        "cross-floor members must wait for the path budget");
+    Time.frameCount++;
+    Check(!wp.TryPrepareMemberWaypoint(m,p,null,out pending) && !pending && s.Objective.RepickRequested,
+        "a partial or wrongly snapped upper-level path must trigger a new dispatch");
+    Check(!wp.PerSquadUnreachable(s,p) && !s.CompletedPoiIds.Contains(p.Id),
+        "a single member cannot invalidate a lower-level destination for the squad");
+    for (int tick = 0; tick < 30; tick++)
+    {
+        Time.frameCount++;
+        Time.time += .1f;
+        Check(!wp.TryPrepareMemberWaypoint(m,p,null,out pending) && !pending && wp.Queries == 1,
+            "repeated dispatch cannot re-query an unchanged approach");
+    }
+    var mate = new Agent { Id=2, Squad=s };
+    mate.Bot.Position = destination + new Vector3(4,0,0);
+    s.Members.Add(mate);
+    Check(wp.TryPrepareMemberWaypoint(mate,p,null,out _) && wp.Queries == 1,
+        "a member downstairs still uses the shared result");
+    Time.time = 14;
+    m.Bot.Position += new Vector3(6,0,0);
+    wp.Path = (a,b,path) =>
+    {
+        path.status = NavMeshPathStatus.PathComplete;
+        path.corners = new[]{a,a + new Vector3(9,0,0),b + new Vector3(10,0,0),b};
+        return true;
+    };
+    Check(wp.TryPrepareMemberWaypoint(m,p,null,out _) && wp.Queries == 2,
+        "a changed approach with a complete staircase path remains valid");
+}
+{
+    var (wp,s,m,p,_) = Setup(false);
+    wp._mapId = "bigmap";
+    p.Category = WaypointCategory.Synthetic;
+    p.Position = new(0,8,2);
+    Check(wp.TryPrepareMemberWaypoint(m,p,null,out _) && wp.Queries == 0,
+        "other maps keep their existing synthetic route cost");
+}
+Console.WriteLine($"PASS {checks} including Interchange multi-level member access");

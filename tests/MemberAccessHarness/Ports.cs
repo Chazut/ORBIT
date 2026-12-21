@@ -3,6 +3,17 @@ using Orbit.Navigation;
 using UnityEngine;
 using UnityEngine.AI;
 using EFT.Interactive;
+namespace EFT.Interactive
+{
+    public class Corpse { public Vector3 Pelvis; }
+}
+namespace Orbit.Navigation
+{
+    internal static class LootVisibility
+    {
+        internal static Vector3 BodyPosition(Corpse body) => body.Pelvis;
+    }
+}
 namespace UnityEngine
 {
     public partial record struct Vector3
@@ -52,6 +63,7 @@ namespace Orbit.Systems
     public enum TransitionPhase{WaypointPath}
     public partial class WaypointSystem
     {
+        public string _mapId;
         // No Voron marked room, Woods bunker, loot edge, or quest attraction in these fixtures.
         private Door _voronLootDoor => null;
         private class QuestAttractionStub
