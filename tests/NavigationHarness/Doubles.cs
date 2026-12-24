@@ -74,7 +74,7 @@ namespace UnityEngine
     public class MeshCollider : Collider { public Mesh sharedMesh; }
     public class Collider : Object { public Func<Ray,RaycastHit?> SurfaceProbe; public bool Raycast(Ray ray, out RaycastHit hit, float length) { var contact = SurfaceProbe?.Invoke(ray); hit = contact.GetValueOrDefault(); return contact.HasValue; } public Transform transform = new(); public Bounds bounds; public Func<Vector3,Vector3> Closest; public Vector3 ClosestPoint(Vector3 p) => Closest?.Invoke(p) ?? new(Math.Clamp(p.x,bounds.min.x,bounds.max.x),Math.Clamp(p.y,bounds.min.y,bounds.max.y),Math.Clamp(p.z,bounds.min.z,bounds.max.z)); }
     public class BoxCollider : Collider { public Vector3 size, center; public bool enabled = true; }
-    public enum QueryTriggerInteraction { Ignore }
+    public enum QueryTriggerInteraction { Ignore, Collide }
     public static partial class Physics {
         public static bool Blocked;
         public static Func<Vector3,Vector3,RaycastHit?> SegmentHit;
@@ -150,7 +150,7 @@ namespace Unity.Collections
 namespace Unity.Jobs { public struct JobHandle { public bool IsCompleted => true; public void Complete() { } } }
 public enum CoverLevel { Stay, Sit }
 public enum CoverType { Wall, Foliage, Other }
-public static class LayersMaskController { public const int HighPolyWithTerrainMask = 1, LowPolyColliderLayerMask = 2, DoorLayer = 3, PlayerStaticDoorMask = 16; }
+public static class LayersMaskController { public const int HighPolyWithTerrainMask = 1, LowPolyColliderLayerMask = 2, DoorLayer = 3, PlayerStaticDoorMask = 16, Foliage = 32; }
 public static class LocationScene { public static T[] GetAllObjects<T>() => Array.Empty<T>(); }
 namespace EFT.Ballistics { public static class BallisticsCalculatorConstants { public const int HitMask=1; } }
 namespace EFT.Interactive
@@ -226,14 +226,14 @@ namespace Orbit.Entities
         public Personality Personality = new();
     }
     public partial class Personality { public float SprintPropensity=0.5f; }
-    public class CampPort { public Agent Looter; public bool Enabled; public CampSitePort Site = new(); public bool Owns(Agent agent) => Enabled;  public CampApproachPort Approach; }
+    public class CampPort { public Agent Looter; public bool Enabled; public CampSitePort Site = new(); public bool Owns(Agent agent) => Enabled; public CampApproachPort Approach; public int BlindPosts; public void ReconsiderAirdropPost(Agent agent) => BlindPosts++; }
     public class CampApproachPort { public bool Owned; public bool Owns(Agent agent) => Owned; }
-    public class CampSitePort { public Vector3 Position; public Orbit.Settings.CampSiteKind Kind; }
+    public class CampSitePort { public Vector3 Position; public Orbit.Settings.CampSiteKind Kind; public bool Landed; }
     public enum MovementStatus { Moving,Stopped,Failed }
     public enum MovementUrgency { Low }
     public partial class Movement { public Vector3 Target; public int PathRevision,Retry;public float DoorInteractHoldUntil,NextGhostDoorCheck,Speed=1;public bool Prone;public MovementUrgency Urgency;public MovementStatus Status; public bool HasPath,Sprint; public float Pose=1; public Vector3[] Path; }
     public enum GuardStatus { None,Moving,Sweep,Watch }
-    public class Guard { public CoverPoint? CoverPoint; public GuardStatus Status; public int ExtractWatchProbe, ExtractWatchMisses; public AreaSweepJob AreaSweepJob; public List<Vector3> WatchDirections = new(); public float WatchTimeout; }
+    public class Guard { public CoverPoint? CoverPoint; public GuardStatus Status; public int ExtractWatchProbe, ExtractWatchMisses; internal AirdropAmbushWatch AirdropWatch; public AreaSweepJob AreaSweepJob; public List<Vector3> WatchDirections = new(); public float WatchTimeout; }
     public class AreaSweepJob { public int Count; public bool IsCompleted = true; public Unity.Jobs.JobHandle Handle; public Unity.Collections.NativeArray<RaycastCommand> Commands; public Unity.Collections.NativeArray<RaycastHit> Hits; public bool[] Hit = new bool[32]; public Vector3[] Directions = new Vector3[32]; }
     public enum LookType { Position, Direction }
     public class Look { public Vector3? Target; public LookType Type; }
@@ -248,6 +248,7 @@ namespace Orbit.Entities
         public Agent() : base(1,new float[4]) { }
         public bool IsActive=true,IsDormant,SoloExtractRequested;
         public float PostCombatHoldUntil;
+        internal bool ExtractionInProgress;
         public string SoloExtractReason;public Waypoint SoloExtractTarget;
         public Objective Objective = new(); public Movement Movement = new(); public Squad Squad = new();
         public Guard Guard = new(); public Look Look = new(); public Player Player = new(); public Bot Bot = new();
@@ -259,14 +260,32 @@ namespace Orbit.Entities
     public partial class Player { public Transform Transform = new(); public Bones PlayerBones = new(); public string ProfileId="bot"; }
     public class Bones { public Transform Head = new(); }
     public partial class Bot { public Player GetPlayer = new(); public Sensor LookSensor; public Profile Profile = new(); public LeaveData LeaveData=new(); public void SetPose(float v) {} }
-    public class LeaveData { public int Removals; public void RemoveFromMap() => Removals++; }
+    public class LeaveData
+    {
+        public int Removals;
+        public Action Removing;
+        public void RemoveFromMap() { Removals++; Removing?.Invoke(); }
+    }
     public class Sensor { public Vector3 HeadPoint; }
     public partial class Profile { public Info Info = new(); }
     public class Info { public Settings Settings = new(); }
     public class Settings { public int Role; }
 }
 namespace Comfort.Common { public static class Singleton<T> { public static T Instance; } }
-namespace Orbit.Core { public class OrbitManager { public Action<Agent> Removed; public void RemoveAgent(Agent a) => Removed?.Invoke(a); } }
+namespace Orbit.Core
+{
+    public class OrbitManager
+    {
+        public Action<Agent> Removed;
+        internal readonly Dictionary<Agent, AgentRemoval> Removals = new();
+        public bool HasAgent(Agent agent) => !Removals.ContainsKey(agent);
+        public void RemoveAgent(Agent agent) => RemoveAgent(agent, AgentRemoval.Death);
+        internal void RemoveAgent(Agent agent, AgentRemoval cause)
+        {
+            if (Removals.TryAdd(agent, cause)) Removed?.Invoke(agent);
+        }
+    }
+}
 namespace Orbit.Systems
 {
     public partial class MovementSystem

@@ -25,10 +25,25 @@ internal static partial class Program
 
     private static void Main(string[] args)
     {
-        if (args.Length != 4)
-            throw new ArgumentException("Pass <SPT root> <ORBIT.dll> <Fika.Core.dll> <2.4.2|2.4.6>.");
+        if (args.Length == 0)
+        {
+            var root = OrbitTestPaths.Spt("");
+            var plugin = Environment.GetEnvironmentVariable("ORBIT_CLIENT_DLL")
+                ?? OrbitTestPaths.Spt("BepInEx/plugins/ORBIT/ORBIT.dll");
+            args = [root, plugin, OrbitTestPaths.FikaDll];
+        }
+        if (args.Length is not (3 or 4))
+            throw new ArgumentException("Pass <SPT root> <ORBIT.dll> <Fika.Core.dll> [expected version].");
+        foreach (var path in new[] { args[2], args[1] })
+        {
+            if (File.Exists(path)) continue;
+            Console.Error.WriteLine("UNSUPPORTED: missing integration fixture " + path);
+            Environment.ExitCode = 2;
+            return;
+        }
         var folders = new[] {
-            Path.Combine(args[0], "EscapeFromTarkov_Data", "Managed"),
+            Path.Combine(args[0], "BepInEx", "interop"),
+            Path.GetDirectoryName(args[2]),
             Path.Combine(args[0], "BepInEx", "core"),
             Path.Combine(args[0], "BepInEx", "plugins", "spt")
         };
@@ -42,23 +57,24 @@ internal static partial class Program
         };
         var fika = Assembly.LoadFrom(args[2]);
         var version = fika.GetName().Version.ToString(3);
-        Check(version == args[3], "Unexpected Fika DLL: " + version);
+        if (args.Length == 4) Check(version == args[3], "Unexpected Fika DLL: " + version);
         var main = Assembly.LoadFrom(args[1]);
         Assembly integration;
         using (var stream = main.GetManifestResourceStream("ORBIT.Fika.Integration.dll"))
         using (var bytes = new MemoryStream())
         {
+            Check(stream != null, "Rebuild ORBIT with Fika installed to embed ORBIT.Fika.Integration.dll.");
             stream.CopyTo(bytes);
             integration = Assembly.Load(bytes.ToArray());
         }
 
-#if NETFRAMEWORK
         var bridge = integration.GetType("Orbit.Fika.WorldSyncBridge", true);
-        var modern = version == "2.4.6";
-        Check(modern || version == "2.4.2", "Unsupported test fixture version");
-        var countdown = fika.GetType("Fika.Core.Networking.Packets.Generic.SubPackets." +
-            (modern ? "ExfilCountdownPacket" : "ExfilCountdown"), true);
-        Check(countdown.IsValueType == modern, "Unexpected countdown packet layout");
+        const string packetNamespace = "Fika.Core.Networking.Packets.Generic.SubPackets.";
+        var countdown = fika.GetType(packetNamespace + "ExfilCountdownPacket")
+            ?? fika.GetType(packetNamespace + "ExfilCountdown", true);
+        Check(countdown.IsValueType == (countdown.Name == "ExfilCountdownPacket"), "Unexpected countdown packet layout");
+        if (version == "2.4.2" || version == "2.4.6")
+            Check(countdown.IsValueType == (version == "2.4.6"), "Unexpected countdown packet version");
         CheckFieldInjection(countdown.GetMethod("Execute"), bridge.GetMethod("BeforeNativeCountdown", PrivateStatic), "ExfilName", true);
         var snapshot = fika.GetType("Fika.Core.Networking.Packets.World.RequestSubPackets+ExfiltrationRequest", true);
         CheckFieldInjection(snapshot.GetMethod("HandleResponse"), bridge.GetMethod("AfterExitSnapshot", PrivateStatic), "Data", false);
@@ -67,12 +83,9 @@ internal static partial class Program
         CheckPatchLifecycle(integration, countdown.GetMethod("Execute"), bridge.GetMethod("BeforeNativeCountdown", PrivateStatic));
         CheckNetworkUnsubscribe(integration, fika);
         Console.WriteLine($"PASS: Fika {version}, HarmonyX {typeof(Harmony).Assembly.GetName().Version}, countdown, snapshot and startup rollback.");
-#else
-        // The real network managers implement default interface methods unsupported on net48.
         CheckPacketLifecycle(integration, fika);
         CheckSceneTeardown(main);
         Console.WriteLine($"PASS: Fika {version}, packet lifecycle and raid-scoped scene caches.");
-#endif
     }
 
     private static void CheckFieldInjection(MethodInfo original, MethodInfo patch, string field, bool prefix)

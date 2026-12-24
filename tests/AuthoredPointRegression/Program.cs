@@ -70,6 +70,23 @@ Physics.Ground=p=>new(new(p.x,50,p.z),new object());
 Check(Resolve(seed).Outcome=="no-compatible-surface","building roof cannot substitute for distant terrain");
 Physics.Ground=p=>new(new(p.x,50,p.z),new TerrainCollider());
 Check(Resolve(seed).Result.y==50,"recover a large outdoor height error backed by terrain and mesh");
+NavMesh.Path=(a,b,path)=>{ Complete(a,b,path); path.status=NavMeshPathStatus.PathPartial; return true; };
+var outdoors = Resolve(seed);
+Check(outdoors.DisconnectedTerrainHeight==50 && outdoors.Outcome=="no-reachable-surface",
+    "disconnected outdoor surface provides only a height for staging");
+Check(Resolve(seed,p=>p.y<10).DisconnectedTerrainHeight==null,"explicit floor blocks an outdoor hint");
+Physics.Blocked=_=>true;
+Check(Resolve(seed).DisconnectedTerrainHeight==null,"no outdoor hint through blocked clearance");
+Physics.Blocked=_=>false;
+Floors(12);
+Physics.Ground=p=>new(new(p.x,12,p.z),new object());
+Check(Resolve(seed).DisconnectedTerrainHeight==null,"partial indoor path cannot change floors");
+Physics.Ground=p=>new(new(p.x,12,p.z),new TerrainCollider());
+Check(Resolve(seed).DisconnectedTerrainHeight==12,"local candidate still needs terrain confirmation");
+Floors(12,16);
+Physics.Ground=p=>new(new(p.x,p.x>0?16:12,p.z),new TerrainCollider());
+Check(Resolve(seed).DisconnectedTerrainHeight==null,"conflicting terrain heights must not move the site");
+NavMesh.Path=Complete;
 Physics.Ground=_=>null;
 
 var w=new WaypointSystem();

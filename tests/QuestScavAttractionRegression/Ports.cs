@@ -80,7 +80,7 @@ namespace EFT.Quests
         public EQuestStatus QuestStatus = EQuestStatus.Started;
         public Template Template = new();
         public Dictionary<Condition, bool> ProgressCheckers = new();
-        public HashSet<string> CompletedConditions = new();
+        public HashSet<Condition> CompletedConditions = new();
         public HashSet<Condition> Hidden = new();
         public bool CheckVisibilityStatus(Condition c) => !Hidden.Contains(c);
         public bool IsConditionDone(Condition c) => ProgressCheckers[c];

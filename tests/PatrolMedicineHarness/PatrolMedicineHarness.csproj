@@ -3,5 +3,7 @@
   <ItemGroup>
     <Compile Include="../../Orbit/Brain/OrbitControlPolicy.cs" />
     <Compile Include="../../Orbit/Brain/PatrolMedicalCare.cs" />
+    <Compile Include="../../Orbit/Brain/PatrolSurgery.cs" />
+    <Compile Include="../../Orbit/Interop/PatrolHandoff.cs" />
   </ItemGroup>
 </Project>

@@ -15,6 +15,14 @@ public static class UpdateNotes
 
     public static readonly Note[] All =
     [
+        new("1.0.1-dev.1", "Development build", "Ghost permissions and squad recovery",
+        [
+            new("SPT 5 integration", [
+                "Built on Fums' SPT 5 release candidate. Keep specific bot types and their squads awake on the Ghost Mode page.",
+                "Squads keep extracting when a member gets out. Stranded Scavs can patrol locally after checking nearby cells.",
+                "Improved recovery on stairs, around doors and after interrupted loot searches. Bots check carry limits before changing rigs."
+            ])
+        ]),
         new("1.0.0", "Release candidate 1", "SPT 5.0",
         [
             new("SPT 5.0", [

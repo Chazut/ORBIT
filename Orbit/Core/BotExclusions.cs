@@ -140,7 +140,7 @@ internal sealed partial class BotExclusions
                         }
                         continue;
                     }
-                    if (agent != null) _manager.RemoveAgent(agent, detachedAlive: true);
+                    if (agent != null) _manager.RemoveAgent(agent, AgentRemoval.Detached);
                     if (entry.ReleaseMover)
                     {
                         bot.Mover.Pause = false;

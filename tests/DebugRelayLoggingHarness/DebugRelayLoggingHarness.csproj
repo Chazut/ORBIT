@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <SptRuntime>$(OrbitTestSptRoot)/SPT_Runtime</SptRuntime>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Compile Include="../../Orbit.Server/Debugging/DebugRelayLogging.cs" />
+    <Compile Include="../../Shared/DebugRelayProtocol.cs" />
+    <Compile Include="$(SPT_SERVER_SOURCE)/SPTarkov.Server/Middleware/SptLoggerMiddleware.cs" />
+    <Reference Include="SPTarkov.Server.Core"><HintPath>$(SptRuntime)/SPTarkov.Server.Core.dll</HintPath></Reference>
+    <Reference Include="SPTarkov.Common"><HintPath>$(SptRuntime)/SPTarkov.Common.dll</HintPath></Reference>
+    <Reference Include="SPTarkov.DI"><HintPath>$(SptRuntime)/SPTarkov.DI.dll</HintPath></Reference>
+    <Reference Include="Spectre.Console.Ansi"><HintPath>$(SptRuntime)/Spectre.Console.Ansi.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -98,7 +98,10 @@ public partial class OrbitLootHandler
             var feet = _player.PlayerBones.BodyTransform.position;
             float distanceSqr = (Orbit.Navigation.LootVisibility.BodyPosition(CurrentTarget) - feet).sqrMagnitude;
             if (!Orbit.Navigation.CorpseApproach.WithinLootReach(distanceSqr, CorpseLootReachSqr))
+            {
+                LastSessionCorpseOutOfReach = true;
                 throw new LootAccessBlockedException("corpse-out-of-reach", Mathf.Sqrt(distanceSqr));
+            }
         }
         var origin = !DormantMode && _bot.LookSensor != null
             ? _bot.LookSensor.HeadPoint : _player.PlayerBones.BodyTransform.position + Vector3.up;

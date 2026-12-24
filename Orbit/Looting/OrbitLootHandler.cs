@@ -118,6 +118,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     /// forever (observed: 'doom' looping 6 times on the same sewing kit).</summary>
     public bool LastSessionCancelled { get; private set; }
     internal bool LastSessionWallBlocked { get; private set; }
+    internal bool LastSessionCorpseOutOfReach { get; private set; }
     internal bool LastSessionNoPlacement { get; private set; }
 
     private bool RecordPlacementFailure(CancellationToken ct)
@@ -211,6 +212,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         LastSessionCancelled = false;
         LastSessionFailed = false;
         LastSessionWallBlocked = false;
+        LastSessionCorpseOutOfReach = false;
         LastSessionNoPlacement = false;
         LastSessionRetryable = false;
         Stats.LastItemsTaken = false;
@@ -301,10 +303,10 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             ReportInventoryFailure(ct, false);
             Log.Info($"LOOT ACCESS BLOCKED: {Nick} target={targetName} collider={e.Collider} hitDistance={e.Distance:F2} itemsTaken={Stats.LastItemsTaken}");
         }
-        catch (LootInventoryBusyException)
+        catch (LootInventoryBusyException busy)
         {
             ReportInventoryFailure(ct, true);
-            Log.Info($"LOOT RETRY: {Nick} target={targetName} reason=inventory-pending itemsTaken={Stats.LastItemsTaken}");
+            Log.Info($"LOOT RETRY: {Nick} target={targetName} reason={busy.Message} itemsTaken={Stats.LastItemsTaken}");
         }
         catch (System.OperationCanceledException)
         {
@@ -1291,20 +1293,25 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
             await LootWorkBudget.Checkpoint(ct);
             CheckSession(ct);
-            RigSwapper.WouldSwapResult recheck;
-            using (TransitionPerformance.Measure(TransitionPhase.LootEvaluate))
-                recheck = RigSwapper.WouldSwap(_bot, bestRig.Value.candidate);
-            if (!recheck.WouldSwap)
+            var candidate = bestRig.Value.candidate;
+            if (await ReadyForCorpseTransferAsync(candidate, ct, optionalRig: true)
+                && Same.Ref(inventoryEquipment.GetSlot(EquipmentSlot.TacticalVest)?.ContainedItem, candidate))
             {
-                Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 SKIP rig → {bestRig.Value.candidate.LocalizedName()} — no longer beats updated loadout");
-            }
-            else
-            {
-                Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 perform rig swap → {bestRig.Value.candidate.LocalizedName()}");
-                if (await RigSwapper.TryHandleAsync(_bot, bestRig.Value.candidate, ct) == RigSwapper.Outcome.Swapped)
-                    RecordEquipmentTransfer(ct);
-                CheckSession(ct);
-                _bot.AIData?.CalcPower();
+                RigSwapper.WouldSwapResult recheck;
+                using (TransitionPerformance.Measure(TransitionPhase.LootEvaluate))
+                    recheck = RigSwapper.WouldSwap(_bot, candidate);
+                if (!recheck.WouldSwap)
+                {
+                    Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 SKIP rig → {candidate.LocalizedName()} — no longer beats updated loadout");
+                }
+                else
+                {
+                    Log.Info($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 perform rig swap → {candidate.LocalizedName()}");
+                    if (await RigSwapper.TryHandleAsync(_bot, candidate, ct) == RigSwapper.Outcome.Swapped)
+                        RecordEquipmentTransfer(ct);
+                    CheckSession(ct);
+                    _bot.AIData?.CalcPower();
+                }
             }
         }
 
@@ -1514,6 +1521,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }
 
         if (!ValidatePickup(entry, out var name, out var price, out var pricePerSlot, out var inventoryController, out bool medicine)) return false;
+        if (CurrentTargetKind == LootKind.Corpse && !await ReadyForCorpseTransferAsync(entry.Item, ct)) return false;
         var place = await FindCargoPlaceAsync(entry.Item, inventoryController, ct);
         if (!place.Succeeded) return RecordPlacementFailure(ct);
 

@@ -23,6 +23,7 @@ internal static class LootWorkBudget
     internal static void Reset(bool running)
     {
         _running = running; _frame = -1;
+        CorpseSwapPatch.Reset();
         while (Waiting.Count > 0)
         { var item = Waiting.Dequeue(); item.Cancellation.Dispose(); item.Completion.TrySetCanceled(); }
     }

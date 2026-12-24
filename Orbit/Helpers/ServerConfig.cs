@@ -184,6 +184,7 @@ public static class ServerConfig
         [JsonInclude, JsonPropertyName("ghost_fight_frequency")] public string GhostFightFrequency = "normal";
         [JsonInclude, JsonPropertyName("ghost_fight_lethality")] public float GhostFightLethality = 1f;
 
+        [JsonInclude, JsonPropertyName("allow_ghost_by_type"), JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] public Dictionary<string, bool> AllowGhostByType = Orbit.Settings.GhostBotTypes.Defaults();
         [JsonInclude, JsonPropertyName("dormant_scavs")] public bool DormantScavs = true;
         [JsonInclude, JsonPropertyName("dormant_goons")] public bool DormantGoons = true;
         [JsonInclude, JsonPropertyName("dormant_black_division")] public bool DormantBlackDivision = true;

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>SAIN</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <PersonalitySource Condition="'$(PersonalitySource)' == ''">../../Orbit/Sain/SainPersonality.cs</PersonalitySource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(PersonalitySource)" Link="SainPersonality.cs" />
+    <Compile Include="../../Orbit/Sain/PersonalityArchetype.cs" Link="PersonalityArchetype.cs" />
+  </ItemGroup>
+</Project>

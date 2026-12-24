@@ -5,7 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Orbit.Server</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.0.1-dev.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <SPT_DIR Condition=" '$(SPT_DIR)' == '' And '$(SPTPath)' != '' ">$(SPTPath)\SPT_Runtime</SPT_DIR>
     <RootNamespace>Orbit.Server</RootNamespace>
     <!-- No PDB and no build paths in the shipped DLL. -->
     <DebugType>none</DebugType>
@@ -46,7 +48,7 @@
     <ModDeployDir>$(SPT_DIR)\user\mods\ORBIT</ModDeployDir>
   </PropertyGroup>
 
-  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(DeployOnBuild)' != 'false' and Exists('$(ModDeployDir)')">
+  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(DeployOnBuild)' == 'true' and Exists('$(ModDeployDir)')">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDeployDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="[Orbit.Server] Deployed DLL to $(ModDeployDir)" />
   </Target>

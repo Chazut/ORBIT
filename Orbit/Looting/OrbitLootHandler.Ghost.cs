@@ -7,7 +7,9 @@ public partial class OrbitLootHandler
 {
     private readonly LootBodyGate _bodyGate = new();
     private readonly LootTransactionGate _inventoryGate = new();
-    internal bool CanEnterGhost => !_bodyGate.Busy && !_inventoryGate.Busy && !GhostBodyTransition.Busy(_bot?.GetPlayer);
+    internal bool TransferPending => _bodyGate.Busy || _inventoryGate.Busy;
+    internal bool CanEnterGhost => !TransferPending && !GhostBodyTransition.Busy(_bot?.GetPlayer);
+    internal bool HoldAwakeForInventory;
 
     internal void TrackInventoryTransaction(System.Threading.Tasks.Task task) => _inventoryGate.Track(task);
     internal bool NeedsAwakeInventory;

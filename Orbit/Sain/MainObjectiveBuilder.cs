@@ -78,6 +78,7 @@ public static class MainObjectiveBuilder
         List<Vector2Int> topLootCells = null;
         List<WaypointSystem.ZoneAnchor> killZoneAnchors = null;
         QuestMainPool questPool = null;
+        int questCount = 0;
 
         // Resolve mix weights — PMC with SAIN personality uses archetype-specific weights, PlayerScav and
         // personality-OFF PMCs fall back to the global F12 weights. Auto-normalised.
@@ -148,8 +149,17 @@ public static class MainObjectiveBuilder
                         candidate = waypointSystem.RollExtractCampMain(squad, style);
                         break;
                     case MainObjectiveType.Quest:
-                        questPool ??= waypointSystem.BuildQuestDraw(squad, BuildQuestPool(waypointSystem), reachableQuests);
-                        candidate = RollQuest(questPool, waypointSystem, squad, draft, usedCells);
+                        if (questPool == null)
+                        {
+                            var points = BuildQuestPool(waypointSystem);
+                            questCount = points.Count;
+                            questPool = waypointSystem.BuildQuestDraw(squad, points, reachableQuests);
+                        }
+                        foreach (var step in RollQuest(questPool, waypointSystem, squad, draft, usedCells))
+                        {
+                            candidate = step;
+                            yield return candidate != null;
+                        }
                         break;
                     case MainObjectiveType.Kills:
                         if (killZoneAnchors == null)
@@ -193,6 +203,7 @@ public static class MainObjectiveBuilder
             }
         }
 
+        Log.Info($"MAIN GENERATION: {squad} quests={questCount} positions={questPool?.Probes ?? 0} reachable={questPool?.Reachable ?? 0}");
         squad.MainObjectives = draft;
         if (squad.MainObjectives.Count == 0)
         {
@@ -275,19 +286,22 @@ public static class MainObjectiveBuilder
         => main.Operation?.Definition.Id is { } operation ? (default, null, operation)
             : (main.CellCoords, main.ZoneFloorId ?? "", null);
 
-    private static MainObjective RollQuest(QuestMainPool pool, WaypointSystem waypoints, Squad squad, List<MainObjective> draft,
+    private static IEnumerable<MainObjective> RollQuest(QuestMainPool pool, WaypointSystem waypoints, Squad squad, List<MainObjective> draft,
         HashSet<(Vector2Int Cell, string Floor, string Operation)> usedCells)
     {
         int level = squad.Leader.Bot.Profile.Info.Level;
-        var point = pool.Pick(level, p =>
+        foreach (var quest in pool.PickSteps(level, p =>
             !SquadAlreadyHasQuest(draft, p.Name) && (usedCells.Count == 0 || !usedCells.Contains((waypoints.WorldToCell(p.Position), "", null))),
-            () => Random.value, out var quest);
-        if (point == null) return null;
-        Log.Debug($"QUEST DRAW: {squad} botLevel={level} questLevel={quest.Level} activeStep={quest.Active} target={point.Name} quest={quest.Title}");
-        return new MainObjective {
-            Type = MainObjectiveType.Quest, QuestTriggerId = point.Name, QuestTitle = quest.Title,
-            Position = point.Position, CellCoords = waypoints.WorldToCell(point.Position)
-        };
+            () => Random.value))
+        {
+            var point = quest.Point;
+            if (point == null) { yield return null; continue; }
+            Log.Debug($"QUEST DRAW: {squad} botLevel={level} questLevel={quest.Level} activeStep={quest.Active} target={point.Name} quest={quest.Title}");
+            yield return new MainObjective {
+                Type = MainObjectiveType.Quest, QuestTriggerId = point.Name, QuestTitle = quest.Title,
+                Position = point.Position, CellCoords = waypoints.WorldToCell(point.Position)
+            };
+        }
     }
 
     private static bool SquadAlreadyHasQuest(List<MainObjective> draft, string triggerId)

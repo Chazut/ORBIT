@@ -363,9 +363,9 @@
             <div style="min-width:320px; flex:1">
                 <MudText Typo="Typo.subtitle2" Class="mb-1">Import</MudText>
                 <MudFileUpload T="IBrowserFile" FilesChanged="ImportPackFile" Accept=".json" MaximumFileCount="1">
-                    <ActivatorContent>
-                        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.UploadFile">Choose a pack file (.json)</MudButton>
-                    </ActivatorContent>
+                    <CustomContent Context="uploader">
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="uploader.OpenFilePickerAsync">Choose a pack file (.json)</MudButton>
+                    </CustomContent>
                 </MudFileUpload>
                 @if (_importSummary != null)
                 {

@@ -236,19 +236,22 @@ public partial class WaypointSystem
         {
             if (!candidate.HasValue) { yield return null; continue; }
             var feet = candidate.Value.Position;
-            if (site.Kind == CampSiteKind.Extract)
+            bool landed = site.Kind == CampSiteKind.Airdrop && site.Landed;
+            if (site.Kind == CampSiteKind.Extract || landed)
             {
                 var visible = false;
-                for (var probe = 0; probe < ExtractAmbushWatch.WatchProbeCount; probe++)
+                int count = landed ? AirdropAmbushWatch.Lanes : ExtractAmbushWatch.WatchProbeCount;
+                for (var probe = 0; probe < count; probe++)
                 {
                     yield return null;
-                    if (!ExtractAmbushWatch.TryWatchApproach(feet, feet + Vector3.up, site.Position, probe, out _)) continue;
-                    visible = true;
-                    break;
+                    visible = landed
+                        ? AirdropAmbushWatch.Clear(feet, feet + Vector3.up * 1.6f, site.Position, probe, out _)
+                        : ExtractAmbushWatch.TryWatchApproach(feet, feet + Vector3.up, site.Position, probe, out _);
+                    if (visible) break;
                 }
                 if (!visible)
                 {
-                    budget.Reject("no visible extract approach");
+                    budget.Reject(landed ? "no visible airdrop approach" : "no visible extract approach");
                     budget.Source = "none";
                     continue;
                 }
@@ -377,6 +380,8 @@ public partial class WaypointSystem
     {
         position = candidate;
         budget.CandidatesTested++;
+        if (site.Kind == CampSiteKind.Airdrop && agent.Squad.Camp.BlindAirdropPost is Vector3 blind
+            && XzDistanceSqr(candidate, blind) < 4f) return budget.Reject("previous blind airdrop post");
         if (site.Kind == CampSiteKind.Hotspot
             && XzDistanceSqr(candidate, site.ZoneCenter) > site.ZoneRadius * site.ZoneRadius) return budget.Reject("outside main zone");
         var delta = candidate - site.Position;
@@ -399,9 +404,8 @@ public partial class WaypointSystem
         if (!NavMesh.CalculatePath(agent.Position, hit.position, NavMesh.AllAreas, _campPath)
             || _campPath.status != NavMeshPathStatus.PathComplete
             || PathHelper.TotalLength(_campPath.corners) > Mathf.Max(rule.SearchRadius, distanceMax) * 1.5f + 50f) return budget.Reject("incomplete or excessive path");
-        // Extract campers can hear arrivals from cover without seeing the exit trigger.
-        // Hotspots and airdrops retain their sightline requirement.
-        if (site.Kind != CampSiteKind.Extract
+        // Exits and landed crates use their walkable approaches in SearchAmbushCover.
+        if (site.Kind != CampSiteKind.Extract && !(site.Kind == CampSiteKind.Airdrop && site.Landed)
             && Physics.Linecast(hit.position + Vector3.up * 1.4f, site.Position + Vector3.up * 1.2f,
                 LayersMaskController.HighPolyWithTerrainMask)) return budget.Reject("blocked sightline");
         position = hit.position;

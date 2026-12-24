@@ -69,6 +69,19 @@ public partial class WaypointSystem
         return true;
     }
 
+    // On Interchange, two mall levels can share the same XZ but belong to
+    // disconnected NavMesh islands. Height only requests a personal route
+    // check. A complete path via stairs is still valid, regardless of length.
+    private bool NeedsInterchangeFloorCheck(Waypoint pick, Vector3 origin, out Vector3 destination)
+    {
+        destination = pick.Position;
+        if (pick.Category is not (WaypointCategory.Synthetic or WaypointCategory.Corpse)
+            || !string.Equals(_mapId, "Interchange", System.StringComparison.OrdinalIgnoreCase)) return false;
+        if (pick.Category == WaypointCategory.Corpse && pick.Target is EFT.Interactive.Corpse body && body != null)
+            destination = LootVisibility.BodyPosition(body);
+        return Mathf.Abs(destination.y - origin.y) >= 2.5f;
+    }
+
     internal bool TryPrepareMemberWaypoint(Agent member, Waypoint pick, Waypoint parent, out bool pending)
     {
         pending = false;
@@ -124,7 +137,8 @@ public partial class WaypointSystem
             return false;
         }
 
-        if (CategoryAllowsLockedDoorBypass(pick.Category)
+        if (search != null || CategoryAllowsLockedDoorBypass(pick.Category)
+            || NeedsInterchangeFloorCheck(pick, member.Position, out _)
             || pick.Category == WaypointCategory.Synthetic && member.Stuck.Recovery.HasFailedDetour(member.Position))
         {
             if (search == null)

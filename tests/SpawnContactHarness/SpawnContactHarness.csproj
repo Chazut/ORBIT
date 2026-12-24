@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><SpawnSource Condition="'$(SpawnSource)' == ''">../../Orbit/Systems/DormancySystem.Spawn.cs</SpawnSource></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SpawnSource)" Link="Spawn.cs" />
+    <Compile Include="../../Orbit/Patches/GhostSpawnContactPatch.cs" Link="SpawnPatch.cs" />
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+  </ItemGroup>
+</Project>

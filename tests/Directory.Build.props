@@ -1,7 +1,8 @@
 <Project>
   <PropertyGroup>
     <OrbitTestSptRoot Condition="'$(SPT_ROOT)' != ''">$(SPT_ROOT)</OrbitTestSptRoot>
-    <OrbitTestSptRoot Condition="'$(OrbitTestSptRoot)' == ''">$(MSBuildThisFileDirectory)../refs/4.1</OrbitTestSptRoot>
+    <OrbitTestSptRoot Condition="'$(OrbitTestSptRoot)' == '' And '$(SPTPath)' != ''">$(SPTPath)</OrbitTestSptRoot>
+    <OrbitTestSptRoot Condition="'$(OrbitTestSptRoot)' == ''">$(MSBuildThisFileDirectory)../refs/5.0</OrbitTestSptRoot>
     <OrbitTestFikaDll Condition="'$(FIKA_DLL)' != ''">$(FIKA_DLL)</OrbitTestFikaDll>
     <OrbitTestFikaDll Condition="'$(OrbitTestFikaDll)' == ''">$(OrbitTestSptRoot)/BepInEx/plugins/Fika/Fika.Core.dll</OrbitTestFikaDll>
     <OrbitTestServerDll Condition="'$(ORBIT_SERVER_DLL)' != ''">$(ORBIT_SERVER_DLL)</OrbitTestServerDll>

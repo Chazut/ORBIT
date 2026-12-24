@@ -196,12 +196,13 @@ public partial class WaypointSystem
                 }
             }
         }
-        var pool = new QuestMainPool(multiplier);
+        var spawn = squad.SpawnPosition;
+        var pool = new QuestMainPool(multiplier, reachable != null || spawn == Vector3.zero
+            ? null : position => IsReachableFromPosition(spawn, position));
         foreach (var point in points)
         {
             if (string.IsNullOrEmpty(point.Name) || point.Target is LootItem item && (item == null || item.Item == null)
-                || (reachable != null ? !reachable.Contains(point.Id)
-                : squad.SpawnPosition != Vector3.zero && !IsReachableFromPosition(squad.SpawnPosition, point.Position))) continue;
+                || reachable != null && !reachable.Contains(point.Id)) continue;
             var trigger = point.Target as TriggerWithId;
             string key = point.Target is LootItem loot ? QuestDestination.ItemKey(loot.Item.TemplateId)
                 : !string.IsNullOrEmpty(trigger?.Id) ? trigger.Id : point.Name;

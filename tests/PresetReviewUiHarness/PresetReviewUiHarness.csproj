@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Orbit.Server"><HintPath>$(OrbitTestServerDll)</HintPath></Reference>
+    <Reference Include="MudBlazor"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/MudBlazor.dll</HintPath></Reference>
+    <Reference Include="SPTarkov.Common"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/SPTarkov.Common.dll</HintPath></Reference>
+    <Reference Include="SPTarkov.DI"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/SPTarkov.DI.dll</HintPath></Reference>
+    <Reference Include="SemanticVersioning"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/SemanticVersioning.dll</HintPath></Reference>
+    <Reference Include="SPTarkov.Server.Core"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/SPTarkov.Server.Core.dll</HintPath></Reference>
+    <Reference Include="SPTarkov.Server.Web"><HintPath>$(OrbitTestSptRoot)/SPT_Runtime/SPTarkov.Server.Web.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -14,14 +14,22 @@ internal sealed class RescueProgress
     internal float NextRouteCheck;
     private float _lastAt = -1f, _stalled, _moving;
     private Vector3 _last, _start, _target;
+    private Vector3? _repeatOrigin;
     private int _objective = -1;
     private bool _observed, _walking;
     internal float Distance => Vector3.Distance(_start, _last);
     internal Vector3 LastPosition => _last;
-    internal bool Ready => _walking && _moving >= 1f && Distance >= 3f;
+    // A repeat may send the bot six metres back. Walking three metres
+    // straight back into the obstruction is not yet a successful escape.
+    internal bool InRepeatArea(Vector3 position) => _repeatOrigin.HasValue
+        && Mathf.Abs(position.y - _repeatOrigin.Value.y) <= 2f
+        && (position - _repeatOrigin.Value).sqrMagnitude < 6f * 6f;
+    internal bool Ready => _walking && _moving >= 1f && Distance >= 3f
+        && (!InRepeatArea(_last) || (_target - _last).sqrMagnitude <= 2.25f);
 
-    internal void Begin(Vector3 landing, float now)
+    internal void Begin(Vector3 landing, float now, Vector3? repeatOrigin = null)
     {
+        _repeatOrigin = repeatOrigin;
         Pending = true;
         _stalled = 0f;
         _last = _start = landing;
@@ -70,6 +78,7 @@ internal sealed class RescueProgress
     internal void Confirm()
     {
         Pending = false;
+        _repeatOrigin = null;
         Failures = 0;
         RetryAt = 0f;
         _observed = _walking = false;

@@ -1,0 +1,1 @@
+namespace Orbit.Systems {internal static class BotLandingGuard { internal static void Wake(EFT.BotOwner bot,UnityEngine.Vector3 position,System.Action callback=null)=>bot.GetPlayer.Teleport(position);}}

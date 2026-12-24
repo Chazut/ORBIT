@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
 using Orbit;
 using Orbit.Helpers;
 using UnityEngine;
@@ -49,15 +49,15 @@ internal static class JournalRegression
             PerformanceJournal.PendingWrite.GetAwaiter().GetResult();
             PerformanceJournal.RefreshWriter();
             string file = DebugExport.LastFile;
-            var packets = File.ReadAllLines(file).Select(JObject.Parse).ToArray();
+            var packets = File.ReadAllLines(file).Select(line => JsonNode.Parse(line)).ToArray();
             check(packets.Length == 2 && (bool)packets[1]["Final"], "JSON finishes even while the text sink is blocked");
-            var slow = packets[0]["Hitches"].Single(h => (int)h["Frame"] == 42975);
+            var slow = packets[0]["Hitches"].AsArray().Single(h => (int)h["Frame"] == 42975);
             check((double)slow["DiagnosticBeginMs"] == 1 && (double)slow["DiagnosticCaptureMs"] == 2
                 && (double)slow["DiagnosticJournalTickMs"] == 4000 && (double)slow["DiagnosticBookkeepingMs"] == 4003,
                 "slowest bookkeeping stage and total are attributed to the previous Unity frame");
-            var normal = packets[1]["Hitches"].Single(h => (int)h["Frame"] == 42976);
+            var normal = packets[1]["Hitches"].AsArray().Single(h => (int)h["Frame"] == 42976);
             check(normal["DiagnosticJournalTickMs"] == null, "ordinary hitches carry no extra diagnostic fields");
-            check(packets.SelectMany(p => p["Events"]).Count(e => (string)e["Kind"] == "factory-drawer") == 1
+            check(packets.SelectMany(p => p["Events"].AsArray()).Count(e => (string)e["Kind"] == "factory-drawer") == 1
                 && DebugExport.Registrations == 1, "no lost event and only one archive registration");
             File.Delete(file);
             Directory.Delete(Path.GetDirectoryName(file));

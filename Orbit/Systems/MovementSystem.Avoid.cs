@@ -17,6 +17,83 @@ public partial class MovementSystem
     private static readonly NavMeshPath DetourFirst = new();
     private static readonly NavMeshPath DetourSecond = new();
 
+    // At an open doorway the path can graze a jamb or furniture. Try a short
+    // walking input on a clear side before asking the body to vault or jump.
+    private bool TryWalkAroundDoor(Agent agent)
+    {
+        var watch = agent.Stuck.TravelProgress;
+        var soft = agent.Stuck.Soft;
+        var now = Time.time;
+        var movement = agent.Movement;
+        var active = watch.DoorStepUntil > 0f;
+        if (!active && (now < watch.NextDoorStep || soft.Timer < .8f
+            || now - soft.LastUpdate > StuckTimerStaleSeconds)) return false;
+        var player = agent.Player;
+        if (movement.Prone || movement.Speed <= .01f || player.MovementContext?.IsGrounded != true
+            || agent.Bot.Memory.IsUnderFire || agent.Bot.Memory.GoalEnemy != null
+            || agent.GrenadeInterruptions?.Armed(now) == true
+            || agent.Objective?.Status != ObjectiveStatus.Moving
+            || agent.Squad?.Rush?.Sniper?.IsPostShift(agent) == true
+            || active && watch.DoorStepRevision != movement.PathRevision || !NearOpenDoor(agent))
+        {
+            watch.DoorStepUntil = 0f;
+            return false;
+        }
+
+        var origin = agent.Position;
+        if (!active)
+        {
+            watch.NextDoorStep = now + 5f;
+            var forward = movement.Path[movement.CurrentCorner] - origin;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < .04f) return false;
+            forward.Normalize();
+            var side = new Vector3(-forward.z, 0f, forward.x);
+            for (var i = 0; i < 2; i++)
+            {
+                var candidate = origin + side * (i == 0 ? .9f : -.9f) - forward * .2f;
+                if (!SquadTravel.TryLane(origin, candidate, out var stand)
+                    || (stand - origin).sqrMagnitude > 1.5f || Mathf.Abs(stand.y - origin.y) > .4f
+                    || Mathf.Abs(Vector3.Dot(stand - origin, side)) < .5f || DangerZones.IsInside(stand)
+                    || !BotLandingGuard.ClearOfOtherBodies(agent.Bot, stand)
+                    || !BotGroundPlacement.TryResolve(player, stand, out _, out _)
+                    || !SquadTravel.TryLane(stand, stand + forward * .7f, out var ahead)
+                    || Vector3.Dot(ahead - stand, forward) < .4f
+                    || BotGroundPlacement.IsLedgeAhead(player, stand - origin, LedgeLookahead, out _, out _)) continue;
+                watch.DoorStepFrom = origin;
+                watch.DoorStepTarget = stand;
+                watch.DoorStepRevision = movement.PathRevision;
+                watch.DoorStepUntil = now + .8f;
+                soft.Reset();
+                break;
+            }
+            if (watch.DoorStepUntil <= 0f) return false;
+        }
+        var step = watch.DoorStepTarget - origin;
+        step.y = 0f;
+        if (step.sqrMagnitude < .04f || now >= watch.DoorStepUntil)
+        {
+            watch.DoorStepUntil = 0f;
+            var travel = origin - watch.DoorStepFrom;
+            travel.y = 0f;
+            if (travel.sqrMagnitude < .09f) return false;
+            MoveRetry(agent, movement.Target);
+            return true;
+        }
+        step.Normalize();
+        if (active && BotGroundPlacement.IsLedgeAhead(player, step, LedgeLookahead, out _, out _))
+        {
+            watch.DoorStepUntil = 0f;
+            return false;
+        }
+        if (player.Physical.Sprinting) player.EnableSprint(false);
+        agent.Bot.Mover.SetTargetMoveSpeed(.65f);
+        player.CharacterController.SetSteerDirection(step);
+        player.Move(CalcMoveDirection(step, player.Rotation));
+        movement.AwakeMotion.Remember(agent, step);
+        return true;
+    }
+
     /// <summary>
     /// The ledge gate refused the next step: nothing walkable under the probe. Drop the route and ask for a
     /// new one; the retry counter bounds how often one walk can do this before the movement fails. The probed

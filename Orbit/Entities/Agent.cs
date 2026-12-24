@@ -159,6 +159,9 @@ public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskSc
     /// </summary>
     public float OwnExtractLootThreshold;
 
+    // RemoveFromMap can raise OnBotRemoved before returning to ExtractAction.
+    internal bool ExtractionInProgress;
+
     /// <summary>
     /// Solo extract: this member peels off to extract on its own while the squad keeps playing. Two triggers: an
     /// emergency (wounded with no usable meds left) and the per-member loot threshold (gated by a one-time roll).

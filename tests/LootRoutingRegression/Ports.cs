@@ -42,6 +42,7 @@ namespace Orbit.Entities
     {
         public sealed class Assignment { public bool RepickRequested; public Orbit.Navigation.Waypoint Location; }
         public Assignment Objective = new();
+        public Waypoint CombatCallerWaypoint;
         public int Id = 1, CombatCallerMemberIdx = -1;
         public bool ExtractRequested;
         public List<Agent> Members = [new(), new()];

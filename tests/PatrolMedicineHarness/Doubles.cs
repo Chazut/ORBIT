@@ -5,7 +5,7 @@ using Orbit.Entities;
 
 public enum EBodyPart { Head, Chest, Stomach, LeftArm, RightArm, LeftLeg, RightLeg }
 namespace EFT.Ballistics { public interface IMedsController { } }
-namespace UnityEngine { }
+
 namespace EFT.HealthSystem
 {
     public enum EDamageEffectType { DestroyedPart, Fracture, HeavyBleeding, LightBleeding }
@@ -41,16 +41,38 @@ namespace EFT.InventoryLogic
     public class Stimulator : Meds { }
     public class Inventory
     {
+        public bool Blocked, HasEvents;
+        public bool IsInventoryBlocked() => Blocked;
+        public Inventory Equipment => this;
+        public Inventory GetSlot(int slot) => this;
+        public Weapon ContainedItem = new();
         public List<Meds> Items = new();
         public int Scans;
-        public void GetAcceptableItemsNonAlloc<T>(int[] slots, List<Meds> target)
-        { if (target.Count != 0) throw new Exception("Stale items"); Scans++; target.AddRange(Items); }
+        public void GetAcceptableItemsNonAlloc<T>(int[] slots, IList<Meds> target)
+        { if (target.Count != 0) throw new Exception("Stale items"); Scans++; foreach (var med in Items) target.Add(med); }
     }
+    public class Weapon { }
 }
 namespace EFT
 {
+    public enum EBotState { Active, Disposed }
+    public class Sensor { public UnityEngine.Vector3 HeadPoint = UnityEngine.Vector3.up * 1.55f; }
     public class Hands { public bool IsHandsProcessing() => false; }
-    public class Player { public Health HealthController = new(); public Inventory InventoryController = new(); public Hands HandsController = new(); }
+    public class Player
+    {
+        public UnityEngine.Vector3 Velocity;
+        public Health HealthController = new();
+        public Inventory InventoryController = new();
+        public Inventory Inventory => InventoryController;
+        public Hands HandsController = new();
+        public class MedsController : Hands, Ballistics.IMedsController
+        {
+            public bool Destroyed;
+            public object CurrentHandsOperation = new(), Callback;
+            public Meds Item;
+            public object GetOnUsedCallback() => Callback;
+        }
+    }
     public class MedAction
     {
         public bool Ready = true, Using;
@@ -60,19 +82,32 @@ namespace EFT
         public Meds CurUsingMeds, _stimulator;
         public EBodyPart _bodyPartToHeal;
         public int Calls;
-        public void TryApplyToCurrentPart() => Calls++;
-        public void ApplyToCurrentPart() => Calls++;
-        public void TryApply() { Calls++; Using = true; }
+        public void TryApplyToCurrentPart(Il2CppSystem.Nullable<int> seed) { ArgumentNullException.ThrowIfNull(seed); Calls++; Using = true; }
+        public void ApplyToCurrentPart() { Calls++; Using = true; }
+        public void TryApply(bool force, Il2CppSystem.Nullable<int> seed) { ArgumentNullException.ThrowIfNull(seed); Calls++; Using = true; }
     }
     public class Node
     {
+        public bool HaveEnemy, IsChanging, IsWeaponReady = true;
+        public int _mainWeapon, Draws;
+        public Node Selector => this;
+        public void UpdateWeaponsList() { }
+        public bool TryChangeToSlot(int slot, bool main) { Draws++; return true; }
         public Node FileSettings => this; public Node Mind => this;
         public bool CAN_USE_MEDS = true, Using, IsVisible, Shooting, IsUnderFire, Reloading, ThrowindNow, Interacting;
+        public bool HaveSeen;
+        public float TimeLastSeenReal;
+        public UnityEngine.Vector3 EnemyLastPositionReal;
         public Node GoalEnemy; public Node Reload => this; public Node Grenades => this;
         public MedAction FirstAid = new(), SurgicalKit = new(), Stimulators = new();
     }
     public class Bot
-    { public Node Settings = new(), Medecine = new(), Memory = new(), ShootData = new(), WeaponManager = new(), DoorOpener = new(); }
+    { public Sensor LookSensor = new();
+      public EBotState BotState = EBotState.Active;
+      public Bot gameObject => this;
+      public bool activeInHierarchy = true;
+      public void SetPose(float pose) { LookSensor.HeadPoint = UnityEngine.Vector3.up * 1.05f; }
+      public Node Settings = new(), Medecine = new(), Memory = new(), ShootData = new(), WeaponManager = new(), DoorOpener = new(); }
 }
 namespace Orbit.Entities
 {
@@ -80,8 +115,25 @@ namespace Orbit.Entities
     public class Objective { public ObjectiveStatus Status; }
     public class Loot { public bool LootTaskRunning, CanEnterGhost = true; }
     public class Grenades { public bool Armed(float _) => false; }
-    public class Agent { public bool IsActive=true, IsDormant; public Bot Bot=new(); public Player Player=new(); public Objective Objective=new(); public Grenades GrenadeInterruptions; public Loot LootHandler; }
+    public enum MovementStatus { Moving, Stopped, Failed }
+    public class Movement { public int PathRevision; public MovementStatus Status; }
+    public class Agent { public bool IsActive=true, IsDormant, SoloExtractIsEmergency;
+        public UnityEngine.Vector3 Position;
+        public Movement Movement = new();
+        internal Orbit.Brain.PatrolMedicalCare PatrolCare = new(); public Bot Bot=new(); public Player Player=new(); public Objective Objective=new(); public Grenades GrenadeInterruptions; public Loot LootHandler; }
 }
 namespace Orbit.Looting { internal static class MedicalLootReserve { internal static readonly int[] Carried = {1,2,3}; } }
 namespace Orbit.Systems { internal static class GhostBodyTransition { internal static bool Busy(Player _) => false; } }
-namespace Orbit { internal static class Log { internal static void Debug(string _) { } } }
+namespace Orbit.Helpers { internal static class InventoryEvents { internal static bool Any(Inventory inv) => inv.HasEvents; } }
+namespace Orbit.Looting { internal static class LootActorGuard { internal static bool IsCurrent(Bot bot, Player p) => bot.BotState == EBotState.Active; } }
+namespace Orbit { internal static class Log { internal static void Debug(string _) { } internal static void Info(string _) { } internal static void Warning(string _) { } } }
+
+namespace Il2CppSystem { public sealed class Nullable<T> where T : struct { } }
+namespace Orbit.Helpers
+{
+    internal static class NavMeshCompat
+    {
+        internal static bool Raycast(UnityEngine.Vector3 a, UnityEngine.Vector3 b, out UnityEngine.AI.NavHit hit, int mask)
+            => UnityEngine.AI.NavMesh.Raycast(a, b, out hit, mask);
+    }
+}

@@ -50,7 +50,8 @@ internal static class CorpseApproach
         return distanceSqr <= reach * reach;
     }
 
-    internal static bool TryStand(int index, Vector3 feet, Vector3 body, Corpse corpse, Vector3? lastStand, out Vector3 stand)
+    internal static bool TryStand(int index, Vector3 feet, Vector3 body, Corpse corpse, Vector3? lastStand,
+        out Vector3 stand, System.Func<Vector3, bool> allowed = null)
     {
         var offset = index == 0 ? default : directions[(index - 1) % directions.Length]
             * (index <= directions.Length ? .65f : 1.7f);
@@ -61,7 +62,7 @@ internal static class CorpseApproach
         if (improvement < .2f || (hit.position - feet).sqrMagnitude < .2f * .2f
             || lastStand.HasValue && (hit.position - lastStand.Value).sqrMagnitude < .2f * .2f
             || !LootVisibility.Check(hit.position + Vector3.up, corpse, out _)) return false;
-        if (!HasCompletePath(feet, hit.position)) return false;
+        if (!HasCompletePath(feet, hit.position, allowed)) return false;
         stand = hit.position;
         return true;
     }

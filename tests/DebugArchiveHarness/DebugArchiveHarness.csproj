@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+ <ItemGroup>
+  <Compile Include="../../Orbit/Helpers/DebugArchive.cs" />
+  <Compile Include="../../Orbit/Helpers/Storage/RaidLogRetention.cs" />
+  <Compile Include="../../Shared/DebugRelayProtocol.cs" />
+  <Compile Include="../../Orbit/Helpers/RaidReviewDebug.cs" />
+  <Compile Include="../../Orbit/Helpers/BufferedLogWriter.cs" />
+  <Compile Include="../../Orbit/Helpers/OrbitJson.cs" Link="OrbitJson.cs" />
+  <Compile Include="../LoggingSettingsHarness/UnityJsonDoubles.cs" Link="UnityJsonDoubles.cs" />
+  <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+ </ItemGroup>
+</Project>

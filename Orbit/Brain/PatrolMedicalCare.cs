@@ -1,4 +1,3 @@
-using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using EFT;
@@ -6,6 +5,7 @@ using EFT.Ballistics;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
 using Orbit.Entities;
+using Orbit.Helpers;
 using Orbit.Looting;
 using Orbit.Systems;
 using UnityEngine;
@@ -42,6 +42,9 @@ internal sealed class PatrolMedicalCare
     private double _hpBefore, _stockBefore;
     private bool _pendingAid;
     private int _effectsBefore;
+    private Player.MedsController _idleKit;
+    private float _idleSince, _lastIdleCheck;
+    private int _returnAttempts;
 
     private static int Effects(Agent agent, EBodyPart part)
     {
@@ -85,6 +88,8 @@ internal sealed class PatrolMedicalCare
     internal void Release()
     {
         OwnsTreatment = false;
+        _idleKit = null;
+        _returnAttempts = 0;
         Surgery.Cancel();
         _keepAwakeUntil = 0f;
     }
@@ -92,6 +97,47 @@ internal sealed class PatrolMedicalCare
     internal static bool Ready(Agent agent)
         => agent is { IsActive: true, IsDormant: false } && agent.Player?.HealthController?.IsAlive == true
             && agent.Bot.Settings.FileSettings.Mind.CAN_USE_MEDS && agent.Player.InventoryController != null;
+
+    // EFT normally restores the previous weapon from the first-aid callback. On Customs
+    // the medicine flag cleared but the kit stayed in the hands for several minutes.
+    // Only recover our own dressing, never another layer's surgery, food or medication.
+    private void CheckWeaponReturn(Agent agent, Player.MedsController hands, float now)
+    {
+        var player = agent.Player;
+        var bot = agent.Bot;
+        var selector = bot.WeaponManager?.Selector;
+        if (_returnAttempts >= 2 || !Ready(agent)
+            || !LootActorGuard.IsCurrent(bot, player) || bot.BotState != EBotState.Active || !bot.gameObject.activeInHierarchy
+            || bot.Medecine.FirstAid.Using || bot.Memory.HaveEnemy || !Same.Ref(hands.Item, _lastAid)
+            || hands.Destroyed || hands.CurrentHandsOperation == null || hands.GetOnUsedCallback() != null
+            || selector == null || !selector.IsWeaponReady || selector.IsChanging)
+        {
+            _idleKit = null;
+            return;
+        }
+        if (!Same.Ref(_idleKit, hands) || now < _lastIdleCheck || now - _lastIdleCheck > 2f)
+        {
+            _idleKit = hands;
+            _idleSince = now;
+        }
+        _lastIdleCheck = now;
+        if (now - _idleSince < 6f) return;
+        _idleKit = null;
+        _returnAttempts++;
+        try
+        {
+            selector.UpdateWeaponsList();
+            var slot = selector._mainWeapon;
+            if (player.Inventory?.Equipment?.GetSlot(slot)?.ContainedItem?.TryCast<Weapon>() == null) return;
+            // A request alone never clears OwnsTreatment. ObserveHands checks the real controller.
+            var accepted = selector.TryChangeToSlot(slot, true);
+            Log.Info($"{agent} patrol medicine redraw: part={_lastPart} slot={slot} accepted={accepted} attempt={_returnAttempts}");
+        }
+        catch (Exception e)
+        {
+            Log.Warning($"{agent} patrol medicine redraw failed: {e.Message}");
+        }
+    }
 
     internal void Check(Agent agent, float now)
     {
@@ -101,18 +147,24 @@ internal sealed class PatrolMedicalCare
         var med = bot.Medecine;
         bool heavyBleed = health.FindActiveEffect<IHeavyBleeding>() != null;
         bool activeBleed = heavyBleed || health.FindActiveEffect<ILightBleeding>() != null;
-        if (med == null || med.Using || player.HandsController == null || player.HandsController is IMedsController
+        bool busy = med == null || med.Using || player.HandsController == null
             || bot.Memory.IsUnderFire || bot.Memory.GoalEnemy?.IsVisible == true || bot.ShootData.Shooting
             || agent.GrenadeInterruptions?.Armed(now) == true || bot.WeaponManager.Reload.Reloading
             || bot.WeaponManager.Grenades?.ThrowindNow == true || bot.DoorOpener.Interacting
             || agent.Objective.Status == ObjectiveStatus.Extracting || agent.LootHandler?.LootTaskRunning == true
             || (agent.LootHandler != null ? !agent.LootHandler.CanEnterGhost : GhostBodyTransition.Busy(player))
-            || player.HandsController.IsHandsProcessing())
+            || player.HandsController.IsHandsProcessing() || player.InventoryController.IsInventoryBlocked()
+            || InventoryEvents.Any(player.InventoryController);
+        if (busy || player.HandsController is IMedsController)
         {
+            if (!busy && _pendingAid && OwnsTreatment && player.HandsController?.TryCast<Player.MedsController>() is { } hands)
+                CheckWeaponReturn(agent, hands, now);
+            else _idleKit = null;
             if (activeBleed) ReportBleed(agent, now, "waiting for safe, free hands");
             return;
         }
 
+        _idleKit = null;
         if (_pendingAid) ObserveResult(agent, now);
         FollowUp = false;
         bool canUseFirstAid = med.FirstAid.CanUseByTime();
@@ -222,6 +274,7 @@ internal sealed class PatrolMedicalCare
                 _lastIndex = Array.IndexOf(Parts, target);
                 _lastPart = target;
                 _lastAid = selected;
+                _returnAttempts = 0;
                 _pendingAid = true;
                 med.FirstAid.TryApplyToCurrentPart(new Il2CppSystem.Nullable<int>()); // SPT 5.0: a left-out Nullable defaults to null and throws
                 OwnsTreatment = med.FirstAid.Using;

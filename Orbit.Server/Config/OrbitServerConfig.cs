@@ -54,10 +54,13 @@ public class GhostModeConfig
     // Audible distant gunfire when a simulated fight resolves (the fighters' real weapon sounds).
     public bool GhostFightSounds { get; set; } = true;
 
-    // Default-dormant bot types: every bot that is not a PMC or PlayerScav sleeps by default (tight
-    // ring, no population-floor slot) when its type toggle is ON, whether ORBIT drives it (ghost
-    // movement) or it is vanilla (frozen in place). OFF = ORBIT bots of that type use the standard
-    // PMC-like rules, vanilla bots of that type are left untouched.
+    // A disabled type keeps its squad awake without changing who controls the bots.
+    [System.Text.Json.Serialization.JsonObjectCreationHandling(System.Text.Json.Serialization.JsonObjectCreationHandling.Populate)]
+    public Dictionary<string, bool> AllowGhostByType { get; set; } = Orbit.Settings.GhostBotTypes.Defaults();
+
+    // For eligible types, ON uses the shorter sleep distance and skips the awake minimum.
+    // OFF uses standard distances for ORBIT squads and leaves native bots awake.
+    // PMCs and player Scavs always use standard distances when allowed.
     public bool DormantScavs { get; set; } = true;
     public bool DormantGoons { get; set; } = true;
     public bool DormantBosses { get; set; } = true;

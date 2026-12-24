@@ -550,7 +550,21 @@ public static partial class WeaponSwapper
         using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         try
         {
-            var transaction = LootActorGuard.TrackTransaction(bot, MainThread.Await(ic.TryRunNetworkTransaction(op, null)));
+            var swap = op.Value as SwapResult;
+            if (swap != null) CorpseSwapPatch.Track(swap, ic);
+            Task<IResult> transaction;
+            try
+            {
+                transaction = LootActorGuard.TrackTransaction(bot, MainThread.Await(ic.TryRunNetworkTransaction(op, null)));
+            }
+            catch
+            {
+                if (swap != null) CorpseSwapPatch.Finished(swap);
+                throw;
+            }
+            if (swap != null)
+                _ = transaction.ContinueWith(_ => CorpseSwapPatch.Finished(swap), CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             var result = await LootActorGuard.AwaitTransaction(transaction, waitCts.Token);
             LootActorGuard.RequireOrbitOwned(bot, ct);
             if (!result.Succeed)

@@ -32,6 +32,7 @@ public partial class WaypointSystem
         internal IEnumerator<Waypoint> Steps;
         internal Vector2Int? Cell;
         internal MainObjective Sweep;
+        internal bool LocalPatrol;
         internal Waypoint Result;
         internal bool Done;
         internal float RequestedAt;
@@ -142,6 +143,13 @@ public partial class WaypointSystem
         var cell = search.Cell;
         CancelDispatch(entity);
         if (result == null) return null;
+        // Local patrols are private to the stranded Scav. They have no entry in the shared POI grid.
+        if (search.LocalPatrol)
+        {
+            if (!CanPatrolLocally(search) || (search.Leader.Position - search.Origin).sqrMagnitude > 1f
+                || DangerZones.IsInside(result.Position)) return null;
+            return CommitWaypoint(entity, WorldToCell(result.Position), result);
+        }
         // Recheck live filters when consuming a result: loot, doors and claims may have changed
         // while another squad was being processed. No new path queries are allowed here.
         _cachedDispatchPick = true;
@@ -215,6 +223,14 @@ public partial class WaypointSystem
 
     private IEnumerable<Waypoint> SearchFar(DispatchSearch search, Entity entity)
     {
+        if (CanPatrolLocally(search))
+        {
+            // Keep the search bounded on a disconnected island. PatrolFailed
+            // spaces out failed native route probes on subsequent dispatches.
+            foreach (var point in SearchLocalPatrol(search)) yield return point;
+            yield break;
+        }
+
         // Snapshot the round-robin order once; concurrent searches retain their own cursor.
         var cells = _validCellQueue.ToArray();
         if (_validCellQueue.Count > 0) _validCellQueue.Enqueue(_validCellQueue.Dequeue());
@@ -291,15 +307,8 @@ public partial class WaypointSystem
             //, fall through.
         }
 
-        // If this squad has been failing to find anything reachable for a while (scavs spawned on an island,
-        // PMC trapped behind a closed door), don't let the dispatcher keep handing them neighbour/ map-wide
-        // cells they can't reach either. Pin them to their own cell only, they'll wait there until a member
-        // naturally drifts or the failure counter resets.
-        // SPT 5.0 [2026-12-14, Reserve R1]: the pin starts after 3 failures and only a successful dispatch lifts it,
-        // so a scav squad whose own cell had nothing left (toolbox looted, the noise-investigation box unreachable)
-        // failed every 5 s for the rest of the raid while routes to the yard were complete. A sleeping squad never
-        // drifts out. The pin still holds while its own cell offers a pick; an exhausted cell falls through to the
-        // normal neighbour scan (unreachable picks there are cached per squad, so the retries stay cheap).
+        // A stranded Scav can still leave an exhausted cell if an adjacent one
+        // has a reachable objective. Only try a private patrol after that search.
         if (IsSquadIslanded(entity))
         {
             var currentCell = _cells[requestCoords.x, requestCoords.y];

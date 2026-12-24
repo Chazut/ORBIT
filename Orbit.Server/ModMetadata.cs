@@ -7,16 +7,16 @@ namespace Orbit.Server;
 
 public record OrbitServerMetadata : IModMetadata, IModBlazorMetadata
 {
-    public string ModGuid { get; init; } = "com.chazut.orbit.server";
+    public string ModGuid { get; init; } = "com.chazut.orbit";
     public string Name { get; init; } = "ORBIT Server";
     public string Author { get; init; } = "Chazut";
     public List<string>? Contributors { get; init; }
-    public SemVerVersion Version { get; init; } = new("1.0.0");
+    public SemVerVersion Version { get; init; } = new("1.0.1-dev.1");
     public SemVerRange SptVersion { get; init; } = new("~5.0.0-0"); // SPT 5.0: "-0" admits pre-releases such as 5.0.0-BLEEDINGEDGEMODS
     public bool HasPrepatcher { get; init; }
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemVerRange>? ModDependencies { get; init; }
-    public string? Url { get; init; } = "https://github.com/MrFums/ORBIT-for-SPT-5";
+    public string? Url { get; init; } = "https://github.com/Chazut/ORBIT";
     public string License { get; init; } = "MIT";
 
     // Blazor web UI integration: the config page shows up in the server UI's mod links.

@@ -37,7 +37,8 @@ namespace Orbit.Systems;
 ///    ping-pong pairs without muting encounter wakes: an active bot crossing a dormant squad MUST wake
 ///    it, that is where scav kills come from).
 ///
-/// Sleep POLICY is per bot TYPE, orthogonal to who drives the bot: every type except PMC and PlayerScav
+/// Disallowing Ghost for any member keeps its entire group awake, independent of AI ownership.
+/// Among the permitted types, every type except PMC and PlayerScav
 /// has a "default dormant" toggle (scavs, Goons, bosses+followers, cultists, raiders/rogues, bloodhounds,
 /// others — all ON by default). A toggled type sleeps from a tight ring and never takes a population-floor
 /// slot; ORBIT-driven members ghost-walk their routes while supported native members follow their own paths (per
@@ -348,6 +349,14 @@ public partial class DormancySystem
         GhostMovementEnabled = cfg.GhostMovement;
         _summaryWindowStart = Time.time;
 
+        if (_enabled && !AllTypesAllowed)
+        {
+            var awakeTypes = new List<string>();
+            foreach (var pair in cfg.AllowGhostByType)
+                if (!pair.Value) awakeTypes.Add(pair.Key);
+            Log.Always($"Ghost Mode always awake types=[{string.Join(",", awakeTypes)}]");
+        }
+
         if (_enabled)
             Log.Always($"Ghost encounters: mode={(string.Equals(cfg.GhostAwakeBehavior, "wake_ghost", System.StringComparison.OrdinalIgnoreCase) ? "wake_ghost" : "sleep_awake")} doorCache=2s");
 
@@ -382,6 +391,7 @@ public partial class DormancySystem
 
     public void Update(List<Agent> liveAgents, List<Squad> squads)
     {
+        AwakeVisionDiagnostics.PollAirdropGuards(liveAgents);
         // Redraws can finish after a wake, including when spectators suspend Ghost Mode.
         for (var i = 0; i < liveAgents.Count; i++)
         {
@@ -738,11 +748,11 @@ public partial class DormancySystem
     private bool CanSleep(Squad squad, bool joining = false, bool ignoreDistance = false)
     {
         if (IsWaking(squad)) return false;
+        foreach (var member in squad.Members)
+            if (!AllowsGhost(member.Bot) || Orbit.Api.OrbitBotControl.IsBotSleepBlocked(member.Bot)) return false;
         if (!joining && !ignoreDistance && _cfg.MaxAwakeBots > 0 && _sleepChecks.TryGetValue(squad, out var ready))
             return ready;
         UpdateHpTracking(squad);
-        foreach (var member in squad.Members)
-            if (Orbit.Api.OrbitBotControl.IsBotSleepBlocked(member.Bot)) return false;
         // Distance gate first: a squad near a human is simply "in play", not diagnostic. Everything
         // counted below answers the verification question "why does a FAR squad stay awake?".
         // Default-dormant types (per-type toggles) use the tighter ring.
@@ -796,6 +806,9 @@ public partial class DormancySystem
             }
             // Observe busy hands too, so the settling timer starts only after their operation ends.
             if (!GhostSleepReadiness.Ready(bot)) { _farBlockedHands++; return false; }
+            // A sleeping search requested a physical action. Keep its retry awake through the
+            // reveal delays too, even when no individual transfer currently owns the body.
+            if (loot?.HoldAwakeForInventory == true) { _farBlockedLoot++; return false; }
             var bodyReady = loot != null ? loot.CanEnterGhost : !GhostBodyTransition.Busy(agent.Player);
             if (!bodyReady)
             {
@@ -885,8 +898,12 @@ public partial class DormancySystem
     {
         // Managed squads transition together; do not leave sleeping peers behind a kept-awake member.
         foreach (var member in squad.Members)
+        {
+            if (!AllowsGhost(member.Bot))
+                return new(GhostWakeCause.GroupChanged, "bot type must stay awake");
             if (Orbit.Api.OrbitBotControl.IsBotSleepBlocked(member.Bot))
                 return new(GhostWakeCause.GroupChanged, "external sleep restriction in squad");
+        }
         GhostWakeReason? reason = null;
         // Extract-bound squads ghost their way to the exfil and only wake shortly before its
         // radius, so the real AI handles just the trigger interaction (not the whole walk).
@@ -1053,7 +1070,7 @@ public partial class DormancySystem
     {
         if (IsWaking(squad)) return;
         foreach (var member in squad.Members)
-            if (Orbit.Api.OrbitBotControl.IsBotSleepBlocked(member.Bot)) return;
+            if (!AllowsGhost(member.Bot) || Orbit.Api.OrbitBotControl.IsBotSleepBlocked(member.Bot)) return;
         using var timing = TransitionPerformance.Measure(TransitionPhase.SleepGroup);
         var joining = SquadDormantCount(squad) > 0;
         // Admission and mutation are separate passes. Recheck every awake body before
@@ -1085,7 +1102,7 @@ public partial class DormancySystem
     private void SleepAgent(Agent agent)
     {
         var bot = agent.Bot;
-        if (Orbit.Api.OrbitBotControl.IsBotSleepBlocked(bot)) return;
+        if (!AllowsGhost(bot) || Orbit.Api.OrbitBotControl.IsBotSleepBlocked(bot)) return;
 
         try
         {
@@ -2739,7 +2756,9 @@ public partial class DormancySystem
                 }
                 var role = owner.Profile?.Info?.Settings?.Role;
                 if (role == WildSpawnType.shooterBTR) continue; // never touch the BTR
-                if (!IsNativeGhostEligible(owner)) continue;
+                // Keep explicitly awake members in the group and in the awake count.
+                // Dropping them here would let the rest of the group sleep without them.
+                if (!UsesNativeSleepPolicy(owner) && AllowsGhost(owner)) continue;
 
                 // A dead body that is still dormant must be re-activated NOW (hidden corpse otherwise).
                 if (player.HealthController is not { IsAlive: true } || owner.IsDead)
@@ -2816,7 +2835,7 @@ public partial class DormancySystem
 
     private bool CanVanillaSleep(object key, List<BotOwner> group, bool joining = false, bool ignoreDistance = false)
     {
-        if (IsWaking(key)) return false;
+        if (IsWaking(key) || !NativeGroupAllowed(group)) return false;
         if (!joining && !ignoreDistance && _cfg.MaxAwakeBots > 0 && _sleepChecks.TryGetValue(key, out var ready))
             return ready;
         if (_vanillaSleepAllowedAt.TryGetValue(key, out var allowedAt) && Time.time < allowedAt)
@@ -2860,6 +2879,7 @@ public partial class DormancySystem
 
     private GhostWakeReason? VanillaWakeReason(object key, List<BotOwner> group, bool proximity = true)
     {
+        if (!NativeGroupAllowed(group)) return new(GhostWakeCause.GroupChanged, "bot type must stay awake");
         GhostWakeReason? reason = null;
         var awakeBotTriggerArmed = !_vanillaGroupSleptAt.TryGetValue(key, out var sleptAt)
                                    || Time.time - sleptAt >= SleepGraceSeconds;
@@ -2888,7 +2908,7 @@ public partial class DormancySystem
 
     private void SleepVanillaGroup(object key, List<BotOwner> group)
     {
-        if (IsWaking(key)) return;
+        if (IsWaking(key) || !NativeGroupAllowed(group)) return;
         using var timing = TransitionPerformance.Measure(TransitionPhase.SleepGroup);
         var native = _cfg.NativeGhostMovement && GhostMovementEnabled;
         var joining = VanillaDormantCount(group) > 0;

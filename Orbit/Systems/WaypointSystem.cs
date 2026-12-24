@@ -86,8 +86,8 @@ public partial class WaypointSystem
     // Per-squad negative cache. KEY = squad.Id, VALUE = set of waypoint ids that CalculatePath failed from
     // that squad's leader position. Used to be a single global HashSet but that was a real bug source: a
     // squad whose leader spawned on a disconnected navmesh fragment would poison the cache for every other
-    // squad. Per-squad means each squad re- evaluates from its OWN leader position. Positive cache stays
-    // global — if any squad reached a waypoint, the navmesh genuinely connects.
+    // squad. A global positive only proves access from one origin. Members crossing mall
+    // floors verify their route before setting off, even after a successful shared lookup.
     private readonly Dictionary<int, HashSet<int>> _squadUnreachable = new();
     // Captured alongside the raid's door inventory. Member checks reuse it without scanning
     // scene objects while bots are active; each candidate's live locked state is rechecked.
@@ -2320,9 +2320,11 @@ public partial class WaypointSystem
     private bool IsWaypointReachable(Waypoint loc, Squad squad, Vector3? memberOrigin = null, Agent member = null)
     {
         var squadId = squad?.Id ?? -1;
-        // A member testing a physical pickup can be on a different island or side
-        // of a partition from the leader. Its negative result is stored per member.
-        bool personalLootRoute = member != null && loc.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot;
+        // A member testing a pickup or changing mall floors may be on a different
+        // island from the leader. Keep its temporary refusal local to that member.
+        var destination = loc.Position;
+        bool personalLootRoute = member != null && (loc.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot
+            || NeedsInterchangeFloorCheck(loc, memberOrigin ?? member.Position, out destination));
         HashSet<int> unreachableForSquad = null;
         if (!personalLootRoute && squadId >= 0
             && _squadUnreachable.TryGetValue(squadId, out unreachableForSquad)
@@ -2344,16 +2346,16 @@ public partial class WaypointSystem
 
         var path = _reachabilityScratchPath;
         var origin = memberOrigin ?? leaderBot.Position;
-        var reachable = CalculateTimedPath(origin, loc.Position, path, TransitionPhase.WaypointPath, loc.Name, squadId)
+        var reachable = CalculateTimedPath(origin, destination, path, TransitionPhase.WaypointPath, loc.Name, squadId)
                         && path.status == NavMeshPathStatus.PathComplete;
         // Unity can report Complete after snapping the destination to another surface. Both
         // endpoints are ground positions: a route stopping below the target is not an arrival.
         var corners = path.corners;
         reachable = reachable && corners.Length > 0
-                    && (corners[corners.Length - 1] - loc.Position).sqrMagnitude <= 1f;
+                    && (corners[corners.Length - 1] - destination).sqrMagnitude <= 1f;
         // A long route can come back partial from the search limit alone (Reserve D-2): try
         // stepping stones before calling it blocked.
-        if (!reachable && Navigation.PathStitch.TryStitch(origin, loc.Position, path.status, corners, out var stitched))
+        if (!reachable && Navigation.PathStitch.TryStitch(origin, destination, path.status, corners, out var stitched))
         {
             reachable = true;
             corners = stitched;

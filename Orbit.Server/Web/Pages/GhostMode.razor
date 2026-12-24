@@ -23,7 +23,7 @@
 
     <SettingsCard Title="Limiter" OnReset="ResetLimiter" ResetDisabled="GhostSettingsDisabled">
         <OrbitSwitch @bind-Value="Cfg.GhostMode.Enabled" Label="Enable Ghost Mode"
-                     Tooltip="Sleeps far-away bots while their supported behaviour continues. Covers ORBIT squads and, with native movement enabled, vanilla patrols. The type toggles below control who may sleep; the BTR is never touched." />
+                     Tooltip="Distant squads can sleep while supported activities continue. Choose which bots may sleep under Allow Ghost Mode by bot type. The BTR always stays awake." />
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.WakeForSpectators" Label="Wake bots for spectating"
                      Tooltip="ON (default): wakes all sleeping bots and pauses Ghost Mode when the last human player dies or extracts. In co-op, waits until nobody is still playing; the headless host does not count. Ghost Mode resumes if a player returns. Saves apply from the next raid." />
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostMovement" Label="Ghost movement"
@@ -69,26 +69,77 @@
         <MudText Typo="Typo.body2" Class="mb-2" Style="opacity:.7">
             @if (Cfg.GhostMode.MaxAwakeBots > 0)
             {
-                <span>Nearest groups get priority. Squads stay together. Close encounters, visible bots and ongoing fights can temporarily exceed the limit.</span>
+                <span>Nearest groups get priority. Squads stay together. Excluded types, close encounters, visible bots and ongoing fights can push the count above the maximum.</span>
             }
             else
             {
                 <span>Unlimited. Set a maximum to reduce CPU use in crowded raids.</span>
             }
         </MudText>
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.FullSleep" Label="Let everyone sleep"
-                     Tooltip="ON (default): no population floor — far from every human, the whole map may sleep. Maximum performance. OFF: the minimum below is kept awake as a permanent real-world backdrop." />
+        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.FullSleep" Label="Let all eligible bots sleep"
+                     Tooltip="Leave this on to let every eligible squad sleep far from players. Turn it off to set a minimum number of awake bots. Excluded types always stay awake." />
         @if (!Cfg.GhostMode.FullSleep)
         {
             <div class="mt-3"></div>
             <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.MinAwakeBots" Label="Minimum awake bots"
                          Min="0" Max="30" Step="1"
-                         Tooltip="Population floor: keeps at least this many bots awake, meaning PMCs, PlayerScavs, and any type whose default-dormant toggle below is OFF. Default-dormant types never take a floor slot. On small maps the floor self-caps so everything can still sleep." />
+                         Tooltip="The minimum applies to bots using standard sleep rules, including PMCs and player Scavs. Types set to Sleep by default do not count toward it. ORBIT reduces the minimum when there are few bots." />
             @if (Cfg.GhostMode.MaxAwakeBots > 0 && Cfg.GhostMode.MinAwakeBots > Cfg.GhostMode.MaxAwakeBots)
             {
                 <MudText Typo="Typo.body2" Color="Color.Warning">The maximum takes priority over the minimum.</MudText>
             }
         }
+    </SettingsCard>
+
+    <SettingsCard Title="Allow Ghost Mode by bot type" OnReset="ResetPermissions" ResetDisabled="GhostSettingsDisabled"
+                  Subtitle="Turn a type off to keep its whole squad awake, even above the awake limit. For example, turn off Goons here to keep them awake while ORBIT still controls them. Save to apply changes next raid.">
+        <MudGrid Spacing="1">
+            @foreach (var type in PermissionTypes)
+            {
+                <MudItem @key="type" xs="12" sm="6" md="4">
+                    <OrbitSwitch Disabled="GhostSettingsDisabled" Label="@TypeLabel(type)" Value="GhostAllowed(type)"
+                                 ValueChanged="@((bool allow) => Cfg.GhostMode.AllowGhostByType[type] = allow)" />
+                </MudItem>
+            }
+        </MudGrid>
+    </SettingsCard>
+
+    <SettingsCard Title="Sleep by default" OnReset="ResetTypes" ResetDisabled="GhostSettingsDisabled"
+                  Subtitle="These settings apply only to allowed types. PMCs and player Scavs always use standard sleep rules.">
+        <MudText Typo="Typo.body2" Class="mb-2">
+            <strong>On</strong> lets bots sleep just beyond the wake distance and excludes them from the minimum awake count.
+            <strong>Off</strong> gives ORBIT-controlled bots the same sleep rules as PMCs. Bots using their own AI stay awake.
+        </MudText>
+        <MudGrid Spacing="1">
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("Scav", "SniperScav")" @bind-Value="Cfg.GhostMode.DormantScavs" Label="Scavs and sniper Scavs" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("Goons")" @bind-Value="Cfg.GhostMode.DormantGoons" Label="Goons" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("Boss", "Follower")" @bind-Value="Cfg.GhostMode.DormantBosses" Label="Bosses and followers" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("Cultist")" @bind-Value="Cfg.GhostMode.DormantCultists" Label="Cultists" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("Raider", "Rogue")" @bind-Value="Cfg.GhostMode.DormantRaiders" Label="Raiders and Rogues" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("Bloodhound")" @bind-Value="Cfg.GhostMode.DormantBloodhounds" Label="Bloodhounds" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("BlackDivision")" @bind-Value="Cfg.GhostMode.DormantBlackDivision" Label="Black Division" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("RUAF")" @bind-Value="Cfg.GhostMode.DormantRuaf" Label="RUAF" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <OrbitSwitch Disabled="@SleepDisabled("UNTAR", "ISB", "Combine", "ArmyOfTwo", "Other")"
+                             @bind-Value="Cfg.GhostMode.DormantOthers" Label="Modded factions and other bots" />
+            </MudItem>
+        </MudGrid>
     </SettingsCard>
 
     <SettingsCard Title="Ghost hearing" OnReset="ResetHearing" ResetDisabled="GhostSettingsDisabled"
@@ -213,27 +264,14 @@
         }
     </SettingsCard>
 
-    <SettingsCard Title="Default-dormant bot types" OnReset="ResetTypes" ResetDisabled="GhostSettingsDisabled"
-                  Subtitle="These types sleep by default and wake when a player gets close. Encounters with awake bots follow the setting above. Enable both movement options to keep supported native behaviours moving while asleep.">
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantScavs" Label="Scavs (including snipers)" />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantGoons" Label="Goons" />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantBosses" Label="Bosses and followers" />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantCultists" Label="Cultists" />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantRaiders" Label="Raiders and rogues" />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantBloodhounds" Label="Bloodhounds" />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantBlackDivision" Label="Black Division" />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantRuaf" Label="RUAF" />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantOthers" Label="Other bots" />
-    </SettingsCard>
-
     <SettingsCard Title="Distances" OnReset="ResetDistances" ResetDisabled="GhostSettingsDisabled"
                   Subtitle="Sleep and wake use different distances on purpose (hysteresis), so bots at the edge do not flap between states. Aiming through an optic stretches the wake range forward with the scope's magnification (capped by the slider below), so long-range sniping still finds live targets. Designed to also cover Fika clients and headless from their replicated aim state (untested).">
         <OrbitSlider Disabled="GhostSettingsDisabled" T="float" @bind-Value="Cfg.GhostMode.SleepDistance" Label="Sleep beyond" Unit="m"
                      Min="100f" Max="500f" Step="10f" Fmt="0"
-                     Tooltip="A squad farther than this from every human player goes to sleep." />
+                     Tooltip="Squads using standard sleep rules can sleep beyond this distance from every player. Squads set to Sleep by default use the wake distance plus a small margin instead." />
         <OrbitSlider Disabled="GhostSettingsDisabled" T="float" @bind-Value="Cfg.GhostMode.WakeDistance" Label="Wake within" Unit="m"
                      Min="50f" Max="450f" Step="10f" Fmt="0"
-                     Tooltip="A sleeping squad closer than this to any human player wakes up." />
+                         Tooltip="Sleeping squads normally wake within this distance of a player. When the awake limit is reached, distant squads can stay asleep even inside this range." />
         <OrbitSlider Disabled="GhostSettingsDisabled" T="float" @bind-Value="Cfg.GhostMode.HostileWakeDistance" Label="Ghost / awake encounter distance" Unit="m"
                      Min="0f" Max="150f" Step="5f" Fmt="0"
                      Tooltip="Within this distance, the Ghost meets awake bot setting applies. If an awake group cannot sleep safely, the Ghost wakes using the existing grace period." />
@@ -254,8 +292,9 @@
 
     <SettingsCard Title="Never put to sleep">
         <MudList T="string" Dense="true" ReadOnly="true">
+            <MudListItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Secondary">Squads with a member switched off under Allow Ghost Mode by bot type</MudListItem>
             <MudListItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Secondary">Squads in combat or targeted by anyone</MudListItem>
-            <MudListItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Secondary">Squads or members heading to an extract</MudListItem>
+            <MudListItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Secondary">Squads close to their extraction point</MudListItem>
             <MudListItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Secondary">Body animations and hands operations in progress: finish that step, then continue supported loot and doors in Ghost</MudListItem>
             <MudListItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Secondary">Corpses: loot always stays visible</MudListItem>
             <MudListItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Secondary">Wounded bots (recent HP drop): they stay awake until healed</MudListItem>
@@ -268,7 +307,31 @@
 @code {
     private bool GhostSettingsDisabled => !Cfg.GhostMode.Enabled;
 
-    private void ResetPage() { ResetLimiter(); ResetHearing(); ResetTypes(); ResetDistances(); }
+    private static readonly string[] PermissionTypes = Orbit.Settings.GhostBotTypes.Defaults().Keys.ToArray();
+    private static string TypeLabel(string type) => type switch
+    {
+        "PMC" => "PMCs",
+        "PlayerScav" => "AI player Scavs",
+        "Scav" => "Scavs",
+        "SniperScav" => "Sniper Scavs",
+        "Boss" => "Bosses",
+        "Follower" => "Boss followers",
+        "Cultist" => "Cultists",
+        "Raider" => "Raiders",
+        "Rogue" => "Rogues",
+        "Bloodhound" => "Bloodhounds",
+        "BlackDivision" => "Black Division",
+        "Combine" => "Combine Soldiers",
+        "ArmyOfTwo" => "Rook and Tombstone",
+        "Other" => "Other bots",
+        _ => type
+    };
+
+    private bool GhostAllowed(string type) => Cfg.GhostMode.AllowGhostByType.GetValueOrDefault(type, true);
+    private bool SleepDisabled(params string[] types) => GhostSettingsDisabled || !types.Any(GhostAllowed);
+
+    private void ResetPermissions() => Cfg.GhostMode.AllowGhostByType = Orbit.Settings.GhostBotTypes.Defaults();
+    private void ResetPage() { ResetLimiter(); ResetPermissions(); ResetTypes(); ResetHearing(); ResetDistances(); }
 
     private void ResetHearing()
     {

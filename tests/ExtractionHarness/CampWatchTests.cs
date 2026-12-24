@@ -52,6 +52,11 @@ internal static class CampWatchTests
                 bot.Squad.Camp.Enabled = false;
                 GuardAction.RestoreCampOnWake(bot);
                 check(bot.Movement.Pose == 1, $"{kind}: released slot keeps its gait");
+                if (kind == CampSiteKind.Airdrop)
+                {
+                    VerifyAirdrop(bot, guard, check);
+                    continue;
+                }
                 if (kind != CampSiteKind.Extract) continue;
 
                 bot.Squad.Camp.Enabled = true;
@@ -102,5 +107,76 @@ internal static class CampWatchTests
             Physics.LineBlock = savedLine;
             Time.time = savedTime;
         }
+    }
+
+    private static void VerifyAirdrop(Agent bot, GuardAction guard, Action<bool, string> check)
+    {
+        var camp = bot.Squad.Camp;
+        var head = bot.Player.PlayerBones.Head;
+        camp.Enabled = true;
+        bot.Position = new Vector3(5.97f, -3.63f, 2.96f);
+        camp.Site.Position = new Vector3(-4.82f, -3.15f, 18.78f);
+        head.position = bot.Position + Vector3.up * 1.55f;
+        NavMesh.Sampler = (p, _) => p;
+        int rays = 0;
+        Physics.LineBlock = (eye, target) =>
+        {
+            rays++;
+            return (target - camp.Site.Position).sqrMagnitude < 4f && eye.y < bot.Position.y + 1.4f;
+        };
+        GuardAction.RestoreCampOnWake(bot);
+        guard.Update();
+        check(rays == 0, "no ground checks during the drop's descent");
+        camp.Site.Landed = true;
+        bot.Look.Target = null;
+        void Next()
+        {
+            Time.time = bot.Guard.WatchTimeout + .01f;
+            var before = rays;
+            guard.Update();
+            check(rays - before <= 1, "at most one airdrop sightline per tick");
+        }
+        Next();
+        check(bot.Movement.Pose == 0 && rays == 1 && bot.Look.Target == null,
+            "a stale standing animation does not hide a blocked crouched sightline");
+        Next();
+        check(bot.Movement.Pose == 1 && bot.Look.Target == null && camp.BlindPosts == 0,
+            "a clear standing prospect raises the guard without granting a sighting");
+        var queries = rays;
+        guard.Update();
+        check(rays == queries, "the stance change gets time to settle");
+        head.position = bot.Position + Vector3.up * 1.55f;
+        Next();
+        check(bot.Look.Target is Vector3 angle && angle.x < -.4f && angle.z > .7f,
+            "the guard looks across a visible approach to the Woods crate");
+        queries = rays;
+        guard.Update();
+        check(rays == queries, "a held airdrop angle is not polled continuously");
+        var firstLane = bot.Look.Target;
+        Next();
+        check(bot.Look.Target is Vector3 other && (other - firstLane.Value).sqrMagnitude > .001f,
+            "a guard checks both sides of the crate over time");
+        queries = rays;
+
+        GuardAction.RestoreCampOnWake(bot);
+        bot.Look.Target = null;
+        head.position = bot.Position + Vector3.up;
+        Physics.LineBlock = (_, _) => ++rays <= queries + 2;
+        Next();
+        Next();
+        Next();
+        check(bot.Movement.Pose == 0 && bot.Look.Target != null, "one visible side preserves the crouch");
+        Physics.LineBlock = (_, _) => { rays++; return true; };
+        for (int i = 0; i <= AirdropAmbushWatch.Lanes * 2; i++) Next();
+        check(camp.BlindPosts == 1 && bot.Movement.Pose == 0 && bot.Objective.Status == ObjectiveStatus.Finished,
+            "a blind post is handed to the planner without abandoning the crate");
+        queries = rays;
+        NavMesh.Sampler = (p, _) => p + Vector3.up * 2;
+        for (int i = 0; i <= AirdropAmbushWatch.Lanes * 2; i++) Next();
+        check(rays == queries && camp.BlindPosts == 2, "a lane on another floor cannot validate a post");
+        NavMesh.Sampler = (p, _) => p;
+        bot.IsDormant = true;
+        Next();
+        check(rays == queries, "sleeping campers skip the landed crate checks");
     }
 }

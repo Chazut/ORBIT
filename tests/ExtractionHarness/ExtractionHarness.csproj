@@ -7,6 +7,7 @@
     <GotoSource Condition="'$(GotoSource)' == ''">../../Orbit/Tasks/Actions/GotoObjectiveAction.cs</GotoSource>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Core/AgentRemoval.cs" Link="AgentRemoval.cs" />
     <Compile Include="../../Orbit/Navigation/LootProximity.cs" />
     <None Update="VoronImonADDYS.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Update="OldGasPaths.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -57,6 +58,7 @@
     <Compile Include="../../Orbit/Tasks/Actions/ExtractAction.cs" Link="ExtractAction.cs" />
     <Compile Include="../../Orbit/Tasks/Actions/GuardAction.cs" />
     <Compile Include="../../Orbit/Navigation/ExtractAmbushWatch.cs" />
+    <Compile Include="../../Orbit/Navigation/AirdropAmbushWatch.cs" />
     <Compile Include="$(GotoSource)" Link="GotoObjectiveAction.cs" />
     <Compile Include="../../Orbit/Tasks/Task.cs" Link="Task.cs" />
     <Compile Include="../../Orbit/Core/TaskInfrastructure.cs" Link="TaskInfrastructure.cs" />

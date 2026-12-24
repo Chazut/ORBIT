@@ -48,6 +48,8 @@ namespace UnityEngine
         public static float Sin(float v) => MathF.Sin(v);
         public static float Sqrt(float v) => MathF.Sqrt(v);
         public static float Min(float a, float b) => MathF.Min(a, b);
+        public static int CeilToInt(float v) => (int)MathF.Ceiling(v);
+        public static int Clamp(int value, int min, int max) => Math.Clamp(value, min, max);
         public static float Clamp01(float v) => Math.Clamp(v, 0, 1);
     }
     public static class Random { public static float Range(float a, float b) => (a + b) * .5f; }
@@ -64,7 +66,8 @@ namespace UnityEngine
 }
 namespace UnityEngine.AI
 {
-    public struct NavMeshHit { public Vector3 position; }
+    public struct NavMeshHit { public Vector3 position; public float distance; public bool hit; }
+    public class NavMeshPath { public Vector3[] corners; }
     public static class NavMesh
     {
         public const int AllAreas = -1;
@@ -72,9 +75,13 @@ namespace UnityEngine.AI
         public static float Width = 99, Floor;
         public static bool Disconnected, Missing;
         public static bool SamplePosition(Vector3 p, out NavMeshHit hit, float distance, int area)
-        { Samples++; hit = new() { position = p + Vector3.up * Floor }; return !Missing; }
-        public static bool Raycast(Vector3 a, Vector3 b, out NavMeshHit hit, int area)
-        { Rays++; hit = default; return Disconnected || MathF.Abs(b.x) > Width; }
+        {
+            // Count lane candidates separately from the port's bounded ray march.
+            bool rayStep = distance == 1f;
+            if (rayStep) Rays++; else Samples++;
+            hit = new() { position = p + Vector3.up * Floor };
+            return !Missing && (!rayStep || (!Disconnected && MathF.Abs(p.x) <= Width));
+        }
     }
 }
 public static class LayersMaskController { public const int HighPolyWithTerrainMask = 1, DoorLayer = 4; }
@@ -119,7 +126,7 @@ namespace Orbit.Entities
         public AiData AIData = new(); public Profile Profile = new(); public Steering Steering = new();
     }
     public class Physical { public bool Sprinting; }
-    public class Player { public Physical Physical = new(); }
+    public class Player { public Vector3 Velocity; public Physical Physical = new(); }
     public class Assignment { public object Task = new Orbit.Tasks.Actions.GotoObjectiveAction(); }
     public class Agent
     {

@@ -115,4 +115,5 @@ killer.Position = new(61,0,0);
 Check(bodies.TryGetNextOwnKillCorpseForAgent(squad,killer).Id==20, "next selection uses the bot's current position");
 RewindCottage.Run(Check);
 CustomsCorpseSight.Run(Check);
+Strategy.TestExtractionRally(Check);
 Console.WriteLine($"{passed} loot routing checks passed.");

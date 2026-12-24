@@ -100,8 +100,10 @@ internal sealed class QuestScavAttraction(string map, float radius)
             if (condition is not ConditionKills kill) continue;
             if (!string.Equals(kill.target, "Savage", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(kill.target, "Any", StringComparison.OrdinalIgnoreCase)) return false;
-            // This attraction is for regular scavs. A task requiring a specific role has its own targets.
-            if (kill.savageRole is { Length: > 0 }) return false;
+            // Pest Control explicitly lists its victims on SPT 5. This pull is shared by
+            // assault and assaultGroup patrols, so both roles must qualify.
+            if (kill.savageRole is { Length: > 0 } roles
+                && (!Contains(roles, "assault") || !Contains(roles, "assaultGroup"))) return false;
             scavKill = true;
         }
         return scavKill && hasZoneOnMap;

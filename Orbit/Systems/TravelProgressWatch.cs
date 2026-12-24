@@ -11,7 +11,16 @@ internal sealed class TravelProgressWatch
     private int _stage, _assists;
     internal float Seconds { get; private set; }
     internal int Assists => _assists;
-    internal void Reset() { _last = -1f; Seconds = 0f; _stage = _assists = 0; _cooldown = 0f; }
+    internal Vector3 DoorStepFrom, DoorStepTarget;
+    internal float DoorStepUntil, NextDoorStep;
+    internal int DoorStepRevision;
+
+    internal void Reset()
+    {
+        _last = -1f;
+        Seconds = _cooldown = DoorStepUntil = NextDoorStep = 0f;
+        _stage = _assists = 0;
+    }
     internal int Observe(Vector3 position, float now)
     {
         var offset = position - _anchor;

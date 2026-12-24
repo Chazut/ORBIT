@@ -6,9 +6,7 @@
 
 ORBIT gives the bots something to do. PMCs go after quests, loot, rush spawns and bosses, camp extracts, hunt airdrops and leave when they've got what they came for. Scavs roam and loot. Ghost Mode puts bots that are far away from you into a much cheaper simulation, so the raid carries on around you without eating your fps.
 
-This is [Chazut's ORBIT](https://github.com/Chazut/ORBIT) moved over to SPT 5.0. I look after this version, Chazut looks after the 4.1 one. If you find a bug on 5.0, please report it [here](https://github.com/MrFums/ORBIT-for-SPT-5/issues) and not to Chazut.
-
-ORBIT for SPT 5, 1.0.0. What changed since the SPT 4.1 version is in the [changelog](CHANGELOG.md).
+This is the SPT 5 development branch of [Chazut's ORBIT](https://github.com/Chazut/ORBIT). [Fums](https://github.com/MrFums) ported ORBIT to SPT 5 and tested the original release candidate. This branch builds on that work. See the [changelog](CHANGELOG.md) for what changed in 1.0.1-dev.1 and the [test guide](TESTING.md) to build from source.
 
 ## Installing
 
@@ -16,7 +14,7 @@ You need the official [BigBrain](https://sp-mod.com/mod/902/bigbrain) 2.0.0 and 
 
 SAIN is optional. Without it, bots fight with the game's own AI. If you do use it, turn SAIN's extraction off so the two don't fight over who leaves.
 
-With Fika, everyone needs the same ORBIT version, and so does the headless. It's built in, so there's no separate addon. If you still have an old `Orbit.Fika.dll`, delete it. A co-op raid with two or more players hasn't been tested yet.
+For Fika, build with a matching Fika installation so ORBIT can embed its integration. A solo build leaves it out. Use the same Fika-enabled build on all clients and the headless host. Remove any standalone Orbit.Fika.dll from an older setup. Co-op testing is still pending.
 
 Don't run it with Questing Bots, Looting Bots, Phobos, or any other mod that limits or sleeps bots.
 
@@ -32,11 +30,13 @@ Everything is in the web page at `https://127.0.0.1:6969/orbit` while the server
 
 To send bots somewhere, like a quest spot you're stuck on, open the zone editor, pick the map and double-click where you want them. Force is how hard it pulls, radius is how far away it reaches.
 
+To keep a type awake at any distance, go to **Ghost Mode > Allow Ghost Mode by bot type** and switch it off. This also keeps its squad awake. Existing presets allow all types until you change them.
+
 If you don't want ORBIT touching a faction at all, turn on its Vanilla switch on the Factions page.
 
 ## Reporting a bug
 
-Turn Quiet logging off in F12, play until it happens again, then click **Create debug ZIP** and attach that file to the report. The map, the bot's name and roughly when it happened help a lot.
+Turn Quiet logging off in F12, play until it happens again, then click **Create debug ZIP** and attach that file to the [issue](https://github.com/Chazut/ORBIT/issues). The map, the bot's name and roughly when it happened help a lot.
 
 ## Credits
 

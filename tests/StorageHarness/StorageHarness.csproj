@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><StorageSource Condition="'$(StorageSource)' == ''">../../Orbit/Helpers/Storage</StorageSource></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(StorageSource)/*.cs" Link="Storage/%(Filename)%(Extension)" />
+    <Compile Include="../../Orbit/Helpers/OrbitJson.cs" />
+    <Reference Include="BepInEx.Core" HintPath="$(OrbitTestSptRoot)/BepInEx/core/BepInEx.Core.dll" />
+  </ItemGroup>
+</Project>

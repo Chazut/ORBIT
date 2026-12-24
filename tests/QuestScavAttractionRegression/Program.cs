@@ -65,7 +65,7 @@ Check(system.PatrolWeight(oldPoint) > 1, "another human still needs Old Gas");
 friend.HealthController.IsAlive = false;
 system.Refresh(world);
 Check(system.PatrolWeight(oldPoint) == 1 && system.PatrolWeight(newPoint) > 1, "refresh cached weights per objective");
-quest.CompletedConditions.Add(newGas.id);
+quest.CompletedConditions.Add(newGas);
 system.Refresh(world);
 Check(!system.AppliesTo(scav), "all kills completed even while a handover remains");
 
@@ -116,6 +116,25 @@ Check(reserve.PatrolWeight(new(1, new(0, -12, 0))) > 1 && reserve.PatrolWeight(n
 reserve.Refresh(null);
 Check(!reserve.AppliesTo(scav), "no player left");
 
+var pestControl = new QuestScavAttraction("RezervBase", 700);
+pestControl.Register(Box("jaegar_pest_control", 0));
+foreach (var (roles, expected) in new (string[], bool)[]
+{
+    (["assault", "assaultGroup", "savage", "marksman"], true),
+    (["marksman"], false),
+    (["pmcBot", "marksman"], false),
+    (["ASSAULTGROUP", "Assault"], true),
+    (["assaultGroup"], false),
+    (["assault"], false),
+})
+{
+    player.QuestController.Quests = [TaskWith(new ConditionCounterCreator(
+        new ConditionKills("Savage", roles), new ConditionInZone("jaegar_pest_control")))];
+    pestControl.Refresh(world);
+    Check(pestControl.AppliesTo(scav) == expected, $"Pest Control role filter {string.Join(",", roles)}");
+    Check((pestControl.PatrolWeight(oldPoint) > 1) == expected, "volume cache follows the role filter");
+}
+
 // Optionally exercise the same selection against the installed SPT quest database.
 if (args.Length == 1)
 {
@@ -125,9 +144,9 @@ if (args.Length == 1)
     foreach (var (id, map, zones) in new (string, string, string[])[]
     {
         ("675c1ec7a46173572a0bf20a", "bigmap", ["Killoldoil", "Killnewoil"]),
-        ("6193850f60b34236ee0483de", "Lighthouse", ["qlight_br_secure_road"]),
+        ("6193850f60b34236ee0483de", "Lighthouse", ["long_road_kills"]),
         ("6089743983426423753cd58a", "RezervBase", ["lijnik_storage_area_1"]),
-        ("608a768d82e40b3c727fd17d", "RezervBase", ["eger_barracks_area_1", "eger_barracks_area_2"])
+        ("608a768d82e40b3c727fd17d", "RezervBase", ["jaegar_pest_control"])
     })
     {
         var counters = new List<ConditionCounterCreator>();

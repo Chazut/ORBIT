@@ -7,6 +7,7 @@
     <MovementSlice>$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/NativeMovement.Generated.cs</MovementSlice>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Helpers/NavMeshCompat.cs" />
     <Compile Include="../../Orbit/Systems/BodySpacing.cs" Link="BodySpacing.cs" />
     <Compile Include="../../Orbit/Systems/SquadTravel.cs" Link="SquadTravel.cs" />
     <Compile Include="../../Orbit/Systems/SquadTravelMotion.cs" Link="SquadTravelMotion.cs" />

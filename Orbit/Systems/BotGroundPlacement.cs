@@ -143,7 +143,7 @@ internal static class BotGroundPlacement
     /// between two probes. At each sample, a floor up to
     /// <see cref="LedgeStepDown"/> below the feet (stairs, ramps, kerbs) is fine. A deeper floor is accepted
     /// only when it lies on the NavMesh and either drops no more than <see cref="LedgeSafeDrop"/> onto a floor
-    /// of at most 45 degrees (a steep stair run sprinted down), or <see cref="TryResolve"/> certifies the
+    /// of at most 45 degrees or a verified stair descent, or <see cref="TryResolve"/> certifies the
     /// landing (up to <see cref="LedgeMaxDrop"/>, kept below the 0.75 m below-anchor margin plus the
     /// 0.5 m NavMesh sample and the drop 0.65 s of free fall covers). No floor, or a deeper one, is a
     /// ledge unless a knee-high obstacle blocks the step or physical support spans a narrow collider seam.
@@ -151,7 +151,9 @@ internal static class BotGroundPlacement
     /// </summary>
     /// <param name="point">The probed point that failed (the edge to avoid when this returns true).</param>
     /// <param name="reason"><c>no-floor</c> or <c>unsafe-drop</c> when this returns true.</param>
-    internal static bool IsLedgeAhead(Player player, Vector3 heading, float lookahead, out Vector3 point, out string reason)
+    /// <param name="pathCorner">Only route following may validate a steep descent against its next corner.</param>
+    internal static bool IsLedgeAhead(Player player, Vector3 heading, float lookahead, out Vector3 point, out string reason,
+        Vector3? pathCorner = null)
     {
         point = default;
         reason = null;
@@ -165,7 +167,7 @@ internal static class BotGroundPlacement
         for (var sample = LedgeSpanSamples; sample >= 1; sample--)
         {
             point = feet + step * ((float)sample / LedgeSpanSamples);
-            if (IsLedgeAt(player, mask, feet, point, out reason)) return true;
+            if (IsLedgeAt(player, mask, feet, point, pathCorner, out reason)) return true;
         }
         point = feet + step;
         return false;
@@ -195,7 +197,8 @@ internal static class BotGroundPlacement
 
     internal static string LastLedgeDetail;
 
-    private static bool IsLedgeAt(Player player, int mask, Vector3 feet, Vector3 point, out string reason)
+    private static bool IsLedgeAt(Player player, int mask, Vector3 feet, Vector3 point, Vector3? pathCorner,
+        out string reason)
     {
         reason = null;
         // Start above the step height so a kerb in front of the body is not an origin inside its collider.
@@ -215,6 +218,9 @@ internal static class BotGroundPlacement
             // when the navmesh itself lies on the floor the ray found, right under the probe. At a sill or planter edge
             // the nearest navmesh is the top behind the drop, not the floor below, so those stay ledges.
             if (drop <= LedgeSafeDrop && NavMeshLiesOn(point, floor.point)) return false;
+            if (drop <= LedgeSafeDrop && pathCorner.HasValue
+                && player.MovementContext.IsGrounded && !player.MovementContext.IsInPronePose
+                && HasSupportedDescent(feet, pathCorner.Value, floor, mask)) return false;
             reason = "unsafe-drop";
             // SPT 5.0 [2026-12-17]: diagnostics for the LEDGE GATE warning (what the floor ray hit, where the mesh is)
             var navY = NavMesh.SamplePosition(point, out var navHit, 2f, NavMesh.AllAreas) ? navHit.position.y.ToString("F2") : "none";
@@ -231,6 +237,48 @@ internal static class BotGroundPlacement
         {
             reason = null;
             return false;
+        }
+        return true;
+    }
+
+    // On the Customs factory stairs the cumulative drop along a short walk exceeds
+    // one step, even with continuous support. Check the actual run to the next
+    // descending corner before treating that slope as a cliff and refusing the route.
+    private static bool HasSupportedDescent(Vector3 feet, Vector3 corner, RaycastHit end, int mask)
+    {
+        const float minimumNormalY = .57f; // About 55 degrees. Steeper hits may be vertical risers.
+        if (!Finite(corner) || !Finite(end.point) || !Finite(end.normal.y) || end.normal.y < minimumNormalY) return false;
+        var route = corner - feet;
+        var drop = -route.y;
+        route.y = 0f;
+        var run = route.magnitude;
+        var step = end.point - feet;
+        step.y = 0f;
+        var span = step.magnitude;
+        // The middle 30 cm probe is computed from a world-space ray hit.
+        // Allow sub-millimetre rounding without accepting the inner 15 cm probe.
+        if (span < .299f || span > .76f || run < span - .06f || run > 3f
+            || drop < .8f * run || drop > 1.35f * run
+            || Vector3.Dot(step, route) < .96f * span * run) return false;
+
+        var expected = feet + step - Vector3.up * (drop * span / run);
+        if (Mathf.Abs(expected.y - end.point.y) > .25f
+            || !NavMesh.SamplePosition(expected, out var mesh, .2f, NavMesh.AllAreas)
+            || !Finite(mesh.position) || (mesh.position - expected).sqrMagnitude > .2f * .2f) return false;
+
+        // Require successive treads in the direction the body will actually move.
+        // Never bridge a missing surface, an abrupt step or a different storey.
+        var count = span > .46f ? 5 : 3;
+        var previous = end.point.y;
+        for (var i = count - 1; i >= 0; --i)
+        {
+            var sample = Vector3.Lerp(feet, expected, (float)i / count);
+            if (!Physics.Raycast(sample + Vector3.up * .32f, Vector3.down, out var hit, .64f,
+                    mask, QueryTriggerInteraction.Ignore)
+                || !Finite(hit.normal.y) || hit.normal.y < minimumNormalY
+                || !Finite(hit.point.y) || Mathf.Abs(hit.point.y - sample.y) > .25f
+                || hit.point.y - previous > .32f || hit.point.y - previous < -.04f) return false;
+            previous = hit.point.y;
         }
         return true;
     }

@@ -8,7 +8,10 @@ using Comfort.Common;
 using EFT;
 using HarmonyLib;
 using Orbit.Helpers;
+using Orbit.Settings;
 using UnityEngine;
+using Agent = Orbit.Entities.Agent;
+using ObjectiveStatus = Orbit.Entities.ObjectiveStatus;
 
 namespace Orbit.Systems;
 
@@ -22,15 +25,90 @@ internal static class AwakeVisionDiagnostics
         internal string Filter = "not observed";
     }
     private static readonly Dictionary<string, Observation> Observations = new();
+    private static readonly Dictionary<string, float> NextAirdropReport = new();
     private static readonly Dictionary<(Type, string), MemberInfo> Members = new();
     private static Type _managerType, _rayCheckType;
     private static bool _resolved;
-    private static float _nextGlobalReport;
+    private static float _nextGlobalReport, _nextAirdropPoll;
     private static bool Enabled => Log.DebugEnabled || PerformanceJournal.Enabled;
 
-    internal static void Clear() { Observations.Clear(); _nextGlobalReport = 0; }
+    internal static void Clear()
+    {
+        Observations.Clear();
+        NextAirdropReport.Clear();
+        _nextGlobalReport = _nextAirdropPoll = 0;
+    }
+
     internal static void Forget(BotOwner bot)
-    { if (bot?.ProfileId != null) Observations.Remove(bot.ProfileId); }
+    {
+        if (bot?.ProfileId == null) return;
+        Observations.Remove(bot.ProfileId);
+        NextAirdropReport.Remove(bot.ProfileId);
+    }
+
+    // A sighting can disappear before EFT assigns a goal. Sample existing records only
+    // while ORBIT still holds the ambush, including raids without Ghost Mode.
+    internal static void PollAirdropGuards(List<Agent> agents)
+    {
+        if (!Enabled) return;
+        var now = Time.time;
+        if (now < _nextAirdropPoll || now < _nextGlobalReport) return;
+        _nextAirdropPoll = now + .5f;
+        for (var i = 0; i < agents.Count; i++)
+        {
+            var agent = agents[i];
+            var camp = agent?.Squad?.Camp;
+            if (camp?.Holding != true || camp.Site?.Kind != CampSiteKind.Airdrop || !agent.IsActive
+                || agent.IsDormant || agent == camp.Looter || agent.Objective.Status != ObjectiveStatus.Finished
+                || !camp.Owns(agent)) continue;
+            var bot = agent.Bot;
+            if (bot == null || bot.ProfileId == null
+                || NextAirdropReport.TryGetValue(bot.ProfileId, out var next) && now < next) continue;
+            string detail;
+            try
+            {
+                if (bot.IsDead || bot.BotState != EBotState.Active || !bot.gameObject.activeInHierarchy
+                    || bot.Memory == null || bot.Memory.GoalEnemy != null || DormancySystem.IsDormantProfile(bot.ProfileId))
+                    continue;
+                var enemy = RecentSighting(bot, now);
+                if (enemy == null) continue;
+                var target = enemy.Person;
+                detail = $"target={target.ProfileId} goal=none distance={Number(Vector3.Distance(bot.Position, target.Position))}m"
+                    + $" nativeSightAge={Number(now - enemy.PersonalSeenTime)}s nativeVisible={enemy.IsVisible}"
+                    + $" nativeType={enemy.VisibleType} nativeCanShoot={enemy.CanShoot}"
+                    + $" ownerPos={bot.Position} targetPos={target.Position} " + SainSnapshot(bot, target.ProfileId, now);
+            }
+            catch (Exception e) { detail = $"snapshot-unavailable={e.GetBaseException().GetType().Name}"; }
+            Log.Debug($"AIRDROP VISION: [{bot.ProfileId}] {detail}");
+            PerformanceJournal.Event("airdrop-vision", bot.ProfileId, detail);
+            NextAirdropReport[bot.ProfileId] = now + 10f;
+            _nextGlobalReport = now + .25f;
+            break;
+        }
+    }
+
+    private static EnemyInfo RecentSighting(BotOwner bot, float now)
+    {
+        var enemies = bot.EnemiesController?.EnemyInfos;
+        if (enemies == null) return null;
+        EnemyInfo nearest = null;
+        var best = 60f * 60f;
+        foreach (var enemy in enemies.Values)
+        {
+            if (enemy?.HaveSeenPersonal != true) continue;
+            // PersonalSeenTime is the last false -> true transition, not continuous sight.
+            var age = now - enemy.PersonalSeenTime;
+            if (age < 1f || !enemy.IsVisible && age > 3f) continue;
+            var person = enemy.Person;
+            if (person?.ProfileId == null || person.HealthController?.IsAlive != true
+                || DormancySystem.IsDormantProfile(person.ProfileId)) continue;
+            var distance = (person.Position - bot.Position).sqrMagnitude;
+            if (distance > best) continue;
+            nearest = enemy;
+            best = distance;
+        }
+        return nearest;
+    }
 
     internal static void Checked(EnemyInfo enemy, string filter)
     {
@@ -95,6 +173,8 @@ internal static class AwakeVisionDiagnostics
         var angles = Read(vision, "Angles");
         var parts = Read(vision, "EnemyParts");
         var text = new StringBuilder($"sain=ready active={Format(Read(component, "BotActive"))}"
+            + $" sainGoal={ReferenceEquals(Read(controller, "GoalEnemy"), target)} sainKnown={Format(Read(target, "EnemyKnown"))}"
+            + $" sainVisible={Format(Read(vision, "IsVisible"))} sainCanShoot={Format(Read(vision, "CanShoot"))}"
             + $" standby={Format(Read(component, "BotInStandBy"))} angle={Format(Read(angles, "AngleToEnemy"))}"
             + $" maxAngle={Format(Read(angles, "MaxVisionAngle"))} sector={Format(Read(angles, "CanBeSeen"))}"
             + $" partsVisible={Format(Read(parts, "CanBeSeen"))} partsLoS={Format(Read(parts, "LineOfSight"))}");

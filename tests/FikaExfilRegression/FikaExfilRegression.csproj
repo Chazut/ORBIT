@@ -1,15 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <SptRoot Condition="'$(SptRoot)' == ''">$(OrbitTestSptRoot)</SptRoot>
     <BepCore>$(SptRoot)/BepInEx/core</BepCore>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="BepInEx" HintPath="$(BepCore)/BepInEx.dll" />
+    <Reference Include="BepInEx.Core" HintPath="$(BepCore)/BepInEx.Core.dll" />
     <Reference Include="0Harmony" HintPath="$(BepCore)/0Harmony.dll" />
     <Reference Include="MonoMod.Utils" HintPath="$(BepCore)/MonoMod.Utils.dll" />
     <Reference Include="Mono.Cecil" HintPath="$(BepCore)/Mono.Cecil.dll" />
-    <None Condition="'$(TargetFramework)' == 'net48'" Include="$(SptRoot)/EscapeFromTarkov_Data/Managed/netstandard.dll" Link="netstandard.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

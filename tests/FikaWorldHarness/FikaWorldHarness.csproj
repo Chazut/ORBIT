@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Optimize>false</Optimize></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <Compile Include="../../Orbit/Api/OrbitExtractionEvents.cs" Link="OrbitExtractionEvents.cs" />
+    <Compile Include="../../Orbit.Fika/OrbitWorldPacket.cs" Link="OrbitWorldPacket.cs" />
+    <Compile Include="../../Orbit.Fika/WorldSyncState.cs" Link="WorldSyncState.cs" />
+    <Compile Include="../../Orbit.Fika/WorldSyncBridge.cs" Link="WorldSyncBridge.cs" />
+    <Compile Include="../../Orbit.Fika/FikaPatchCleanup.cs" />
+  </ItemGroup>
+</Project>

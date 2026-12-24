@@ -75,6 +75,14 @@ public partial class MovementSystem
 
     #region Stuck-against-door fallback
 
+    private bool NearOpenDoor(Agent agent)
+    {
+        foreach (var door in agent.Movement.GhostDoors.Get(_doorSystem, agent.Position))
+            if (door != null && door.DoorState == EDoorState.Open && OccupiesDoor(door, agent.Position))
+                return true;
+        return false;
+    }
+
     // The soft-stuck timer is reset by any frame that moves (a wedged bot jitters against a leaf and the timer never
     // reached 0.5 s). The door window is a leaky accumulator over the last 1-2 s: it grows while stuck, drains at half
     // speed while moving and is cleared when the bot wants no movement or the soft-stuck updates went stale.

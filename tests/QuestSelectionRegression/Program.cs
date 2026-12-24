@@ -10,7 +10,7 @@ using Orbit.Quests;
 using Orbit.Sain;
 using Orbit.Server;
 using Orbit.Systems;
-using SPT.Common.Http;
+using SPTushonka.Common.Http;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
@@ -26,14 +26,19 @@ void Check(bool ok, string description)
 string Id(int number) => number.ToString("x24");
 QuestCondition Condition(int id, string type) => new() { Id = Id(id), ConditionType = type, DynamicLocale = false };
 Quest Task(int id, string name, List<QuestCondition> start, List<QuestCondition> finish) => new() {
-    Id = Id(id), QuestName = name, Name = Id(id) + " name", Description = "", Location = "any", Side = "Pmc",
+    Id = Id(id), Name = Id(id) + " name", Description = "", Location = "any", Side = "Pmc",
     Type = default, TraderId = Id(1), Image = "", CanShowNotificationsInGame = true, Restartable = false,
-    Conditions = new() { AvailableForStart = start, AvailableForFinish = finish }
+    Localization = new() { ["en"] = new() { [Id(id) + " name"] = name } },
+    ChangeQuestMessageText = "", CompletePlayerMessage = "", DeclinePlayerMessage = "",
+    FailMessageText = "", StartedMessageText = "", SuccessMessageText = "", Note = "",
+    ArenaLocations = [], GameModes = [], RankingModes = [], Status = default, ProgressSource = default,
+    InstantComplete = false, IsKey = false, SecretQuest = false,
+    Conditions = new() { AvailableForStart = start, AvailableForFinish = finish, Fail = [] }
 };
 var threshold = Condition(10, "Level") with { CompareMethod = ">=", Value = 35 };
 var prerequisite = Condition(11, "Quest") with { Target = new(null, Id(1)), Status = [QuestStatusEnum.Success] };
 var plant = Condition(12, "PlaceBeacon") with { ZoneId = "custom_zone", Target = new(null, "beacon") };
-var visit = Condition(13, "CounterCreator") with { Counter = new() { Conditions = [
+var visit = Condition(13, "CounterCreator") with { Counter = new() { Id = Id(100), Conditions = [
     new() { ConditionType = "VisitPlace", Target = new(null, "office") },
     new() { ConditionType = "Location", Target = new(["bigmap"], null) }
 ] } };
@@ -56,7 +61,7 @@ RequestHandler.Json = JsonSerializer.Serialize(rows.Append(new QuestDestination 
 var world = Singleton<GameWorld>.Instance = new();
 var player = new Player();
 world.AllAlivePlayersList.Add(player);
-var state = new QuestDataClass { Id = Id(2), Status = EFT.Quests.EQuestStatus.Started };
+var state = new QuestStatusData { Id = Id(2), Status = EFT.Quests.EQuestStatus.Started };
 player.Profile.QuestsData.Add(state);
 var system = new WaypointSystem();
 system.Load();
@@ -93,17 +98,13 @@ int Frequency(QuestMainPool pool, int level)
 }
 var settings = ServerConfig.MainObjectives;
 var wireOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-var clientOptions = new Newtonsoft.Json.JsonSerializerSettings
-{
-    ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver
-        { NamingStrategy = new Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy() }
-};
+var clientOptions = OrbitJson.With(JsonNamingPolicy.SnakeCaseLower);
 var old = JsonSerializer.Deserialize<QuestSelectionSettings>("{}", wireOptions);
 Check(old is { IncludeModdedQuests: true, BoostActivePlayerQuests: true, ActivePlayerQuestMultiplier: 4f },
     "an older preset inherits the new defaults");
 var wire = JsonSerializer.Serialize(new QuestSelectionSettings
     { IncludeModdedQuests=false, BoostActivePlayerQuests=false, ActivePlayerQuestMultiplier=6.5f }, wireOptions);
-var roundTrip = Newtonsoft.Json.JsonConvert.DeserializeObject<QuestSelectionSettings>(wire,clientOptions);
+var roundTrip = OrbitJson.Deserialize<QuestSelectionSettings>(wire,clientOptions);
 Check(roundTrip is { IncludeModdedQuests: false, BoostActivePlayerQuests: false, ActivePlayerQuestMultiplier: 6.5f },
     "saved server values survive the client wire format");
 var weighted = Pool();
@@ -130,7 +131,7 @@ reachable.Remove(points[1].Id);
 Pool().Pick(35, p => ReferenceEquals(p.Target, t1), Draw, out var finished);
 Check(!finished.Active && finished.Title == modPlant.Title, "unreachable remaining step cannot boost finished one");
 var teammate = new Player();
-teammate.Profile.QuestsData.Add(new QuestDataClass { Id = Id(2), Status = EFT.Quests.EQuestStatus.Started });
+teammate.Profile.QuestsData.Add(new QuestStatusData { Id = Id(2), Status = EFT.Quests.EQuestStatus.Started });
 world.AllAlivePlayersList.Add(teammate);
 Pool().Pick(35, p => ReferenceEquals(p.Target,t1), Draw, out var shared);
 Check(shared.Active, "a second human still needs the reachable step");
@@ -203,6 +204,47 @@ second.BuildQuestDraw(squad,[points[0]],null).Pick(35,_=>true,Draw,out var stock
 Check(stockShared.Title == sharedZone.Title, "shared zones keep only their eligible quest entry");
 settings.IncludeModdedQuests = true;
 Check(second.BuildQuestDraw(squad,[unknown],null).Pick(35,_=>true,Draw,out _) == unknown, "allow scene-only mod locations again");
+
+// A selected quest retains its single ticket while we try its other points.
+// In particular, a blocked active step cannot boost the quest's remaining neutral step.
+var paths = new QuestMainPool(4, p => p.x >= 0);
+var blocked = new Waypoint(500, "blocked", null, new(-1));
+var accessible = new Waypoint(501, "accessible", null, new(1));
+var otherQuest = new QuestDestination { QuestId=Id(600), Title="Alternative", Level=35 };
+paths.Add(blocked, modPlant, true);
+paths.Add(accessible, modPlant, false);
+paths.Add(new(502, "shared", null, new(-1)), otherQuest, false);
+var steps = paths.PickSteps(35, _ => true, () => .9f).GetEnumerator();
+Check(steps.MoveNext() && steps.Current.Point == null && paths.Probes == 1, "failed probe suspends before the next path");
+Check(steps.MoveNext() && steps.Current.Point == accessible && !steps.Current.Active && !steps.MoveNext()
+    && paths.Probes == 2 && paths.Reachable == 1, "blocked active step can fall back to a reachable neutral objective");
+paths.Pick(35, _ => true, Draw, out _);
+Check(paths.Probes == 2, "both successful and failed routes are cached by position across rolls");
+
+int neutralWins = 0, activeWins = 0;
+var draws = new System.Random(20261220);
+for (int i = 0; i < 12000; i++)
+{
+    // Use a fresh cache on each first draw. Both groups have one reachable point.
+    foreach (bool activePoint in new[] { false, true })
+    {
+        var pool = new QuestMainPool(4, p => p.x >= 0);
+        pool.Add(blocked,modPlant,true);
+        pool.Add(accessible,modPlant,activePoint);
+        pool.Add(new(503, "alternative", null, new(2)),otherQuest,false);
+        var chosen = pool.Pick(35,_ => true,draws.NextSingle,out var result);
+        if (chosen == blocked || chosen == null || result.Active != (activePoint && chosen == accessible))
+            throw new Exception("Invalid quest selection or boost");
+        if (chosen == accessible)
+        {
+            if (activePoint) activeWins++;
+            else neutralWins++;
+        }
+    }
+}
+Check(Math.Abs(neutralWins - 6000) < 225, "a blocked active target leaves equal neutral weights");
+Check(Math.Abs(activeWins - 9600) < 225, "a reachable active alternative retains the full 4x weight");
+Console.WriteLine($"First-draw checks, neutral {neutralWins}/12000, active {activeWins}/12000.");
 
 // Optional integration check against actual installed SPT/mod files without starting the server.
 if (args.Length > 0)

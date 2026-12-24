@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <BepInEx>$(OrbitTestSptRoot)/BepInEx</BepInEx>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Program.cs;Layer/**/*.cs;$(MSBuildProjectDirectory)/../PortDoubles/Il2CppInteropDoubles.cs" />
+    <Compile Include="../../Orbit/Patches/SniperSainDecisionPatch.cs" />
+    <Compile Include="../../Orbit/Patches/SniperSainAlertPatch.cs" />
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <Reference Include="$(BepInEx)/interop/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(BepInEx)/interop/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(BepInEx)/interop/UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="$(BepInEx)/interop/Il2Cppmscorlib.dll" Private="false" />
+    <Reference Include="$(BepInEx)/core/Il2CppInterop.Runtime.dll" Private="false" />
+  </ItemGroup>
+</Project>

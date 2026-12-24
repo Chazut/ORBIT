@@ -196,9 +196,10 @@ public class OrbitManager
         BotExclusions.Forget(bot);
         DormancySystem.OnVanillaRemoved(bot);
         var agent = _botRoster.GetAgent(bot);
-        if (agent == null) return;
-        Log.Info($"{agent} removed by the game (death or despawn), dropping the agent");
-        RemoveAgent(agent);
+        if (agent == null || !Same.Ref(agent.Bot, bot)) return;
+        var cause = agent.ExtractionInProgress ? AgentRemoval.Extracted : AgentRemoval.Death;
+        Log.Info($"{agent} removed by the game ({(cause == AgentRemoval.Extracted ? "extraction" : "death or despawn")}), dropping the agent");
+        RemoveAgent(agent, cause);
     }
 
     /// <summary>
@@ -234,12 +235,12 @@ public class OrbitManager
         return _destroyedScratch.Count;
     }
 
-    public void RemoveAgent(Agent agent) => RemoveAgent(agent, detachedAlive: false);
+    public void RemoveAgent(Agent agent) => RemoveAgent(agent, AgentRemoval.Death);
 
     internal bool HasAgent(Agent agent)
         => agent != null && Orbit.Helpers.Same.Ref(_botRoster.GetAgent(agent.Bot), agent);
 
-    internal void RemoveAgent(Agent agent, bool detachedAlive)
+    internal void RemoveAgent(Agent agent, AgentRemoval cause)
     {
         using var timing = TransitionPerformance.Measure(TransitionPhase.AgentRemove);
         // Death can fire RemoveAgent once per brain layer wired for this bot (each layer's OnPlayerDead survives
@@ -255,10 +256,10 @@ public class OrbitManager
         DormancySystem.OnAgentRemoved(agent);
 
         // A live handoff can be retried. Stop tasks before removing their entity/component storage.
-        if (detachedAlive) ActionManager.RemoveEntity(agent);
+        if (cause == AgentRemoval.Detached) ActionManager.RemoveEntity(agent);
         AgentData.RemoveEntity(agent);
-        SquadRegistry.RemoveAgent(agent, detachedAlive);
-        if (!detachedAlive) ActionManager.RemoveEntity(agent);
+        SquadRegistry.RemoveAgent(agent, cause);
+        if (cause != AgentRemoval.Detached) ActionManager.RemoveEntity(agent);
         _botRoster.RemoveAgent(agent);
     }
 
@@ -389,7 +390,7 @@ public class OrbitManager
         var actions = new DefinitionRegistry<Task<Agent>>();
 
         actions.Add(new GotoObjectiveAction(AgentData, MovementSystem, WaypointSystem, 0.15f));
-        actions.Add(new LootContainerAction(AgentData, WaypointSystem, 0.1f));
+        actions.Add(new LootContainerAction(AgentData, WaypointSystem, 0.1f, MovementSystem));
         actions.Add(new ExtractAction(AgentData, 0.1f));
         actions.Add(new GuardAction(AgentData, MovementSystem, 0.1f));
         actions.Add(new PatrolSurgeryAction(AgentData, MovementSystem));

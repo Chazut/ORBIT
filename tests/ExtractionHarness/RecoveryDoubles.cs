@@ -60,6 +60,7 @@ namespace Orbit.Entities
         public HardStuck Hard=new();public SoftStuck Soft=new();public int GhostInvalidPathStreak;
         internal readonly OrbitMovementRecovery Recovery=new();
         public Vector3 IdleRescueAnchor;public float IdleRescueSince=-1,IdleRescueLastMovingAt=-1;
+        public float SpawnIslandNextProbeAt;
     }
     public partial class Agent { public Stuck Stuck=new(); }
     public partial class Squad { public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt;public Agent Leader; }
