@@ -14,6 +14,7 @@ static class TravelProgressTests
 {
  internal static void Run(Action<bool,string> check)
  {
+#if SPT5
   var oldWall = Physics.RescueWall;
   try
   {
@@ -26,6 +27,7 @@ static class TravelProgressTests
        "long and cross-floor rescues skip local-only wall probes");
   }
   finally { Physics.RescueWall = oldWall; }
+#endif
   var watch=new TravelProgressWatch();int retries=0,failures=0;
   // Raid399: little horizontal displacement, repeated jumps and path changes.
   for(int i=0;i<160;i++)

@@ -71,6 +71,9 @@ namespace Orbit.Entities
     {
         internal Systems.MovementSystem OrdersOwner;
         public int CurrentCorner;
+#if SPT5
+        public ulong HeldCorners;
+#endif
         internal readonly Systems.MovementFailureHistory Failures = new();
     }
     public partial class Bot { public CombatMemory Memory = new(); public TestMover Mover = new(); }
@@ -86,7 +89,12 @@ namespace Orbit.Sain { internal static class PersonalityFallback { internal cons
 namespace Orbit.Helpers
 {
     public static class RoleExtensions { public static bool IsPMC(this int role) => role == 0; }
-    public static class PadlockBridge { public static bool IsPadlocked(object target) => false; public static bool HasThroughLink(object target) => false; }
+    public static class PadlockBridge
+    {
+        public static bool Locked, Linked;
+        public static bool IsPadlocked(object target) => Locked;
+        public static bool HasThroughLink(object target) => Linked;
+    }
     public static partial class PerformanceJournal
     {
         public static void Event(string name, string profile, string detail, int squad) { }

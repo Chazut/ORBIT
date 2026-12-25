@@ -87,6 +87,31 @@ internal static class OldGasRailGateTests
             float walkStep = 1;
             check(gate.Approach(Side(-.6f), new[]{Side(.8f), Side(3)}, 0, 3.1f, ref walkStep) == RailGateAction.Walk,
                 "a route already through the middle is walked as it is");
+            // Inside the opening, the back-out point lies within the normal one-metre shortcut.
+            // A clear navmesh ray cannot establish that the body will miss the jamb.
+            NavMesh.Connected = true;
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var steer = new Orbit.Systems.MovementSystem { RailGate = gate };
+                var feet = Side(side * .35f) + new Vector3(-normal.z, 0, normal.x) * .17f;
+                var target = Side(-side * 3);
+                var walker = new Orbit.Entities.Agent { Position = feet };
+                walker.Movement.OrdersOwner = steer;
+                walker.Movement.Path = new[] { feet, target };
+                walker.Movement.Target = target;
+                Time.time = 4.2f;
+                check(steer.GateStep(walker, ref walkStep) && Middle(walker.Movement.Path)
+                    && Vector3.Distance(feet, walker.Movement.Path[1]) < 1f,
+                    "the gate prepares an alignment step before crossing from either side");
+                check(walker.Movement.HeldCorners == 0b110UL && walker.Movement.Target.Equals(target),
+                    "both gate anchors must survive the follower shortcut without holding the destination");
+                var anchors = walker.Movement.Path;
+                check(gate.HeldSteerCorners(new[] { feet, anchors[1], centre, anchors[2], target }) == 0b1110UL,
+                    "an extra measured doorway centre shifts the exit index");
+                check(gate.HeldSteerCorners(new[] { feet, target }) == 0,
+                    "a replacement path without the surveyed exit is left alone");
+            }
+            NavMesh.Connected = false;
 #else
             check(Action(-1.3f, 3, 3.1f) == RailGateAction.Walk && Action(1.3f,-3,3.1f) == RailGateAction.Walk,
                 "both bots cross only after the open leaf clears");
@@ -123,6 +148,55 @@ internal static class OldGasRailGateTests
             door.DoorState = EDoorState.Locked;
             Tick(17);
             check(NavMesh.RailLinks == 0 && Action(1,-2,17) == RailGateAction.Detour, "locked gate keeps the detour");
+#if SPT5
+            // Pathing Fixes removes the lock first, then opens the still-shut leaf after three seconds.
+            // ORBIT's own crossing is unavailable throughout that interval.
+            var pending = new OldGasRailGate(new[] { door });
+            float budget = 1;
+            var through = new[] { Side(-.8f), Side(-3) };
+            RailGateAction Step(float now) => pending.Approach(Side(1), through, 0, now, ref budget);
+            try
+            {
+                Orbit.Helpers.PadlockBridge.Linked = true;
+                door.DoorState = EDoorState.Shut;
+                check(Step(1) == RailGateAction.Detour, "a through link alone cannot start a padlock wait");
+                door.DoorState = EDoorState.Locked;
+                Orbit.Helpers.PadlockBridge.Locked = true;
+                check(Step(2) == RailGateAction.Walk, "the owner of the padlock still receives the approach");
+                Orbit.Helpers.PadlockBridge.Locked = false;
+                door.DoorState = EDoorState.Shut;
+                bool waited = true;
+                for (int tick = 1; tick <= 180; tick++) waited &= Step(2 + tick / 60f) == RailGateAction.Wait;
+                check(waited, "three seconds of shut-door updates consume no movement retries");
+                door.DoorState = EDoorState.Interacting;
+                check(Step(5.2f) == RailGateAction.Wait, "no crossing while the opening animation runs");
+                door.DoorState = EDoorState.Open;
+                check(Step(5.4f) == RailGateAction.Walk, "a clear linked crossing resumes immediately");
+                door.DoorState = EDoorState.Shut;
+                check(Step(5.5f) == RailGateAction.Detour, "a reclosed gate cannot reuse the previous wait");
+                door.DoorState = EDoorState.Locked;
+                Orbit.Helpers.PadlockBridge.Locked = true;
+                Step(6);
+                door.DoorState = EDoorState.Shut;
+                Orbit.Helpers.PadlockBridge.Locked = false;
+                float travel = 6;
+                check(pending.Approach(Side(3), through, 0, 6.1f, ref travel) == RailGateAction.Walk && travel < 2,
+                    "a distant walker approaches while a long dormant step stops short of the gate");
+                check(Step(10.49f) == RailGateAction.Wait && Step(10.51f) == RailGateAction.Detour,
+                    "the padlock grace expires even when the owner never opens the door");
+                door.DoorState = EDoorState.Locked;
+                Orbit.Helpers.PadlockBridge.Locked = true;
+                Step(11);
+                door.DoorState = EDoorState.Shut;
+                Orbit.Helpers.PadlockBridge.Locked = false;
+                Orbit.Helpers.PadlockBridge.Linked = false;
+                check(Step(11.1f) == RailGateAction.Detour, "a missing link immediately restores ordinary routing");
+            }
+            finally
+            {
+                Orbit.Helpers.PadlockBridge.Locked = Orbit.Helpers.PadlockBridge.Linked = false;
+            }
+#endif
             door.DoorState = EDoorState.Shut;
             door.Operatable = false;
             Tick(18);

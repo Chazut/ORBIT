@@ -5,7 +5,7 @@ using Orbit.Patches;
 using Orbit.Systems;
 using UnityEngine;
 using UnityEngine.AI;
-SPTushonka.Reflection.Patching.ModulePatch.OnEnable = HarmonyAdapter.Install;
+TestModulePatch.OnEnable = HarmonyAdapter.Install;
 int checks=0;
 if(args.Contains("--woods")){WoodsPatrolTests.Run(Check);Console.WriteLine($"Woods patrol: {checks} checks passed.");return;}
 if(args.Contains("--customs-navigation")){CustomsNavigationTests.Run(Check);Console.WriteLine($"Customs navigation: {checks} checks passed.");return;}
@@ -15,6 +15,9 @@ if(args.Contains("--jump")){JumpDiagnosticsTests.Run(Check);Console.WriteLine($"
 if(args.Contains("--raid299")){Raid299Tests.Run(Check);Console.WriteLine($"Raid299 rescue verification: {checks} checks passed.");return;}
 if(args.Contains("--sniper-shift")){SniperShiftMovementTests.Run(Check);Console.WriteLine($"PASS {checks} actual movement queue/recovery sniper checks");return;}
 void Check(bool yes,string why){if(!yes)throw new Exception(why);checks++;}
+#if SPT5
+DoorwayAlignmentTests.Run(Check);
+#endif
 if(args.Contains("--stutter")){StutterTests.Run(Check);Console.WriteLine($"Sprint stutter protection: {checks} checks passed.");return;}
 if(args.Contains("--airborne")){AirborneTests.Run(Check,args.Contains("--baseline"));Console.WriteLine($"Airborne sprint: {checks} checks passed.");return;}
 if(args.Contains("--sprint")){SprintTests.Run(Check,args.Contains("--baseline"));Console.WriteLine($"Sprint movement: {checks} checks passed.");return;}
@@ -62,8 +65,13 @@ for(int frame=0;frame<100;frame++)
     mover.OnMotionApplied();
 }
 Check(owner.Position.y==5 && mover.Calls==originalCalls,"real Harmony prefix blocks competing native callbacks");
-mover._isWorks=true;mover.OnMotionApplied(CollisionFlags.Sides);
-Check(!mover._isWorks && mover._lastFlags==CollisionFlags.Sides,"ORBIT callback retains collision bookkeeping without native path ownership");
+#if SPT5
+ref bool impostorWorks = ref mover._isWorks;
+#else
+ref bool impostorWorks = ref mover._isImpostorWorks;
+#endif
+impostorWorks=true;mover.OnMotionApplied(CollisionFlags.Sides);
+Check(!impostorWorks && mover._lastFlags==CollisionFlags.Sides,"ORBIT callback retains collision bookkeeping without native path ownership");
 Check(mover._prevSuccessLinkedFrom.y==0 && mover._lastGoodCastPointTime==.6f,"offmesh observations never contaminate the last validated anchor");
 Check(!recovery.StandingOffMesh,"short jump does not trigger a return");
 Time.time=3.1f;

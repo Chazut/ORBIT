@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
   <ItemGroup><Compile Include="../../Orbit/Systems/TravelProgressWatch.cs"/><Compile Include="../../Orbit/Systems/MovementSystem.TravelProgress.cs"/>
+    <Compile Include="../PortDoubles/SptushonkaDoubles.cs" Condition="'$(SPTVersion)' == '4.1'" />
     <Compile Include="../../Orbit/Systems/RescueProgress.cs" Link="RescueProgress.cs" />
     <Compile Include="../../Orbit/Systems/MovementFailureHistory.cs" Link="MovementFailureHistory.cs" />
     <Compile Include="../../Orbit/Systems/MovementSystem.Safety.cs" Link="MovementSystem.Safety.cs" />

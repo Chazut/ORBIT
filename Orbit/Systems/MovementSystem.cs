@@ -943,15 +943,24 @@ public partial class MovementSystem
             var cornerReachedEps = player.Physical.Sprinting ? CornerSprintEpsSqr : CornerWalkEpsSqr;
             var moveVectorSqrMag = moveVector.sqrMagnitude;
 
+#if SPT5
+            // A clear navmesh ray can still clip the jamb. Inside the normal reach radius,
+            // require lateral alignment with the next leg while allowing forward travel on slopes.
+            if (movement.IsHeldCorner(movement.CurrentCorner))
+            {
+                var leg = movement.Path[nextCornerIndex] - movement.Path[movement.CurrentCorner];
+                var lateral = moveVector.x * leg.z - moveVector.z * leg.x;
+                var lengthSqr = leg.x * leg.x + leg.z * leg.z;
+                cornerReached = moveVectorSqrMag <= cornerReachedEps
+                    && (lengthSqr < .0001f || lateral * lateral <= .1f * .1f * lengthSqr);
+            }
+            else
+#endif
             if (moveVectorSqrMag <= cornerReachedEps)
             {
                 cornerReached = true;
             }
-#if SPT5
-            else if (moveVectorSqrMag < 1f && !movement.IsHeldCorner(movement.CurrentCorner))
-#else
             else if (moveVectorSqrMag < 1f)
-#endif
             {
                 var nextCorner = movement.Path[nextCornerIndex];
 #if SPT5
@@ -1406,6 +1415,8 @@ public partial class MovementSystem
         {
             var corners = RailGate.SteerCorners;
             if (!TryFollowPreparedPath(agent, corners[corners.Length - 1], corners, false)) return false;
+            if (!agent.IsDormant)
+                agent.Movement.HeldCorners |= RailGate.HeldSteerCorners(agent.Movement.Path);
             Log.Info($"RAIL GATE STEER: {agent} through the middle via {corners[corners.Length > 2 ? 1 : 0]} {corners[corners.Length > 3 ? 2 : 1]}");
             return true;
         }

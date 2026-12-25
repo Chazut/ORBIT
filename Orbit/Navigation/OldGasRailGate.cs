@@ -44,6 +44,21 @@ internal sealed class OldGasRailGate
 #if SPT5
     // Set when Approach returns Steer: the route re-laid down the middle of the gateway.
     internal Vector3[] SteerCorners;
+    private Vector3 _steerExit;
+    private float _padlockWaitUntil;
+
+    // DoorwayCentring can insert more corners between the two surveyed anchors.
+    // Protect the back-out step and the crossing, leaving the rest of the route unchanged.
+    internal ulong HeldSteerCorners(Vector3[] path)
+    {
+        ulong held = 0;
+        for (int i = 1; i < path.Length && i < 64; i++)
+        {
+            held |= 1UL << i;
+            if ((path[i] - _steerExit).sqrMagnitude < .000001f) return held;
+        }
+        return 0;
+    }
 #endif
 
     internal OldGasRailGate(Door[] doors)
@@ -62,7 +77,11 @@ internal sealed class OldGasRailGate
         _nextSurvey = now + 1f;
 #if SPT5
         SyncStaticLeaf();
-        if (Open && !_probed) ProbeDoorway();
+        if (Open)
+        {
+            _padlockWaitUntil = 0f;
+            if (!_probed) ProbeDoorway();
+        }
 #endif
         if (!Open && !Operable) { Remove(); ClearOpening(); return; }
         bool coolingDown = now < _retryAfter;
@@ -246,15 +265,26 @@ internal sealed class OldGasRailGate
 #if SPT5
         if (!Crossing(feet, path, corner, out float distance, out int index)) return RailGateAction.Walk;
         SyncStaticLeaf(); // the gate can open between the once-a-second updates; a steer then hit the static leaf
-        if (Open && distance <= 3f && TrySteer(feet, path, corner, index, now, out SteerCorners)) return RailGateAction.Steer;
-        // SPT 5.0 [2026-12-08]: a padlocked gate is Pathing Fixes' (a one-way link from the padlock side, which
-        // the route already used). Walk up: Pathing Fixes pops the padlock when the bot reaches the leaf and opens
-        // the gate. Detour here sent the PMCs spawning behind the gate into a repath loop on the spot until the
-        // idle rescue teleported them over the fence (Customs raid, three PMCs at (290, 2, -167)).
-        // Once shot, the gate opens and Pathing Fixes' link turns two-way: still walk it. Holding for ORBIT's own
-        // link here kept the bot that shot the padlock standing in the open gateway (raid after the fix above).
-        if ((Door.DoorState == EDoorState.Locked && PadlockBridge.IsPadlocked(Door))
-            || (Door.DoorState == EDoorState.Open && PadlockBridge.HasThroughLink(Door))) return RailGateAction.Walk;
+        if (Open)
+        {
+            _padlockWaitUntil = 0f;
+            if (distance <= 3f && TrySteer(feet, path, corner, index, now, out SteerCorners)) return RailGateAction.Steer;
+            if (PadlockBridge.HasThroughLink(Door)) return RailGateAction.Walk;
+        }
+        else if (Door.DoorState == EDoorState.Locked && PadlockBridge.IsPadlocked(Door))
+        {
+            // Pathing Fixes removes the padlock as the bot approaches on its one-way link.
+            if (distance <= 3f) _padlockWaitUntil = now + 4.5f;
+            return RailGateAction.Walk;
+        }
+        else if (now < _padlockWaitUntil && Operable && PadlockBridge.HasThroughLink(Door))
+        {
+            // The link becomes two-way up to three seconds before Pathing Fixes opens the leaf.
+            // Keep the route during that delay. Only a locked approach can extend the wait.
+            if (distance > 1.65f)
+            { step = Mathf.Min(step, distance - 1.3f); return RailGateAction.Walk; }
+            if (Mathf.Abs(feet.y - Threshold.y) <= 1.1f) return RailGateAction.Wait;
+        }
 #else
         if (!Crossing(feet, path, corner, out float distance)) return RailGateAction.Walk;
 #endif
@@ -325,6 +355,7 @@ internal sealed class OldGasRailGate
         list[n++] = feet;
         if (viaNear) list[n++] = near;
         list[n++] = far;
+        _steerExit = far;
         System.Array.Copy(path, rest, list, n, path.Length - rest);
         corners = list;
         return true;

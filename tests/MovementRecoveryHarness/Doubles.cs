@@ -86,7 +86,11 @@ public class BotMover
 }
 public class BotMoverImpostor:BotMover
 {
+#if SPT5
     public bool _isWorks;
+#else
+    public bool _isImpostorWorks;
+#endif
     public CollisionFlags _lastFlags;
     public int Calls;
     public Vector3 Direction=new(-0.04637916f,0.37098046f,-0.92748179f);
@@ -226,7 +230,7 @@ namespace Orbit.Patches
 namespace Comfort.Common { public static class Singleton<T> { public static T Instance; } }
 internal static class HarmonyAdapter
 {
-    internal static void Install(SPTushonka.Reflection.Patching.ModulePatch patch)
+    internal static void Install(TestModulePatch patch)
     {
         var type = patch.GetType();
         var prefix = type.GetMethod("Prefix");
