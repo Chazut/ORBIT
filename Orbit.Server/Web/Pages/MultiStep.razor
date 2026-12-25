@@ -28,7 +28,7 @@
         </SettingsCard>
     #endif
     }
-    <SettingsCard Title="Operations" Subtitle="Relative selection weights within the available loot or extraction pool. Zero disables that chain. Customs has only one extraction chain, so use the Customs chance multiplier to reduce its frequency. For PMCs, keys and cards are simulated; PlayerScavs cannot select chains that require them. Bots must still reach the real reader or door and activate the power. Labs and Labyrinth are excluded.">
+    <SettingsCard Title="Operations" Subtitle="@OperationHelp">
         @foreach (var item in Operations)
         {
             <OrbitSlider T="float" Value="Cfg.MultiStep.Weight(item.Key)" ValueChanged="@(value => Cfg.MultiStep.Weights[item.Key] = value)"
@@ -58,6 +58,15 @@
 </MudContainer>
 
 @code {
+    private const string OperationHelp =
+        "Relative weights within the available loot or extraction pool. Zero disables an operation. Use the Customs chance multiplier to reduce trips to its only conditional exit. "
+        + "PMCs simulate keys and cards. Player Scavs cannot choose operations that require them. Bots must still use the real reader or door and turn on the power. "
+#if SPT5
+        + "Labyrinth is excluded.";
+#else
+        + "Labs and Labyrinth are excluded.";
+#endif
+
     private static readonly Dictionary<string, string> Operations = new()
     {
         ["kiba"] = "Interchange: power, optional alarm, KIBA doors, loot",
