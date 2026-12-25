@@ -437,7 +437,11 @@ try
     var hearingValues = new (string Key, string Prop, float Default, float Custom)[] {
         ("players_range", "PlayersRange", 350, 480), ("players_suppressed_range", "PlayersSuppressedRange", 120, 160),
         ("vanilla_range", "VanillaRange", 200, 240), ("vanilla_suppressed_range", "VanillaSuppressedRange", 80, 90),
+#if SPT5
         ("ruaf_pct", "RuafPct", 50, 42), ("black_division_pct", "BlackDivisionPct", 75, 58),
+#else
+        ("factions_range", "FactionsRange", 350, 420), ("factions_suppressed_range", "FactionsSuppressedRange", 120, 140),
+#endif
         ("min_shots", "MinShots", 4, 7), ("cooldown_seconds", "CooldownSeconds", 150, 90),
         ("memory_seconds", "MemorySeconds", 45, 30), ("cluster_radius", "ClusterRadius", 60, 25),
     };

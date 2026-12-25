@@ -79,7 +79,7 @@ static class CatalogUpgradeTests
         var snapshots=reopened.DefaultSnapshot();snapshots["RezervBase"]=normalized;
         reopened.SelectSnapshot(snapshots,true);
         check(reopened.GetWorking("RezervBase").CustomZones[0].FloorId=="bunkers","Preset selection retains custom floor scope");
-        using var report=JsonDocument.Parse(SPTushonka.Common.Http.RequestHandler.LastJson);
+        using var report=JsonDocument.Parse(TestRequests.LastJson);
         check(report.RootElement.TryGetProperty("CatalogRevision",out _),"Native scene report includes its catalogue revision");
 
         for(var i=0;i<20000;i++) _=At("RezervBase",-120,i%12-7,50);

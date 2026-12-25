@@ -1,0 +1,14 @@
+<Project>
+  <!-- Mirror the server's embedded zone catalogue in tests that compile its sources directly. -->
+  <PropertyGroup Condition="'$(SPTVersion)' == '4.1'">
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../Orbit.Server/Resources/Zones/*.json" LogicalName="Orbit.Server.Resources.Zones.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SPTVersion)' == '4.1'">
+    <EmbeddedResource Update="../../Orbit.Server/Resources/Zones/Interchange.json" LogicalName="Orbit.Server.Resources.Zones.Interchange@rework.json" />
+    <EmbeddedResource Include="../../Orbit.Server/Resources/Zones/4.1/Interchange.json" LogicalName="Orbit.Server.Resources.Zones.Interchange.json" />
+    <EmbeddedResource Include="../../Orbit.Server/Resources/Zones/Lighthouse.json" LogicalName="Orbit.Server.Resources.Zones.Lighthouse@rework.json" />
+  </ItemGroup>
+</Project>

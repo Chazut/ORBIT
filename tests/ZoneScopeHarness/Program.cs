@@ -29,15 +29,24 @@ Check(!Floor("bigmap","3rd-floor",0,6,0),"Local building bounds respected");
 Check(Floor("bigmap","base",0,6,0),"Outside building stays base");
 Check(Floor("Sandbox","garage",80,20,100),"Garage inside bounds");
 Check(!Floor("Sandbox","garage",0,20,0),"Garage outside bounds");
-Check(Floor("Interchange","2nd-floor",0,28,0),"Mall floor");
+#if SPT5
+const string mall = "Interchange";
+#else
+const string mall = "Interchange@rework";
+#endif
+Check(Floor(mall,"2nd-floor",0,28,0),"Mall floor");
 Check(!Floor("Interchange","2nd-floor",300,28,0),"Mall bounds respected");
 Check(Floor("laboratory","technical",-150,-2,-320),"Labs technical");
 Check(Floor("unknown",null,0,99,0),"Legacy unknown map all floors");
 Check(!Floor("unknown","base",0,0,0),"Unknown scoped floor fails closed");
 Check(!Floor("factory4_day","future-floor",0,0,0),"Unknown floor fails closed");
 Check(FloorCatalog.For("laboratory").Find("technical").TilePath!=null,"Labs has tile render");
-Check(FloorCatalog.For("Interchange").Find("2nd-floor").HideLayers.Length==2,"Mall layers isolate the floor");
+Check(FloorCatalog.For(mall).Find("2nd-floor").HideLayers.Length==2,"Mall layers isolate the floor");
+#if SPT5
 Check(FloorCatalog.For("Interchange").Find("2nd-floor").Svg.EndsWith("Interchange.svg") && FloorCatalog.For("Interchange@rework")==null,"Only the active SPT 5 map has a render");
+#else
+Check(FloorCatalog.For("Interchange").Find("2nd-floor").Svg!=FloorCatalog.For("Interchange@rework").Find("2nd-floor").Svg,"Vanilla and rework renders remain distinct");
+#endif
 var svgFixture="""
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" viewBox="0 0 1127 947" width="1127" height="947">
   <defs><path id="outline" d="M0 0h10v10z" /></defs>
@@ -166,13 +175,20 @@ Check(repel.Weight(squad,upstairs)<repel.Weight(squad,below),"Repeller lowers up
 Check(repel.Weight(squad,upstairs)>0,"Repeller is a preference, not a hard wall");
 
 var serverZone=new CustomZoneModel{Position=new(){X=20,Y=40},BotTypes=["PMC","RUAF"],FloorId="2nd-floor"};
+#if SPT5
+static WaypointConfig.CustomZone ReadZone(string text) => OrbitJson.Deserialize<WaypointConfig.CustomZone>(text);
+static string WriteZone(WaypointConfig.CustomZone zone) => OrbitJson.Serialize(zone);
+#else
+static WaypointConfig.CustomZone ReadZone(string text) => Newtonsoft.Json.JsonConvert.DeserializeObject<WaypointConfig.CustomZone>(text);
+static string WriteZone(WaypointConfig.CustomZone zone) => Newtonsoft.Json.JsonConvert.SerializeObject(zone);
+#endif
 var wire=Json.Serialize(serverZone);
-var clientZone=OrbitJson.Deserialize<WaypointConfig.CustomZone>(wire);
+var clientZone=ReadZone(wire);
 Check(clientZone.Position.x==20&&clientZone.Position.y==40,"XZ contract unchanged");
 Check(clientZone.Allows("RUAF")&&!clientZone.Allows("Scav")&&clientZone.FloorId=="2nd-floor","Server/client scoped contract");
-var roundtrip=Json.Deserialize<CustomZoneModel>(OrbitJson.Serialize(clientZone));
+var roundtrip=Json.Deserialize<CustomZoneModel>(WriteZone(clientZone));
 Check(roundtrip.FloorId==serverZone.FloorId&&roundtrip.BotTypes.SequenceEqual(serverZone.BotTypes),"Client/server roundtrip");
-var legacy=OrbitJson.Deserialize<WaypointConfig.CustomZone>("{\"Position\":{\"x\":0,\"y\":0},\"Radius\":{\"Min\":100,\"Max\":150},\"Force\":{\"Min\":1,\"Max\":1},\"Decay\":1}");
+var legacy=ReadZone("{\"Position\":{\"x\":0,\"y\":0},\"Radius\":{\"Min\":100,\"Max\":150},\"Force\":{\"Min\":1,\"Max\":1},\"Decay\":1}");
 Check(legacy.BotTypes==null&&legacy.FloorId==null&&legacy.KillMains,"Legacy client JSON remains all types and floors");
 var store=new ZoneStoreService(new TestLogger<ZoneStoreService>());
 var model=new MapZoneModel{CustomZones=[serverZone],BuiltinZones=new(){["test"]=new(){BotTypes=["Scav"],FloorId="base"}}};
@@ -200,7 +216,7 @@ var nativeReport=sceneSystem.NativeMetadata(new NativeBotZone
     PatrolWays=[new(){Points=[new(){Position=new(0,4,0),SubPoints=[new(){Position=new(0,8,0)}]},null]}]
 });
 Check(nativeReport["fixture"]=="base|2nd-floor|3rd-floor","Actual collector includes spawn, patrol and subpoint floors");
-Check(SPTushonka.Common.Http.RequestHandler.LastUrl=="/orbit/zones/native-floors"&&SPTushonka.Common.Http.RequestHandler.LastJson.Contains("base|2nd-floor|3rd-floor"),"Client reports scene floors to editor endpoint");
+Check(TestRequests.LastUrl=="/orbit/zones/native-floors"&&TestRequests.LastJson.Contains("base|2nd-floor|3rd-floor"),"Client reports scene floors to editor endpoint");
 Check(FloorSelection.Contains("base|bunkers","bunkers")&&!FloorSelection.Contains("base|bunkers","bunker"),"Floor union matches whole IDs");
 Check(FloorSelection.IsKnown("RezervBase","base|bunkers")&&!FloorSelection.IsKnown("RezervBase","base|future"),"Union validation checks every member");
 var multiSystem=new WaypointSystem("factory4_day");

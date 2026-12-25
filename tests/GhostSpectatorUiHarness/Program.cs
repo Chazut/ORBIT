@@ -45,10 +45,15 @@ var categories = new (string Key, string Label, string? SleepGroup)[]
     ("Follower", "Boss followers", "Bosses and followers"), ("Cultist", "Cultists", "Cultists"),
     ("Raider", "Raiders", "Raiders and Rogues"), ("Rogue", "Rogues", "Raiders and Rogues"),
     ("Bloodhound", "Bloodhounds", "Bloodhounds"), ("UNTAR", "UNTAR", "Modded factions and other bots"),
+#if SPT5
     ("RUAF", "RUAF", "RUAF"), ("BlackDivision", "Black Division", "Black Division"),
+#else
+    ("RUAF", "RUAF", "Modded factions and other bots"), ("BlackDivision", "Black Division", "Modded factions and other bots"),
+#endif
     ("ISB", "ISB", "Modded factions and other bots"), ("Combine", "Combine Soldiers", "Modded factions and other bots"),
     ("ArmyOfTwo", "Rook and Tombstone", "Modded factions and other bots"), ("Other", "Other bots", "Modded factions and other bots"),
 };
+var groupCount = categories.Select(c => c.SleepGroup).Where(group => group != null).Distinct().Count();
 Check(permissions.Count == categories.Length && ghost.AllowGhostByType.Count == categories.Length, "One permission per bot type");
 await ((EventCallback<bool>)Switches(sleepTitle)["Raiders and Rogues"]["ValueChanged"]!).InvokeAsync(false);
 Check(!ghost.DormantRaiders && ghost.AllowGhostByType.Values.All(v => v), "Default sleep policy leaves permissions alone");
@@ -72,7 +77,7 @@ foreach (var (key, label, group) in categories)
     await change.InvokeAsync(true);
     Check(ghost.AllowGhostByType.Single(pair => pair.Value).Key == key, label + " can be allowed independently");
     var policies = Switches(sleepTitle);
-    Check(policies.Count == 9 && policies.All(pair => (bool)pair.Value["Disabled"]! == (pair.Key != group)),
+    Check(policies.Count == groupCount && policies.All(pair => (bool)pair.Value["Disabled"]! == (pair.Key != group)),
         label + " enables only its own sleep group");
     await change.InvokeAsync(false);
 }
@@ -112,8 +117,13 @@ foreach (var value in new[] { -1, 0, 1, 100, 101 })
 }
 config.Config.GhostMode.MaxAwakeBots = 0;
 var ranges = page.Controls(typeof(MudNumericField<float>));
+#if SPT5
 var rangeProps = new[] { "PlayersRange", "PlayersSuppressedRange", "VanillaRange", "VanillaSuppressedRange" };
 Check(ranges.Count == 4, "Player and game factions each expose two hearing distances");
+#else
+var rangeProps = new[] { "PlayersRange", "PlayersSuppressedRange", "VanillaRange", "VanillaSuppressedRange", "FactionsRange", "FactionsSuppressedRange" };
+Check(ranges.Count == 6, "Compact hearing editor exposes six numeric distances");
+#endif
 for (var i = 0; i < ranges.Count; i++)
 {
     var prop = typeof(GhostModeConfig).GetProperty("GhostHearing" + rangeProps[i])!;
@@ -149,6 +159,7 @@ foreach (var reset in new[] { "ResetHearing", "ResetPage" })
 config.Config.GhostMode.GhostHearing = false;
 Check(page.Controls(typeof(MudNumericField<float>)).Count == 0, "Disabled hearing hides its range controls");
 config.Config.GhostMode.GhostHearing = true;
+#if SPT5
 foreach (var (label, expected) in new[] { ("Black Division", 75), ("RUAF", 50) })
 {
     var chance = page.Controls(typeof(OrbitSlider<int>)).Single(c => (string?)c["Label"] == label);
@@ -158,6 +169,7 @@ foreach (var (label, expected) in new[] { ("Black Division", 75), ("RUAF", 50) }
     typeof(GhostMode).GetMethod("ResetHearing", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
     Check(ghost.GhostHearingRuafPct == 50 && ghost.GhostHearingBlackDivisionPct == 75, "Native faction reset");
 }
+#endif
 var raiderChance = page.Controls(typeof(OrbitSlider<int>)).Single(c => (string?)c["Label"] == "Vanilla raiders");
 var rogueChance = page.Controls(typeof(OrbitSlider<int>)).Single(c => (string?)c["Label"] == "Vanilla rogues");
 Check((int)raiderChance["Value"]! == 50 && (int)rogueChance["Value"]! == 50, "Separate hearing probability defaults");

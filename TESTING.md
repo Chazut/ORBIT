@@ -56,7 +56,22 @@ dotnet build Orbit.sln -c Release -p:SPTVersion=4.1 -p:SPTPath='D:\Games\SPT-4.1
 dotnet build Orbit.sln -c Release -p:SPTVersion=5.0 -p:SPTPath='D:\Games\SPT5'
 ```
 
-The build defaults to 4.1 and stages packages in `Build/4.1/Release/` and `Build/5.0/Release/`. It leaves both installations untouched. For the embedded Fika bridge, use the matching installation or supply `-p:FikaRef=<path-to-Fika.Core.dll>`. The 4.1 build also looks for a sibling Fika-Plugin checkout. SPT 5 builds for solo play when no Fika reference is present.
+The build defaults to 4.1 and stages packages in `Build/4.1/Release/` and `Build/5.0/Release/`. It leaves both installations untouched. Building the embedded Fika bridge for 4.1 requires a matching Fika.Core.dll. Install it in the game's Fika plugin folder, build the sibling Fika-Plugin checkout, or supply `-p:FikaRef=<path-to-Fika.Core.dll>`. SPT 5 builds for solo play when no Fika reference is present.
+
+## Server settings and UI on both versions
+
+After building the Release packages, run these checks with the corresponding server DLL and game references. The 4.1 tests exercise the separate reworked maps. The 5.0 tests use the native layouts and faction controls.
+
+```powershell
+foreach ($v in '4.1', '5.0') {
+    $env:SPT_ROOT = if ($v -eq '4.1') { 'D:\Games\SPT-4.1' } else { 'D:\Games\SPT5' }
+    $env:ORBIT_SERVER_DLL = (Resolve-Path "Build/$v/Release/SPT_Runtime/user/mods/ORBIT/Orbit.Server.dll").Path
+    foreach ($fixture in 'GhostSpectatorUi', 'Preset', 'ZoneScope', 'LoggingSettings', 'OtherRushUi', 'Raid267Ui') {
+        dotnet run -c Release --project "tests/${fixture}Harness" -p:SPTVersion=$v
+        if ($LASTEXITCODE) { throw "$fixture failed on SPT $v" }
+    }
+}
+```
 
 ## Additional SPT 5 checks
 
@@ -66,8 +81,6 @@ These standalone fixtures default to 5.0. Set the runtime and the server DLL bef
 $env:SPT_ROOT = 'D:\Games\SPT5'
 $env:SPTPath = $env:SPT_ROOT
 $env:ORBIT_SERVER_DLL = (Resolve-Path 'Build/5.0/Release/SPT_Runtime/user/mods/ORBIT/Orbit.Server.dll').Path
-dotnet run -c Release --project tests/GhostSpectatorUiHarness
-dotnet run -c Release --project tests/PresetHarness
 dotnet run -c Release --project tests/QuestScavAttractionRegression -- "$env:SPT_ROOT\SPT_Runtime\SPT_Data\database\templates\quests.json"
 dotnet run -c Release --project tests/LootPatrolHarness
 dotnet run -c Release --project tests/SanitarPatrolHarness

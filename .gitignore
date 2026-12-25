@@ -30,6 +30,7 @@ tests/
 /spt-path.txt
 /Build/
 !/tests/Directory.Build.props
+!/tests/ZoneResources.props
 !/tests/HarnessPaths.cs
 !/tests/PortDoubles/
 !/tests/BackpackLootHarness/

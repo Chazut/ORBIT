@@ -1,3 +1,8 @@
+#if SPT5
+global using TestRequests = SPTushonka.Common.Http.RequestHandler;
+#else
+global using TestRequests = SPT.Common.Http.RequestHandler;
+#endif
 using Orbit.Entities;
 using Orbit.Navigation;
 using Orbit.Zones;
@@ -5,6 +10,9 @@ using UnityEngine;
 
 namespace UnityEngine
 {
+#if !SPT5
+    [Newtonsoft.Json.JsonObject(Newtonsoft.Json.MemberSerialization.Fields)]
+#endif
     public struct Vector2(float x, float y)
     {
         public float x = x, y = y;
@@ -81,6 +89,9 @@ namespace Orbit.Systems
     public partial class WaypointSystem
     {
         private readonly string _mapId;
+#if !SPT5
+        private string _zoneKey => _mapId;
+#endif
         private readonly NativeBotsController _botsController = new();
         public Dictionary<string,string> NativeMetadata(params NativeBotZone[] zones)
         {
@@ -133,7 +144,11 @@ public class NativePatrolPoint
     public int SubPointsCount=>SubPoints.Count;
     public NativePatrolPoint GetSubPoint(int index)=>SubPoints[index];
 }
+#if SPT5
 namespace SPTushonka.Common.Http
+#else
+namespace SPT.Common.Http
+#endif
 {
     public static class RequestHandler
     {

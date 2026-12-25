@@ -40,10 +40,15 @@ static class DoorCaptureChecks
         var draft = test.Presets.CaptureMarkedDoor(uncertain);
         check(draft.Created && draft.NeedsReview && !test.Configs.Config.Rush.Points("bigmap").Single(p => p.Id == draft.PointId).Enabled,
             "Unconfirmed room geometry is saved disabled for review");
-        var baseMap = JsonSerializer.Serialize(test.Configs.Config.Rush.Points("bigmap"));
-        var variant = test.Presets.CaptureMarkedDoor(Capture("variant-door", "interCHANGE"));
-        check(variant.Created && test.Configs.Config.Rush.Points("Interchange").Any(p => p.DoorId == "variant-door")
-            && JsonSerializer.Serialize(test.Configs.Config.Rush.Points("bigmap")) == baseMap, "Native map entries remain separate with canonical case");
+#if SPT5
+        const string originalMap = "bigmap", targetMap = "Interchange";
+#else
+        const string originalMap = "Interchange", targetMap = "Interchange@rework";
+#endif
+        var baseMap = JsonSerializer.Serialize(test.Configs.Config.Rush.Points(originalMap));
+        var variant = test.Presets.CaptureMarkedDoor(Capture("variant-door", targetMap.ToUpperInvariant()));
+        check(variant.Created && test.Configs.Config.Rush.Points(targetMap).Any(p => p.DoorId == "variant-door")
+            && JsonSerializer.Serialize(test.Configs.Config.Rush.Points(originalMap)) == baseMap, "Map entries remain separate with canonical case");
         var exported = test.Presets.Export("Captured rooms", PresetParts.ZonesOnly);
         using (var zip = new ZipArchive(new MemoryStream(exported.Bytes)))
         using (var reader = new StreamReader(zip.Entries.Single().Open()))

@@ -11,6 +11,11 @@ static class RushPackChecks
         Func<string, (ConfigService Configs, ZoneStoreService Zones, EditHistoryService History, PresetService Presets)> open,
         Action<bool, string> check, Action<Action, string> reject)
     {
+#if SPT5
+        const string mall = "Interchange";
+#else
+        const string mall = "Interchange@rework";
+#endif
         var source = open("rush-pack-source");
         source.Configs.Config.Rush.Maps["bigmap"] = new[] { "Spawn", "Boss", "Marked", "Custom" }
             .Select((kind, i) => new RushPoint
@@ -20,13 +25,13 @@ static class RushPackChecks
                 X = 12 + i, Y = 9.25f, Z = -14, LootX = 15, LootY = 9.5f, LootZ = -16,
                 FloorId = "third-floor", Radius = 37, SearchSeconds = 41, Weight = 3,
             }).ToList();
-        source.Configs.Config.Rush.Maps["Interchange"] = new();
+        source.Configs.Config.Rush.Maps[mall] = new();
         source.Zones.GetWorking("bigmap").CustomZones.Add(new() { Name = "Shared hotspot" });
-        var packJson = source.Zones.ExportPack(["bigmap", "Interchange"], "Shared rush", "Author", "", source.Configs.Config.Rush);
+        var packJson = source.Zones.ExportPack(["bigmap", mall], "Shared rush", "Author", "", source.Configs.Config.Rush);
         var pack = JsonSerializer.Deserialize<ZonePackModel>(packJson)!;
         check(pack.Maps.Count == 2 && pack.RushPoints!.Count == 2 && !packJson.Contains("Aggressive"), "Zone pack includes selected map points, no Rush personality settings");
         check(Same(pack.RushPoints!["bigmap"], source.Configs.Config.Rush.Points("bigmap")), "Every Rush point field and all four kinds export from unsaved settings");
-        check(pack.RushPoints["Interchange"].Count == 0, "Explicit empty variant exported");
+        check(pack.RushPoints[mall].Count == 0, "Explicit empty variant exported");
 
         var target = open("rush-pack-target");
         target.Configs.Config.Rush.Aggressive.Chance = .91f;
@@ -38,7 +43,7 @@ static class RushPackChecks
         var result = target.Zones.ImportPack(packJson, target.Configs.Config.Rush);
         check(result.Applied.Count == 2 && result.Skipped.Count == 0, "Zone editor imports both selected maps");
         check(Same(target.Configs.Config.Rush.Points("bigmap"), pack.RushPoints["bigmap"]), "All point fields round-trip through production import");
-        check(target.Configs.Config.Rush.Points("Interchange").Count == 0, "Explicit empty catalogue clears existing variant points");
+        check(target.Configs.Config.Rush.Points(mall).Count == 0, "Explicit empty catalogue clears existing variant points");
         check(Same(WithoutPoints(beforeConfig), WithoutPoints(target.Configs.ToJson()))
             && Same(JsonNode.Parse(beforeConfig)!["rush"]!["maps"]!["Woods"], JsonNode.Parse(target.Configs.ToJson())!["rush"]!["maps"]!["Woods"]),
             "Import preserves global settings, personalities and unselected maps");
@@ -71,7 +76,7 @@ static class RushPackChecks
                 case "missing-door": bad["RushPoints"]!["bigmap"]![2]!["DoorId"] = ""; break;
                 case "null-list": bad["RushPoints"]!["bigmap"] = null; break;
                 case "unselected-map": bad["RushPoints"]!["Woods"] = new JsonArray(); break;
-                case "invalid-later-zone": bad["Maps"]!["Interchange"]!["CustomZones"] = null; break;
+                case "invalid-later-zone": bad["Maps"]![mall]!["CustomZones"] = null; break;
             }
             var before = target.Configs.ToJson() + JsonSerializer.Serialize(target.Zones.CapturePreset());
             reject(() => target.Zones.ImportPack(bad.ToJsonString(), target.Configs.Config.Rush), "Invalid pack accepted: " + invalid);
@@ -94,7 +99,7 @@ static class RushPackChecks
             check(!choice.HasConfig && choice.HasZones, "Point pack still advertises map data, without global settings");
             consumer.Presets.Switch(choice.Id, parts);
             check(Same(consumer.Configs.Config.Rush.Points("bigmap"), pack.RushPoints["bigmap"])
-                && consumer.Configs.Config.Rush.Points("Interchange").Count == 0, "Addon applies points and explicit empty map: " + parts);
+                && consumer.Configs.Config.Rush.Points(mall).Count == 0, "Addon applies points and explicit empty map: " + parts);
             check(Same(WithoutPoints(before), WithoutPoints(consumer.Configs.ToJson())), "Addon preserves other config: " + parts);
             var again = open("rush-addon-" + parts);
             check(Same(again.Configs.Config.Rush.Points("bigmap"), pack.RushPoints["bigmap"]), "Addon points survive restart: " + parts);
