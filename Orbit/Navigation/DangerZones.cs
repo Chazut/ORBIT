@@ -33,6 +33,9 @@ public static class DangerZones
             {
                 if (zones[i] != null && zones[i].IsInTriggerZone(position))
                 {
+#if SPT5
+                    if (PassesBelowSniperTrigger(zones[i], position)) continue;
+#endif
                     if (++_skipped <= 25)
                         Log.Debug($"DangerZones: {position} is inside {zones[i].name}");
                     return true;
@@ -45,5 +48,27 @@ public static class DangerZones
         }
         return false;
     }
+#if SPT5
+    // At the Woods depot the trigger test also matches the ground beneath the
+    // overhead sniper boxes. Leave headroom for the bot and uneven path samples.
+    private static bool PassesBelowSniperTrigger(BorderZone zone, Vector3 position)
+    {
+        const float clearance = 4f;
+        try
+        {
+            if (zone.TryCast<SniperFiringZone>() == null) return false;
+            var box = zone.Collider;
+            if (box == null || !box.enabled || !box.gameObject.activeInHierarchy) return false;
+            var bounds = box.bounds;
+            return bounds.size.y > 0f && bounds.min.y > position.y + clearance;
+        }
+        catch
+        {
+            // Keep the original exclusion when the live collider cannot be read.
+            return false;
+        }
+    }
+#endif
+
     public static void Clear(){_zones=System.Array.Empty<BorderZone>();_skipped=0;DirectionalMineSafety.Clear();}
 }

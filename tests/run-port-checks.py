@@ -20,6 +20,7 @@ CASES = {
     "LootRoutingRegression": [()],
     "CorpseBeltRegression": [()],
     "WoodsInteractionRegression": [()],
+    "DangerZonesHarness": [()],
     "ExtractionHarness": [()],
     "BotExclusionHarness": [()],
     "DoorNavMeshCleanupHarness": [()],
