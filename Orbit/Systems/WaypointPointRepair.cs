@@ -37,7 +37,11 @@ public partial class WaypointSystem
         }
         if ((Log.InfoEnabled || PerformanceJournal.Enabled) && _pointReports.Add((site.Id, authored, part, search.Outcome)))
         {
+#if SPT5
             var detail = $"map={_mapId} kind={site.Kind} site={site.Name} id={site.Id} part={part} state={search.Outcome}"
+#else
+            var detail = $"map={_zoneKey} kind={site.Kind} site={site.Name} id={site.Id} part={part} state={search.Outcome}"
+#endif
                 + $" configured={authored} seed={seed} resolved={(result.HasValue ? result.Value.ToString() : "none")} floor={site.FloorId ?? "auto"} samples={search.Samples} paths={search.Paths}"
                 + $" outsideScope={search.RejectedScope} blockedSpace={search.BlockedSpace} incompletePath={search.IncompletePath} shortPath={search.ShortPath}";
             Log.Info($"RUSH POINT REPAIR: {detail}");

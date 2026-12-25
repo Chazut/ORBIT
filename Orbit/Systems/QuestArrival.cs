@@ -1,6 +1,8 @@
-using Orbit.Helpers;
 using UnityEngine;
 using UnityEngine.AI;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -39,7 +41,11 @@ internal sealed class QuestArrival
         if (Mathf.Abs(feet.position.y - from.y) > .5f || Mathf.Abs(goal.position.y - target.y) > .35f
             || Mathf.Abs(feet.position.y - goal.position.y) > 1.25f) return false;
         reason = "quest-route";
+#if SPT5
         if (NavMeshCompat.Raycast(feet.position, goal.position, out _, NavMesh.AllAreas)) return false;
+#else
+        if (NavMesh.Raycast(feet.position, goal.position, out _, NavMesh.AllAreas)) return false;
+#endif
         reason = "quest-geometry";
         // Sampling must not move the geometry check across a thin wall beside an off-mesh bot.
         if (Physics.Linecast(from + Vector3.up * .75f, target + Vector3.up * .75f,

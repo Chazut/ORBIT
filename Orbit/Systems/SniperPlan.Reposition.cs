@@ -1,4 +1,3 @@
-using Orbit.Helpers;
 using System.Collections.Generic;
 using EFT;
 using Orbit.Entities;
@@ -6,6 +5,9 @@ using Orbit.Navigation;
 using UnityEngine;
 using UnityEngine.AI;
 using Random = UnityEngine.Random;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -152,7 +154,11 @@ internal sealed partial class SniperPlan
         { ReportSurvey("reposition", _shiftCandidate, "post shift path unavailable", sample, nav.position); return false; }
         if (_path.status != NavMeshPathStatus.PathComplete)
         { ReportSurvey("reposition", _shiftCandidate, "post shift path incomplete", sample, nav.position); return false; }
+#if SPT5
         if (!SafePostShiftPath(_shiftCorners, NavMeshCompat.GetCornersNonAlloc(_path, _shiftCorners), nav.position))
+#else
+        if (!SafePostShiftPath(_shiftCorners, _path.GetCornersNonAlloc(_shiftCorners), nav.position))
+#endif
         { ReportSurvey("reposition", _shiftCandidate, "unsafe local route", sample, nav.position); return false; }
         _shiftViews.Clear();
         _shiftPose = .5f;

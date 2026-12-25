@@ -53,7 +53,12 @@ public partial class WaypointSystem
     private readonly List<Zone> _zones;
     private readonly Vector2[,] _advectionField;
     private readonly string _mapId;
+#if SPT5
     internal string RecordedMap => _mapId;
+#else
+    private readonly string _zoneKey;
+    internal string RecordedMap => _zoneKey;
+#endif
 
     // Player convergence: a per-cell pull toward the living human player(s), refreshed every 30s as
     // they move. Folded into RequestNear's preferred-direction sum alongside advection / home / main.
@@ -104,13 +109,29 @@ public partial class WaypointSystem
     public Vector2[,] ConvergenceField => _convergenceField;
     public List<Zone> Zones => _zones;
 
+#if SPT5
     public WaypointSystem(string mapId, WaypointConfig waypointConfig, BotsController botsController, List<Player> humanPlayers)
+#else
+    public WaypointSystem(string mapId, string zoneKey, WaypointConfig waypointConfig, BotsController botsController, List<Player> humanPlayers)
+#endif
     {
         _mapId = mapId;
+#if SPT5
         _zoneConfig = waypointConfig.ResolveZones(mapId);
+#else
+        _zoneKey = zoneKey;
+        _zoneConfig = waypointConfig.ResolveZones(zoneKey, mapId);
+#endif
         // Zone editor (server web UI): the server's per-map zones override the local JSON for the
+#if SPT5
         // whole session; without a reachable server mod the local files stay authoritative.
         if (ServerConfig.TryGetZoneOverride(mapId, out var serverZones))
+#else
+        // whole session; without a reachable server mod the local files stay authoritative. A map
+        // variant reads its own key first, then the base map's (older server mods only know the base).
+        if (ServerConfig.TryGetZoneOverride(zoneKey, out var serverZones)
+            || (zoneKey != mapId && ServerConfig.TryGetZoneOverride(mapId, out serverZones)))
+#endif
             _zoneConfig.ApplyOverride(serverZones);
         _botsController = botsController;
         _spawnEntryPoints = SpawnEntryPoints.Capture();
@@ -120,7 +141,11 @@ public partial class WaypointSystem
         // radii from it.
         // map= is parsed by dashboard/parse_log.py for the per-raid index — keep the format in sync.
         Log.Info($"Calculating world geometry (map={mapId})");
+#if SPT5
         var geometryConfig = waypointConfig.ResolveGeometry(mapId);
+#else
+        var geometryConfig = waypointConfig.ResolveGeometry(zoneKey, mapId);
+#endif
         _cellSize = geometryConfig.CellSize;
         _cellSubSize = _cellSize / 2f;
 
@@ -245,7 +270,11 @@ public partial class WaypointSystem
 
         // Convergence — null in the zone JSON (file predates the restore) falls back to the compiled-in
         // per-map default; radius/force are sampled once per raid from their ranges.
+#if SPT5
         _convergence = _zoneConfig.Value.Convergence ?? WaypointConfig.DefaultConvergenceFor(mapId);
+#else
+        _convergence = _zoneConfig.Value.Convergence ?? WaypointConfig.DefaultConvergenceFor(zoneKey, mapId);
+#endif
         _convergenceRadius = _convergence.Radius.SampleUniform();
         _convergenceForce = _convergence.Force.SampleUniform();
         _convergenceField = new Vector2[_gridSize.x, _gridSize.y];
@@ -260,7 +289,11 @@ public partial class WaypointSystem
     public void ReloadConfig()
     {
         _zoneConfig.Reload();
+#if SPT5
         _convergence = _zoneConfig.Value.Convergence ?? WaypointConfig.DefaultConvergenceFor(_mapId);
+#else
+        _convergence = _zoneConfig.Value.Convergence ?? WaypointConfig.DefaultConvergenceFor(_zoneKey, _mapId);
+#endif
         _convergenceRadius = _convergence.Radius.SampleUniform();
         _convergenceForce = _convergence.Force.SampleUniform();
         CalculateConvergence();
@@ -271,7 +304,9 @@ public partial class WaypointSystem
     public void Update()
     {
         UpdateLateQuestTriggers();
+#if SPT5
         UpdateLateLoot();
+#endif
         PumpDispatchSearches();
         if (_objectiveWork.CanPump(Time.frameCount))
         {
@@ -563,7 +598,11 @@ public partial class WaypointSystem
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsAreaRoamingFaction(WildSpawnType role)
+#if SPT5
         => role.IsScav() || role.IsGoon() || role.IsBloodhound() || role.IsBlackDivision() || role.IsRuaf();
+#else
+        => role.IsScav() || role.IsGoon() || role.IsBloodhound();
+#endif
 
     /// <summary>One roaming roll per squad per raid, cached on the squad (never re-rolled, so a squad
     /// that stayed local doesn't suddenly sprint across the map mid-raid).</summary>
@@ -587,6 +626,7 @@ public partial class WaypointSystem
         {
             chancePct = ServerConfig.Factions.BloodhoundAreaRoamingPct;
             faction = "bloodhound";
+#if SPT5
         }
         else if (role.IsBlackDivision())
         {
@@ -597,6 +637,7 @@ public partial class WaypointSystem
         {
             chancePct = ServerConfig.Factions.RuafAreaRoamingPct;
             faction = "ruaf";
+#endif
         }
         else
         {
@@ -2303,11 +2344,16 @@ public partial class WaypointSystem
 
     public bool IsReachableFromPosition(Vector3 from, Vector3 to)
     {
+#if SPT5
         if (!CalculateTimedPath(from, to, _reachabilityScratchPath, TransitionPhase.WaypointPath, "position reachability", -1))
             return false;
         var status = _reachabilityScratchPath.status;
         return status == NavMeshPathStatus.PathComplete
                || Navigation.PathStitch.TryStitch(from, to, status, _reachabilityScratchPath.corners, out _);
+#else
+        return CalculateTimedPath(from, to, _reachabilityScratchPath, TransitionPhase.WaypointPath, "position reachability", -1)
+               && _reachabilityScratchPath.status == NavMeshPathStatus.PathComplete;
+#endif
     }
 
     private static bool CalculateTimedPath(Vector3 from, Vector3 to, NavMeshPath path,
@@ -2353,6 +2399,7 @@ public partial class WaypointSystem
         var corners = path.corners;
         reachable = reachable && corners.Length > 0
                     && (corners[corners.Length - 1] - destination).sqrMagnitude <= 1f;
+#if SPT5
         // A long route can come back partial from the search limit alone (Reserve D-2): try
         // stepping stones before calling it blocked.
         if (!reachable && Navigation.PathStitch.TryStitch(origin, destination, path.status, corners, out var stitched))
@@ -2361,6 +2408,7 @@ public partial class WaypointSystem
             corners = stitched;
             Log.Debug($"{loc} reached by stitched route ({stitched.Length} corners) after a partial path from {origin}");
         }
+#endif
         // A partial approach from the power station facade stops too far from the lock
         // for the generic endpoint test. Only actual loot inside Voron's room gets this door.
         loc.VoronLootDoor = VoronLootApproach.RoomDoor(loc, _voronLootDoor);
@@ -2427,6 +2475,7 @@ public partial class WaypointSystem
     // radius because a marked-room loot pile can sit several metres inside the room, away from the door.
     // Empirically 12m covers any reasonable Tarkov room.
     private const float LockedDoorDetectionRadius = 12f;
+#if SPT5
 
     /// <summary>Appends every waypoint whose grid cell overlaps the square of half-width <paramref name="radius"/>
     /// around <paramref name="pos"/> (callers filter by exact distance).</summary>
@@ -2442,6 +2491,7 @@ public partial class WaypointSystem
 
     internal int SquadUnreachableCount(Squad squad)
         => squad != null && _squadUnreachable.TryGetValue(squad.Id, out var set) ? set.Count : 0;
+#endif
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool IsSquadKnownUnreachable(Squad squad, int locId)
@@ -2648,10 +2698,12 @@ public partial class WaypointSystem
                 if (!NoBackpackExfil.CanPlan(squad, solo)) return true;
                 continue;
             }
+#if SPT5
             // A world-event exit (Labs elevators and gates: power on) is usable once the game itself shows it open.
             if (reqs[i].Requirement == ERequirementState.WorldEvent
                 && exfil.Status is EExfiltrationStatus.RegularMode or EExfiltrationStatus.Countdown)
                 continue;
+#endif
             switch (reqs[i].Requirement)
             {
                 case ERequirementState.ScavCooperation:
@@ -2677,7 +2729,11 @@ public partial class WaypointSystem
         if (leader == null) return true;
 
         // Scavs aren't filtered by spawn entry in BSG.
+#if SPT5
         if (BotTypeUtils.IsScavSide(leader.Profile)) return true; // SPT 5.0: PMCs report Side Savage
+#else
+        if (leader.Profile?.Info?.Side == EPlayerSide.Savage) return true;
+#endif
 
         var eligible = exfil.EligibleEntryPoints;
         var exfilUnrestricted = eligible == null || eligible.Length == 0;
@@ -2844,7 +2900,11 @@ public partial class WaypointSystem
                 return ItemPriceLookup.GetPrice(li.Item);
             }
             if (loc.Target is LootableContainer container
+#if SPT5
                 && container.ItemOwner?.RootItem?.TryCast<SearchableItem>() is { } searchable)
+#else
+                && container.ItemOwner?.RootItem is SearchableItem searchable)
+#endif
             {
                 var sum = 0f;
                 var grids = searchable.Grids;
@@ -2878,7 +2938,11 @@ public partial class WaypointSystem
         if (loc.Target == null) return 0f;
         if (loc.Target is LootItem li && li.Item != null) return 1f;
         if (loc.Target is LootableContainer container
+#if SPT5
             && container.ItemOwner?.RootItem?.TryCast<SearchableItem>() is { } searchable)
+#else
+            && container.ItemOwner?.RootItem is SearchableItem searchable)
+#endif
         {
             var count = 0;
             var grids = searchable.Grids;

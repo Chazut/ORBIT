@@ -1,5 +1,7 @@
-using Orbit.Helpers;
 using EFT;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -16,8 +18,12 @@ internal static class NativeGhostFollowers
         follower.PatrolDataFollower.Dispose();
         follower.BossToFollow = null;
         // Dispose does not reset IsInited. A fresh controller must not keep the old follower action alive.
+#if SPT5
         // SPT 5.0 port: 1.3.5's ctor takes only the owner; set the index and main-way flag as 4.1's ctor did.
         follower.PatrolDataFollower = new PatrolDataFollower(bot) { _index = follower.Index, _IsMainWay_k__BackingField = true };
+#else
+        follower.PatrolDataFollower = new PatrolDataFollower(bot, follower.Index);
+#endif
         if (bot.Boss is { IamBoss: true })
             bot.Boss.SetPatrolMode();
         else
@@ -28,7 +34,11 @@ internal static class NativeGhostFollowers
             var group = bot.BotsGroup;
             for (var i = 0; group != null && i < group.MembersCount; i++)
             {
+#if SPT5
                 var candidate = Il2Cpp.Member(group, i);
+#else
+                var candidate = group.Member(i);
+#endif
                 if (candidate == null || candidate == bot || candidate.IsDead
                     || candidate.BotState != EBotState.Active || candidate.Boss is not { IamBoss: true }) continue;
                 var index = candidate.Boss.Followers.IndexOf(bot);

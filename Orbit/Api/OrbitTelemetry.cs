@@ -17,7 +17,11 @@ public static class OrbitTelemetry
     /// True when an OrbitManager singleton has been created (raid in progress). Cheap call — safe to invoke
     /// every tick.
     /// </summary>
+#if SPT5
     public static bool IsAvailable => OrbitSingleton<OrbitManager>.Instance != null;
+#else
+    public static bool IsAvailable => Singleton<OrbitManager>.Instance != null;
+#endif
 
     /// <summary>
     /// Bumped whenever a squad main objective flips to Completed, so a slow poller can detect completions via
@@ -35,7 +39,11 @@ public static class OrbitTelemetry
     /// <summary>Current hearing coverage at the squad listener, independent of sound events.</summary>
     public static OrbitGhostHearingState GetGhostHearingState(string profileId)
     {
+#if SPT5
         var manager = OrbitSingleton<OrbitManager>.Instance;
+#else
+        var manager = Singleton<OrbitManager>.Instance;
+#endif
         if (manager?.DormancySystem == null || manager.AgentData == null || string.IsNullOrEmpty(profileId))
             return null;
         var agent = manager.AgentData.GetByProfileId(profileId);
@@ -134,7 +142,11 @@ public static class OrbitTelemetry
     public static OrbitBotObjective GetBotObjective(string profileId)
     {
         if (string.IsNullOrEmpty(profileId)) return null;
+#if SPT5
         var manager = OrbitSingleton<OrbitManager>.Instance;
+#else
+        var manager = Singleton<OrbitManager>.Instance;
+#endif
         if (manager?.AgentData == null) return null;
 
         var agent = manager.AgentData.GetByProfileId(profileId);
@@ -201,7 +213,11 @@ public static class OrbitTelemetry
     /// </summary>
     public static OrbitFieldSnapshot GetFieldSnapshot()
     {
+#if SPT5
         var manager = OrbitSingleton<OrbitManager>.Instance;
+#else
+        var manager = Singleton<OrbitManager>.Instance;
+#endif
         var ws = manager?.WaypointSystem;
         if (ws == null) return null;
 
@@ -260,7 +276,11 @@ public static class OrbitTelemetry
     public static List<OrbitSquadMainObjectives> GetMainObjectivesSnapshot()
     {
         var result = new List<OrbitSquadMainObjectives>();
+#if SPT5
         var manager = OrbitSingleton<OrbitManager>.Instance;
+#else
+        var manager = Singleton<OrbitManager>.Instance;
+#endif
         if (manager?.SquadData == null) return result;
 
         var squads = manager.SquadData.Entities.Values;

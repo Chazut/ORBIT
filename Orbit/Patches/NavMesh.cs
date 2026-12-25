@@ -1,7 +1,11 @@
 using System.Collections.Generic;
 using System.Reflection;
 using EFT;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -13,7 +17,11 @@ internal sealed class QuestTriggerCreatedPatch(System.Type triggerType, string m
         BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
     [PatchPostfix]
     public static void After(EFT.Interactive.TriggerWithId __instance) =>
+#if SPT5
         OrbitSingleton<Orbit.Core.OrbitManager>.Instance?.WaypointSystem?.TrackQuestTrigger(__instance);
+#else
+        Comfort.Common.Singleton<Orbit.Core.OrbitManager>.Instance?.WaypointSystem?.TrackQuestTrigger(__instance);
+#endif
 }
 
 /// <summary>
@@ -33,7 +41,11 @@ public class DoorCarverShrinkPatch : ModulePatch
     {
         Orbit.Helpers.DebugExport.WorldStarted();
         Orbit.Helpers.PerformanceJournal.RaidStarted();
+#if SPT5
         OrbitSingleton<Orbit.Core.OrbitManager>.Instance?.WaypointSystem?.WorldStartedQuestTriggers();
+#else
+        Comfort.Common.Singleton<Orbit.Core.OrbitManager>.Instance?.WaypointSystem?.WorldStartedQuestTriggers();
+#endif
         var processed = new HashSet<NavMeshDoorLink>();
         Orbit.Helpers.DoorNavMesh.Clear();
         var doorsController = UnityEngine.Object.FindObjectOfType<BotDoorsController>();

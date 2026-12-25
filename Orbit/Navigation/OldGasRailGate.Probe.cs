@@ -1,3 +1,4 @@
+#if SPT5
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using EFT.Interactive;
 using Orbit.Helpers;
@@ -47,3 +48,4 @@ internal sealed partial class OldGasRailGate
         return path;
     }
 }
+#endif

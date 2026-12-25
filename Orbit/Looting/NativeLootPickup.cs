@@ -22,7 +22,11 @@ internal sealed class NativeLootPickup : IDisposable
     {
         if (_disposed || Ready) return;
         var movement = _player.MovementContext;
+#if SPT5
         if (Started && !Orbit.Helpers.Same.Ref(movement.OverridenState, movement.PickUpState))
+#else
+        if (Started && !ReferenceEquals(movement.OverridenState, movement.PickUpState))
+#endif
         {
             Started = false;
             _requestedFrom = null;
@@ -31,12 +35,20 @@ internal sealed class NativeLootPickup : IDisposable
         if (Started) return;
         _player.Move(Vector2.zero);
         var current = _player.CurrentManagedState;
+#if SPT5
         if (movement.OverridenState != null || Orbit.Helpers.Same.Ref(current, _requestedFrom)) return;
+#else
+        if (movement.OverridenState != null || ReferenceEquals(current, _requestedFrom)) return;
+#endif
         _requestedFrom = current;
         int generation = ++_generation;
         _callback = () => { if (!_disposed && generation == _generation) Ready = true; };
         current.Pickup(true, _callback);
+#if SPT5
         Started = Orbit.Helpers.Same.Ref(movement.OverridenState, movement.PickUpState);
+#else
+        Started = ReferenceEquals(movement.OverridenState, movement.PickUpState);
+#endif
     }
 
     public void Dispose()
@@ -45,8 +57,13 @@ internal sealed class NativeLootPickup : IDisposable
         _disposed = true;
         _generation++;
         var movement = _player.MovementContext;
+#if SPT5
         bool ownsCallback = _callback != null && Orbit.Helpers.Same.Ref(movement.PickupAction, _callback);
         if (Started && Orbit.Helpers.Same.Ref(movement.OverridenState, movement.PickUpState)
+#else
+        bool ownsCallback = _callback != null && ReferenceEquals(movement.PickupAction, _callback);
+        if (Started && ReferenceEquals(movement.OverridenState, movement.PickUpState)
+#endif
             && (ownsCallback || Ready && movement.PickupAction == null))
         {
             _player.CurrentManagedState.Pickup(false, null);

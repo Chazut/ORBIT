@@ -30,9 +30,15 @@ public static class NativePatrolDiagnostics
     private const float StationarySeconds = 30f;
     private const float ReportInterval = 60f;
     private static readonly Dictionary<BotOwner, Observation> Observations = new();
+#if SPT5
     private static readonly MemberInfo ComeTime = GameField.Find(typeof(PatrollingData), "_comeTime");
     private static readonly MemberInfo ReserveChosenTime = GameField.Find(typeof(PatrollingData), "_reservChoosedTime");
     private static readonly MemberInfo NextChangeWay = GameField.Find(typeof(PatrolPointChooserBasic), "_nextChangeWay");
+#else
+    private static readonly FieldInfo ComeTime = AccessTools.Field(typeof(PatrollingData), "_comeTime");
+    private static readonly FieldInfo ReserveChosenTime = AccessTools.Field(typeof(PatrollingData), "_reservChoosedTime");
+    private static readonly FieldInfo NextChangeWay = AccessTools.Field(typeof(PatrolPointChooserBasic), "_nextChangeWay");
+#endif
     private static Type _huntType;
     private static readonly Dictionary<string, FieldInfo> HuntFields = new();
 
@@ -45,7 +51,11 @@ public static class NativePatrolDiagnostics
 
     public static void Forget(BotOwner bot)
     {
+#if SPT5
         if (!Orbit.Helpers.Same.Ref(bot, null)) Observations.Remove(bot);
+#else
+        if (!ReferenceEquals(bot, null)) Observations.Remove(bot);
+#endif
         NativeAwakeGrenadeDiagnostics.Forget(bot);
         NativeMedicalDiagnostics.Forget(bot);
     }
@@ -85,7 +95,11 @@ public static class NativePatrolDiagnostics
 
     private static void UpdateDecision(BotOwner bot, Observation observation, bool ghost)
     {
+#if SPT5
         var decision = Il2Cpp.Decision(bot);
+#else
+        var decision = bot.Brain?.LastDecision;
+#endif
         if (ghost || observation.WasGhost || decision != observation.LastDecision)
             observation.DecisionSince = Time.time;
         observation.LastDecision = decision;
@@ -137,10 +151,18 @@ public static class NativePatrolDiagnostics
             var patrol = bot.PatrollingData;
             var current = patrol.CurPatrolPoint?.TargetPoint;
             var next = chosen?.TargetPoint;
+#if SPT5
             var same = next != null && Orbit.Helpers.Same.Ref(current, next);
+#else
+            var same = next != null && ReferenceEquals(current, next);
+#endif
             observation.Choices++;
             if (same) observation.SameChoices++;
+#if SPT5
             if (observation.LastChoiceWay != null && !Orbit.Helpers.Same.Ref(observation.LastChoiceWay, patrol.Way)) observation.WayChanges++;
+#else
+            if (observation.LastChoiceWay != null && !ReferenceEquals(observation.LastChoiceWay, patrol.Way)) observation.WayChanges++;
+#endif
             observation.LastChoiceWay = patrol.Way;
             if (Time.time < observation.NextChoiceReport) return;
             observation.NextChoiceReport = Time.time + ReportInterval;
@@ -204,11 +226,19 @@ public static class NativePatrolDiagnostics
             var path = route?.CurPath;
             Log.Info($"NATIVE PATROL: {bot.Profile?.Nickname} [{bot.ProfileId}] reason={reason} ghost={ghost} bodyActive={bot.gameObject.activeSelf} stillFor={Time.time - observation.StillSince:F1}s"
                 + $" brain={bot.Brain?.BaseBrain?.ShortName() ?? "none"} brainType={bot.Brain?.BaseBrain?.GetType().FullName ?? "none"}"
+#if SPT5
                 + $" decision={Il2Cpp.Decision(bot)} patrol={patrol?.Status} target={target} point={point?.Id}:{point?.name} pointType={point?.PatrolPointType}"
+#else
+                + $" decision={bot.Brain?.LastDecision} patrol={patrol?.Status} target={target} point={point?.Id}:{point?.name} pointType={point?.PatrolPointType}"
+#endif
                 + $" way={way?.name}:{way?.PatrolType} action={point?.ActionData?.GetType().Name ?? "none"} chooser={patrol?.PointChooser?.GetType().Name ?? "none"}"
                 + $" sinceStay={stayFor} bossNextIn={nextPointIn} reserveNextIn={reserveNextIn} changeWayIn={changeWayIn}"
                 + $" path={route?.HavePath} corner={path?.CurIndex}/{path?.Length} moverTarget={mover?.TargetPoint} moving={mover?.IsMoving}"
+#if SPT5
                 + $" paused={mover?.Pause} pauseLeft={mover?.RemainPause:F1}s speed={mover?.MoveSpeed:F2} standbyAllowed={bot.StandBy?.CanDoStandBy} enemy={bot.Memory?.GoalEnemy != null} fight={fight}"
+#else
+                + $" paused={mover?.Pause} pauseLeft={mover?.RemainPause:F1}s speed={mover?.DestMoveSpeed:F2} standbyAllowed={bot.StandBy?.CanDoStandBy} enemy={bot.Memory?.GoalEnemy != null} fight={fight}"
+#endif
                 + " " + NativeGhostPatrol.Snapshot(bot) + HuntSnapshot(bot));
             if (!ghost && reason == "stationary" && observation.LastDecision.HasValue
                 && NativeGhostSystem.ActionName(observation.LastDecision.Value) == NativeAwakeGrenadeDiagnostics.ActionName)
@@ -223,8 +253,13 @@ public static class NativePatrolDiagnostics
         }
     }
 
+#if SPT5
     private static float? ReadFloat(MemberInfo field, object instance)
         => instance != null && field != null && GameField.Get(field, instance) is float value ? value : null;
+#else
+    private static float? ReadFloat(FieldInfo field, object instance)
+        => instance != null && field?.GetValue(instance) is float value ? value : null;
+#endif
 
     private static string HuntSnapshot(BotOwner bot)
     {

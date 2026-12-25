@@ -34,6 +34,12 @@ public class OrbitManager
     public static RegisterStrategiesDelegate OnRegisterStrategies;
 
     public readonly string MapId;
+#if !SPT5
+    /// <summary>"" on the vanilla layout, else the rework suffix detected by <see cref="Orbit.Helpers.MapVariants"/>.</summary>
+    public readonly string MapVariant;
+    /// <summary><see cref="MapId"/>, or "MapId@variant" on a rework: the key zones, geometry and renders are read under.</summary>
+    public readonly string ZoneKey;
+#endif
     public readonly WaypointConfig Waypoints;
 
     public readonly AgentData AgentData;
@@ -76,9 +82,20 @@ public class OrbitManager
         BotExclusions = new BotExclusions(this, botRoster);
 
         MapId = gameWorld.LocationId;
+#if SPT5
         Orbit.Helpers.ServerConfig.ApplyMap(MapId);
         Orbit.Helpers.DiagnosticCapture.Reset(MapId);
+#else
+        MapVariant = Orbit.Helpers.MapVariants.Detect(MapId);
+        ZoneKey = Orbit.Helpers.MapVariants.ZoneKey(MapId, MapVariant);
+        Orbit.Helpers.ServerConfig.ApplyMap(MapId, ZoneKey);
+        Orbit.Helpers.DiagnosticCapture.Reset(ZoneKey);
+#endif
         DeathCodePreparation.Prepare(gameWorld.AllAlivePlayersList);
+#if !SPT5
+        if (MapVariant.Length > 0)
+            Log.Always($"Map variant '{MapVariant}' detected on {MapId}: zones and geometry come from '{ZoneKey}' (base map as fallback)");
+#endif
         Waypoints = new WaypointConfig();
 
         // Human players list — passed to MovementSystem's stuck-rescue path so teleports never happen within
@@ -100,11 +117,19 @@ public class OrbitManager
 
         NavJobExecutor = new NavJobExecutor();
 
+#if SPT5
         WaypointSystem = new WaypointSystem(MapId, Waypoints, botsController, humanPlayers);
+#else
+        WaypointSystem = new WaypointSystem(MapId, ZoneKey, Waypoints, botsController, humanPlayers);
+#endif
         DoorSystem = new DoorSystem();
         DoorSystem.AccessOpened += OnDoorAccessOpened;
         MovementSystem = new MovementSystem(NavJobExecutor, humanPlayers, WaypointSystem, DoorSystem);
+#if SPT5
         if (string.Equals(MapId, "bigmap", System.StringComparison.OrdinalIgnoreCase))
+#else
+        if (string.Equals(ZoneKey, "bigmap", System.StringComparison.OrdinalIgnoreCase))
+#endif
             MovementSystem.RailGate = new OldGasRailGate(DoorSystem.Doors);
         LookSystem = new LookSystem();
         DormancySystem = new DormancySystem(MovementSystem, DoorSystem, botRoster);
@@ -172,7 +197,11 @@ public class OrbitManager
         var existing = _botRoster.GetAgent(bot);
         if (existing != null)
         {
+#if SPT5
             if (!Orbit.Helpers.Same.Ref(existing.Bot, bot)) return null;
+#else
+            if (!ReferenceEquals(existing.Bot, bot)) return null;
+#endif
             Log.Debug($"AddAgent: reusing {existing} (brain re-instantiation, no duplicate agent created)");
             return existing;
         }
@@ -196,7 +225,11 @@ public class OrbitManager
         BotExclusions.Forget(bot);
         DormancySystem.OnVanillaRemoved(bot);
         var agent = _botRoster.GetAgent(bot);
+#if SPT5
         if (agent == null || !Same.Ref(agent.Bot, bot)) return;
+#else
+        if (agent == null || !ReferenceEquals(agent.Bot, bot)) return;
+#endif
         var cause = agent.ExtractionInProgress ? AgentRemoval.Extracted : AgentRemoval.Death;
         Log.Info($"{agent} removed by the game ({(cause == AgentRemoval.Extracted ? "extraction" : "death or despawn")}), dropping the agent");
         RemoveAgent(agent, cause);
@@ -238,7 +271,11 @@ public class OrbitManager
     public void RemoveAgent(Agent agent) => RemoveAgent(agent, AgentRemoval.Death);
 
     internal bool HasAgent(Agent agent)
+#if SPT5
         => agent != null && Orbit.Helpers.Same.Ref(_botRoster.GetAgent(agent.Bot), agent);
+#else
+        => agent != null && ReferenceEquals(_botRoster.GetAgent(agent.Bot), agent);
+#endif
 
     internal void RemoveAgent(Agent agent, AgentRemoval cause)
     {

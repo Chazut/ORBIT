@@ -2,7 +2,11 @@ using System.Reflection;
 using Comfort.Common;
 using EFT.Interactive;
 using Orbit.Core;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -29,7 +33,11 @@ public class LootItemKilledPatch : ModulePatch
         var itemId = __instance?.ItemId;
         if (string.IsNullOrEmpty(itemId)) return;
 
+#if SPT5
         var manager = OrbitSingleton<OrbitManager>.Instance;
+#else
+        var manager = Singleton<OrbitManager>.Instance;
+#endif
         if (manager?.WaypointSystem == null) return;
 
         if (manager.WaypointSystem.RemoveLooseLootByItemId(itemId))

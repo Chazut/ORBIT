@@ -1,3 +1,4 @@
+#if SPT5
 using Orbit.Core;
 using Orbit.Entities;
 using UnityEngine;
@@ -73,3 +74,4 @@ public partial class MovementSystem
         return best;
     }
 }
+#endif

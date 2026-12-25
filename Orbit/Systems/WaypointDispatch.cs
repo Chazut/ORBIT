@@ -49,8 +49,13 @@ public partial class WaypointSystem
                 : owner.SearchNear(this, entity, position, previous)).GetEnumerator();
         }
         internal bool Valid => Time.time - RequestedAt < 3f && (Squad == null ||
+#if SPT5
             Leader != null && Orbit.Helpers.Same.Ref(Leader, Squad.Leader) && !Leader.Bot.IsDead
             && Orbit.Helpers.Same.Ref(Objective, Squad.Objective.Location) && ObjectiveState == Squad.Objective.Status
+#else
+            Leader != null && ReferenceEquals(Leader, Squad.Leader) && !Leader.Bot.IsDead
+            && ReferenceEquals(Objective, Squad.Objective.Location) && ObjectiveState == Squad.Objective.Status
+#endif
             && Extract == Squad.ExtractRequested && MainState == MainSignature(Squad)
             && (Leader.Position - Origin).sqrMagnitude < 25f && !ObjectiveCombat(Squad));
         public bool Step()
@@ -128,7 +133,11 @@ public partial class WaypointSystem
     private Waypoint RequestDispatch(Entity entity, Vector3 worldPos, Waypoint previous, bool investigation)
     {
         if (_dispatchSearches.TryGetValue(entity, out var search)
+#if SPT5
             && (!search.Valid || search.Investigation != investigation || !Orbit.Helpers.Same.Ref(search.Previous, previous)
+#else
+            && (!search.Valid || search.Investigation != investigation || !ReferenceEquals(search.Previous, previous)
+#endif
                 || (search.RequestPosition - worldPos).sqrMagnitude >= 25f))
         { CancelDispatch(entity); search = null; }
         if (search == null)
@@ -223,6 +232,7 @@ public partial class WaypointSystem
 
     private IEnumerable<Waypoint> SearchFar(DispatchSearch search, Entity entity)
     {
+#if SPT5
         if (CanPatrolLocally(search))
         {
             // Keep the search bounded on a disconnected island. PatrolFailed
@@ -231,6 +241,7 @@ public partial class WaypointSystem
             yield break;
         }
 
+#endif
         // Snapshot the round-robin order once; concurrent searches retain their own cursor.
         var cells = _validCellQueue.ToArray();
         if (_validCellQueue.Count > 0) _validCellQueue.Enqueue(_validCellQueue.Dequeue());
@@ -315,7 +326,13 @@ public partial class WaypointSystem
             if (currentCell.HasWaypoints)
                 foreach (var point in SearchCell(search, entity, requestCoords))
                 { yield return point; if (point != null) yield break; }
+#if SPT5
             Log.Debug($"{entity} pinned to cell {requestCoords} but it has nothing left: widening to the neighbour scan");
+#else
+            if (CanPatrolLocally(search))
+                foreach (var point in SearchLocalPatrol(search)) yield return point;
+            yield break;
+#endif
         }
 
         var questPull = Vector2.zero;

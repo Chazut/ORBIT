@@ -73,16 +73,28 @@ internal static partial class MagazineReserve
         var looseOwned = 0;
         foreach (var item in inventoryItems)
         {
+#if SPT5
             if (item?.TryCast<Magazine>() is { } owned)
+#else
+            if (item is Magazine owned)
+#endif
             {
                 // A magazine seated in one of the bot's weapons is not a spare.
+#if SPT5
                 if (owned.Count > 0 && MagazineCompatibility.Fits(candidate, owned) && owned.Parent?.Container?.ParentItem?.TryCast<Weapon>() == null)
+#else
+                if (owned.Count > 0 && MagazineCompatibility.Fits(candidate, owned) && owned.Parent?.Container?.ParentItem is not Weapon)
+#endif
                 {
                     note = $"the bot already carries a loaded spare magazine ({Describe(owned)})";
                     return wanted;
                 }
             }
+#if SPT5
             else if (item?.TryCast<Ammo>() is { } ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
+#else
+            else if (item is Ammo ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
+#endif
             {
                 looseOwned += ammo.StackObjectsCount;
             }
@@ -92,14 +104,23 @@ internal static partial class MagazineReserve
         var looseStacks = new List<Ammo>();
         foreach (var item in WeaponScorer.Walk(rootSource))
         {
+#if SPT5
             if (Orbit.Helpers.Same.Ref(item, candidate) || IsInside(item, candidate)) continue;
             if (item?.TryCast<Magazine>() is { } magazine)
+#else
+            if (ReferenceEquals(item, candidate) || IsInside(item, candidate)) continue;
+            if (item is Magazine magazine)
+#endif
             {
                 // Magazines the game does not let a raid detach stay on their weapon.
                 if (!MagazineCompatibility.Fits(candidate, magazine) || !magazine.RaidModdable) continue;
                 if (bestMagazine == null || magazine.Count > bestMagazine.Count) bestMagazine = magazine;
             }
+#if SPT5
             else if (item?.TryCast<Ammo>() is { } ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
+#else
+            else if (item is Ammo ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
+#endif
             {
                 looseStacks.Add(ammo);
             }
@@ -150,7 +171,11 @@ internal static partial class MagazineReserve
         {
             var cells = item.Width * item.Height;
             // A round stack can merge into a stack the bot holds and need no cell.
+#if SPT5
             if (FitsNow(bot, item) && (item?.TryCast<Ammo>() != null || freeCells >= cells))
+#else
+            if (FitsNow(bot, item) && (item is Ammo || freeCells >= cells))
+#endif
             {
                 freeCells -= cells;
                 reachable.Add(item);
@@ -245,15 +270,24 @@ internal static partial class MagazineReserve
             case RoomKind.MoveToBackpack:
             {
                 var from = moved.Parent?.Container?.ParentItem?.LocalizedName() ?? "?";
+#if SPT5
                 var backpack = Equipment(bot)?.GetSlot(EquipmentSlot.Backpack)?.ContainedItem?.TryCast<CompoundItem>();
                 var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, Il2Cpp.Compounds(new[] { backpack }), RelocateOrder, true);
+#else
+                var backpack = Equipment(bot)?.GetSlot(EquipmentSlot.Backpack)?.ContainedItem as CompoundItem;
+                var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, new[] { backpack }, RelocateOrder, true);
+#endif
                 if (!place.Succeeded) return null;
                 var ok = await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagReserveRoom({moved.LocalizedName()})", nick, ct);
                 return ok ? $"; made room by moving {movedName} from {from} to the backpack" : null;
             }
             case RoomKind.ReturnToCorpse:
             {
+#if SPT5
                 var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, Il2Cpp.Compounds(CorpseContainers(corpseRoot)), RelocateOrder, true);
+#else
+                var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, CorpseContainers(corpseRoot), RelocateOrder, true);
+#endif
                 if (!place.Succeeded) return null;
                 var ok = await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagReserveRoom({moved.LocalizedName()})", nick, ct);
                 return ok ? $"; made room by returning looted {movedName} to the corpse" : null;
@@ -288,7 +322,11 @@ internal static partial class MagazineReserve
                 Log.Warning($"MAG RESERVE.Throw({nick}): throwing {item.LocalizedName()} was refused");
                 return false;
             }
+#if SPT5
             OrbitSingleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
+#else
+            Singleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
+#endif
             await Task.Delay(WeaponSwapper.PostTransactionSettleMs, ct);
             LootActorGuard.RequireOrbitOwned(bot, ct);
             return true;
@@ -329,7 +367,11 @@ internal static partial class MagazineReserve
         var equipment = Equipment(bot);
         if (ic == null || equipment == null) return default;
 
+#if SPT5
         if (equipment.GetSlot(EquipmentSlot.Backpack)?.ContainedItem?.TryCast<CompoundItem>() is { } backpack)
+#else
+        if (equipment.GetSlot(EquipmentSlot.Backpack)?.ContainedItem is CompoundItem backpack)
+#endif
         {
             var movable = new List<Item>();
             foreach (var candidate in GridItems(equipment, MoveSourceSlots))
@@ -345,7 +387,11 @@ internal static partial class MagazineReserve
             });
             foreach (var candidate in movable)
             {
+#if SPT5
                 var place = ItemManipulator.QuickFindAppropriatePlace(candidate, ic, Il2Cpp.Compounds(new[] { backpack }), RelocateOrder, true);
+#else
+                var place = ItemManipulator.QuickFindAppropriatePlace(candidate, ic, new[] { backpack }, RelocateOrder, true);
+#endif
                 if (place.Succeeded) return new Room(RoomKind.MoveToBackpack, candidate);
             }
         }
@@ -362,7 +408,11 @@ internal static partial class MagazineReserve
         foreach (var candidate in droppable)
         {
             if (corpseContainers.Count > 0
+#if SPT5
                 && ItemManipulator.QuickFindAppropriatePlace(candidate, ic, Il2Cpp.Compounds(corpseContainers), RelocateOrder, true).Succeeded)
+#else
+                && ItemManipulator.QuickFindAppropriatePlace(candidate, ic, corpseContainers, RelocateOrder, true).Succeeded)
+#endif
                 return new Room(RoomKind.ReturnToCorpse, candidate);
             if (allowGround) return new Room(RoomKind.DropOnGround, candidate);
         }
@@ -397,7 +447,11 @@ internal static partial class MagazineReserve
     {
         foreach (var slotKind in slots)
         {
+#if SPT5
             if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<CompoundItem>() is not { } container || container.Grids == null) continue;
+#else
+            if (equipment.GetSlot(slotKind)?.ContainedItem is not CompoundItem container || container.Grids == null) continue;
+#endif
             foreach (var grid in container.Grids)
             {
                 if (grid?.Items == null) continue;
@@ -410,9 +464,17 @@ internal static partial class MagazineReserve
     private static List<CompoundItem> CorpseContainers(Item corpseRoot)
     {
         var containers = new List<CompoundItem>(3);
+#if SPT5
         if (corpseRoot?.TryCast<InventoryEquipment>() is not { } equipment) return containers;
+#else
+        if (corpseRoot is not InventoryEquipment equipment) return containers;
+#endif
         foreach (var slotKind in CorpseContainerSlots)
+#if SPT5
             if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<CompoundItem>() is { } container) containers.Add(container);
+#else
+            if (equipment.GetSlot(slotKind)?.ContainedItem is CompoundItem container) containers.Add(container);
+#endif
         return containers;
     }
 
@@ -425,7 +487,11 @@ internal static partial class MagazineReserve
     /// </summary>
     private static bool Frees(Item freed, Item item)
     {
+#if SPT5
         if (freed.Parent?.Container?.TryCast<Grid>() is not { } grid) return false;
+#else
+        if (freed.Parent?.Container is not Grid grid) return false;
+#endif
         try
         {
             if (!grid.CheckCompatibility(item)) return false;
@@ -434,9 +500,17 @@ internal static partial class MagazineReserve
             var used = new bool[width, height];
             foreach (var child in grid.Items)
             {
+#if SPT5
                 if (child == null || Orbit.Helpers.Same.Ref(child, freed)) continue;
+#else
+                if (child == null || ReferenceEquals(child, freed)) continue;
+#endif
                 // A neighbour whose place cannot be read makes the answer unknown: no.
+#if SPT5
                 if (child.Parent?.TryCast<GridItemAddress>() is not { } address || address.LocationInGrid == null) return false;
+#else
+                if (child.Parent is not GridItemAddress address || address.LocationInGrid == null) return false;
+#endif
                 var location = address.LocationInGrid;
                 var size = child.CalculateRotatedSize(location.r);
                 for (var x = location.x; x < location.x + size.X && x < width; x++)
@@ -475,7 +549,11 @@ internal static partial class MagazineReserve
         var free = 0;
         foreach (var slotKind in DropSourceSlots)
         {
+#if SPT5
             if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<CompoundItem>() is not { } container || container.Grids == null) continue;
+#else
+            if (equipment.GetSlot(slotKind)?.ContainedItem is not CompoundItem container || container.Grids == null) continue;
+#endif
             foreach (var grid in container.Grids)
             {
                 if (grid == null) continue;
@@ -523,12 +601,20 @@ internal static partial class MagazineReserve
 
         var carried = new List<Weapon>(3);
         foreach (var slotKind in WeaponSlots)
+#if SPT5
             if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<Weapon>() is { } weapon) carried.Add(weapon);
+#else
+            if (equipment.GetSlot(slotKind)?.ContainedItem is Weapon weapon) carried.Add(weapon);
+#endif
         if (carried.Count == 0) return;
 
         var magazines = new List<Magazine>();
         foreach (var item in GridItems(equipment, DropSourceSlots))
+#if SPT5
             if (item?.TryCast<Magazine>() is { } magazine) magazines.Add(magazine);
+#else
+            if (item is Magazine magazine) magazines.Add(magazine);
+#endif
         foreach (var magazine in magazines)
         {
             ct.ThrowIfCancellationRequested();
@@ -553,7 +639,11 @@ internal static partial class MagazineReserve
         for (var step = 0; step < MaxUnloadSteps && AnyLeaves(magazine, Leaves); step++)
         {
             LootActorGuard.RequireOrbitOwned(bot, ct);
+#if SPT5
             if (magazine.Cartridges.Last?.TryCast<Ammo>() is not { } top) break;
+#else
+            if (magazine.Cartridges.Last is not Ammo top) break;
+#endif
             var label = $"{top.StackObjectsCount}x {top.LocalizedName()}";
             bool done;
             if (Leaves(top) && Chambers(carried, top))
@@ -612,7 +702,11 @@ internal static partial class MagazineReserve
     {
         if (magazine.Cartridges?.Items == null) return false;
         foreach (var round in magazine.Cartridges.Items)
+#if SPT5
             if (round?.TryCast<Ammo>() is { } ammo && leaves(ammo)) return true;
+#else
+            if (round is Ammo ammo && leaves(ammo)) return true;
+#endif
         return false;
     }
 
@@ -623,7 +717,11 @@ internal static partial class MagazineReserve
     /// </summary>
     private static async Task<bool> UnloadStackAsync(BotOwner bot, InventoryController ic, Ammo stack, ItemManipulator.EMoveItemOrder order, string nick, CancellationToken ct)
     {
+#if SPT5
         var place = ItemManipulator.QuickFindAppropriatePlace(stack, ic, Il2Cpp.Compounds(new[] { Equipment(bot) }), order, true);
+#else
+        var place = ItemManipulator.QuickFindAppropriatePlace(stack, ic, new[] { Equipment(bot) }, order, true);
+#endif
         if (!place.Succeeded) return false;
         return await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagClean(unload {stack.LocalizedName()})", nick, ct);
     }
@@ -643,7 +741,11 @@ internal static partial class MagazineReserve
         if (!dormant) return await ThrowAsync(bot, ic, item, nick, ct);
         var containers = CorpseContainers(corpseRoot);
         if (containers.Count == 0) return false;
+#if SPT5
         var place = ItemManipulator.QuickFindAppropriatePlace(item, ic, Il2Cpp.Compounds(containers), RelocateOrder, true);
+#else
+        var place = ItemManipulator.QuickFindAppropriatePlace(item, ic, containers, RelocateOrder, true);
+#endif
         if (!place.Succeeded) return false;
         return await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagClean(return {item.LocalizedName()})", nick, ct);
     }
@@ -672,7 +774,11 @@ internal static partial class MagazineReserve
     #region Item tests
 
     /// <summary>Rounds lying in a grid (a box, a pouch), as opposed to cartridges in a magazine or a chamber.</summary>
+#if SPT5
     private static bool IsLoose(Ammo ammo) => ammo.Parent?.Container?.TryCast<Grid>() != null;
+#else
+    private static bool IsLoose(Ammo ammo) => ammo.Parent?.Container is Grid;
+#endif
 
     private static bool IsInside(Item item, Item ancestor)
     {
@@ -682,7 +788,11 @@ internal static partial class MagazineReserve
         {
             var parent = address.Container?.ParentItem;
             if (parent == null) return false;
+#if SPT5
             if (Orbit.Helpers.Same.Ref(parent, ancestor)) return true;
+#else
+            if (ReferenceEquals(parent, ancestor)) return true;
+#endif
             address = parent.CurrentAddress;
         }
         return false;
@@ -694,10 +804,19 @@ internal static partial class MagazineReserve
         return pen != 0 ? pen : b.StackObjectsCount.CompareTo(a.StackObjectsCount);
     }
 
+#if SPT5
     private static string Describe(Item item)
         => item?.TryCast<Magazine>() is { } magazine ? $"{magazine.LocalizedName()} ({magazine.Count}/{magazine.MaxCount} rounds)"
         : item?.TryCast<Ammo>() is { } ammo ? $"{ammo.LocalizedName()} x{ammo.StackObjectsCount}"
         : item.LocalizedName();
+#else
+    private static string Describe(Item item) => item switch
+    {
+        Magazine magazine => $"{magazine.LocalizedName()} ({magazine.Count}/{magazine.MaxCount} rounds)",
+        Ammo ammo => $"{ammo.LocalizedName()} x{ammo.StackObjectsCount}",
+        _ => item.LocalizedName(),
+    };
+#endif
 
     #endregion
 }

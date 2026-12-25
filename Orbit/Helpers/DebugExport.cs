@@ -7,11 +7,17 @@ using System.Threading.Tasks;
 using BepInEx.Bootstrap;
 using Comfort.Common;
 using EFT;
+using Orbit.Debugging;
+#if SPT5
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
-using Orbit.Debugging;
 using SPTushonka.Common.Http;
+#else
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using SPT.Common.Http;
+#endif
 
 namespace Orbit.Helpers;
 
@@ -42,7 +48,11 @@ internal static class DebugExport
     internal static void BeginRaid(string map)
     {
         var world = Singleton<GameWorld>.Instance;
+#if SPT5
         if (world != null && Orbit.Helpers.Same.Ref(_world, world)) return;
+#else
+        if (world != null && ReferenceEquals(_world, world)) return;
+#endif
         _world = world;
         Archive.BeginRaid(map, RaidReviewContext(), Log.ReportSettings("raid-start"));
         _record = Archive.Snapshot();
@@ -54,7 +64,11 @@ internal static class DebugExport
         {
             var world = Singleton<GameWorld>.Instance;
             if (world == null) return;
+#if SPT5
             BeginRaid(world.LocationId);
+#else
+            BeginRaid(MapVariants.ZoneKey(world.LocationId, MapVariants.Detect(world.LocationId)));
+#endif
             // Fika's shared server GUID is available after its connection handshake.
             AttachFika();
         }
@@ -96,7 +110,11 @@ internal static class DebugExport
                 DebugArchive.RaidRecord record;
                 using (var zip = System.IO.Compression.ZipFile.OpenRead(path))
                 using (var reader = new StreamReader(zip.GetEntry("report.json").Open()))
+#if SPT5
                     record = OrbitJson.ToObject<DebugArchive.RaidRecord>(OrbitJson.ParseObject(reader.ReadToEnd())["Raid"]);
+#else
+                    record = JObject.Parse(reader.ReadToEnd())["Raid"]?.ToObject<DebugArchive.RaidRecord>();
+#endif
                 if (DebugRelayProtocol.Valid(record?.Fika) && !record.Fika.Authority)
                 {
                     // Start the remote budget after local RR preparation. Allow host preparation
@@ -145,7 +163,11 @@ internal static class DebugExport
         var record = _record;
         var canListen = _restored && record?.Fika?.Authority == true && record.Fika.Host == RequestHandler.SessionId
             && Chainloader.PluginInfos.ContainsKey("com.fika.core");
+#if SPT5
         if ((!Orbit.Helpers.Same.Ref(record, _listenerRecord) || canListen != (_listener != null)) && DateTime.UtcNow >= _retryListener)
+#else
+        if ((!ReferenceEquals(record, _listenerRecord) || canListen != (_listener != null)) && DateTime.UtcNow >= _retryListener)
+#endif
         {
             _listener?.Dispose(); _listener = null; _listenerRecord = record;
             if (canListen && DebugRelayProtocol.Valid(record.Fika))
@@ -223,8 +245,13 @@ internal static class DebugExport
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         var client = RequestHandler.HttpClient;
         using var request = client.CreateNewHttpRequest(HttpMethod.Post, DebugRelayProtocol.Route);
+#if SPT5
         var body = System.Text.Encoding.UTF8.GetBytes(OrbitJson.Serialize(new { Payload = payload }));
         request.Content = new ByteArrayContent(SPTushonka.Common.Http.Zlib.Compress(body));
+#else
+        var body = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new { Payload = payload }));
+        request.Content = new ByteArrayContent(SPT.Common.Utils.Zlib.Compress(body, SPT.Common.Utils.ZlibCompression.Maximum));
+#endif
         using var response = await client.HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
@@ -237,22 +264,35 @@ internal static class DebugExport
             buffer.Write(chunk, 0, read);
         }
         var data = buffer.ToArray();
+#if SPT5
         if (SPTushonka.Common.Http.Zlib.IsCompressed(data)) data = SPTushonka.Common.Http.Zlib.Decompress(data);
         return OrbitJson.Deserialize<DebugRelayReply>(System.Text.Encoding.UTF8.GetString(data));
+#else
+        if (SPT.Common.Utils.Zlib.IsCompressed(data)) data = SPT.Common.Utils.Zlib.Decompress(data);
+        return JsonConvert.DeserializeObject<DebugRelayReply>(System.Text.Encoding.UTF8.GetString(data));
+#endif
     }
 
     // Read optional plugin/game state on the main thread. The archive worker only
     // receives detached strings and never touches Unity objects or config entries.
     private static RaidReviewDebug.Context RaidReviewContext()
     {
+#if SPT5
         if (!Chainloader.PluginInfos.TryGetValue("ekky.raidreview", out var plugin)) return null;
+#else
+        if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("ekky.raidreview", out var plugin)) return null;
+#endif
         try
         {
             var type = plugin.Instance?.GetType();
             var server = type?.GetField("RAID_REVIEW_HTTP_Server", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as string;
             var world = Comfort.Common.Singleton<EFT.GameWorld>.Instance;
             return new RaidReviewDebug.Context { Server = server,
+#if SPT5
                 ProfileId = (world?.CurrentProfileId is { HasValue: true } current ? current.Value.ToString() : null) ?? world?.MainPlayer?.ProfileId };
+#else
+                ProfileId = world?.CurrentProfileId?.ToString() ?? world?.MainPlayer?.ProfileId };
+#endif
         }
         catch (Exception) { return new RaidReviewDebug.Context(); }
     }

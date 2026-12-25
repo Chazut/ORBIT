@@ -10,6 +10,7 @@ namespace Orbit.Systems;
 
 internal static class GhostHandsRecovery
 {
+#if SPT5
     // SPT 5.0 [2026-12-09, RaidTest SwapProbe, raid 38]: a weapon change asked for while the body was asleep (its
     // GameObject off) never gets past its first step: the body's animator is frozen, so the old weapon's "put away"
     // never ends (RemoveFromHandsEventArgs at Begin forever, the inventory blocked, the bot unable to switch guns or
@@ -83,9 +84,12 @@ internal static class GhostHandsRecovery
         return false;
     }
 
+#endif
     internal static void Tick(Agent agent)
     {
+#if SPT5
         FinishStuckChange(agent);
+#endif
         if (!agent.GhostHandsResync || agent.IsDormant || !agent.IsActive || Time.time < agent.GhostHandsRetryAt) return;
         agent.GhostHandsRetryAt = Time.time + 1f;
         var bot = agent.Bot;
@@ -108,7 +112,11 @@ internal static class GhostHandsRecovery
                 // request alone is insufficient: its asynchronous animation can still fail.
                 var held = player.HandsController?.Item;
                 var slot = player.Inventory?.Equipment?.GetSlot(selector.LastEquipmentSlot);
+#if SPT5
                 if (held != null && Orbit.Helpers.Same.Ref(held, slot?.ContainedItem))
+#else
+                if (held != null && ReferenceEquals(held, slot?.ContainedItem))
+#endif
                 {
                     agent.GhostHandsResync = agent.GhostHandsDrawPending = false;
                     Log.Debug($"GHOST HANDS: {agent} weapon redraw confirmed");

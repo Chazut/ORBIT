@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using Comfort.Common;
 using EFT;
@@ -71,3 +72,4 @@ internal static class NavAgent
         }
     }
 }
+#endif

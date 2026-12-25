@@ -70,7 +70,11 @@ internal sealed class NativeGhostRegroup
         }
         if (_setPoint == null) return null;
         var manager = bot.GetComponent(_type);
+#if SPT5
         return manager != null && _active(manager) && Orbit.Helpers.Same.Ref(_owner(manager), bot)
+#else
+        return manager != null && _active(manager) && ReferenceEquals(_owner(manager), bot)
+#endif
             ? new NativeGhostRegroup(manager) : null;
     }
 
@@ -78,7 +82,11 @@ internal sealed class NativeGhostRegroup
     {
         if (decision != RegroupAction || !target.HasValue || !NativeGhostSystem.OwnsInactiveMovement(bot)
             || NativeGhostSystem.MovementPinned(bot) || bot.Mover.Pause && bot.Mover.RemainPause > 0f
+#if SPT5
             || !Orbit.Helpers.Same.Ref(bot.GetComponent(_type), _manager) || !Orbit.Helpers.Same.Ref(_owner(_manager), bot)
+#else
+            || !ReferenceEquals(bot.GetComponent(_type), _manager) || !ReferenceEquals(_owner(_manager), bot)
+#endif
             || !_active(_manager) || !_regroup(_manager) || !_regrouping(_manager) || _ignore(_manager) || _dirty(_manager)
             || bot.Boss?.IamBoss != false) return false;
         var leader = bot.BotFollower?.BossToFollow;
@@ -100,7 +108,11 @@ internal sealed class NativeGhostRegroup
         // GetRegroupPoint is the author's selector, including any installed mod patches. Never
         // manufacture a destination or clear the flags that make the leader wait for its squad.
         var candidate = _choose(_manager);
+#if SPT5
         if (!Eligible(bot, decision, navigation.Target) || !Orbit.Helpers.Same.Ref(bot.BotFollower.BossToFollow, leader)
+#else
+        if (!Eligible(bot, decision, navigation.Target) || !ReferenceEquals(bot.BotFollower.BossToFollow, leader)
+#endif
             || (_point(_manager) - previous).sqrMagnitude > 0.0001f) return false;
         var rejection = Rejection(bot.Position, previous, candidate);
         if (rejection != null)

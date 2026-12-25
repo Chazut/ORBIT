@@ -110,7 +110,11 @@ internal static class SniperCombat
         if (!TryAlert(bot, out var lease)) return true;
         if (path == null || path.status != NavMeshPathStatus.PathComplete)
         { RouteLog(lease, "blocked-route", "incomplete-path", lease.Post); return false; }
+#if SPT5
         var count = NavMeshCompat.GetCornersNonAlloc(path, lease.Corners);
+#else
+        var count = path.GetCornersNonAlloc(lease.Corners);
+#endif
         if (count < 2 || count >= lease.Corners.Length)
         { RouteLog(lease, "blocked-route", "invalid-corner-count", lease.Post); return false; }
         return AllowCorners(lease, lease.Corners, count, true);

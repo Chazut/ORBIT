@@ -71,7 +71,11 @@ public class Waypoint(
     public override bool Equals(object obj)
     {
         if (obj is null) return false;
+#if SPT5
         if (Orbit.Helpers.Same.Ref(this, obj)) return true;
+#else
+        if (ReferenceEquals(this, obj)) return true;
+#endif
         return obj.GetType() == GetType() && Equals((Waypoint)obj);
     }
 

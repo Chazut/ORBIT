@@ -18,8 +18,10 @@ namespace Orbit.Looting;
 
 public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 {
+#if SPT5
     // SPT 5.0: injected into IL2CPP (registered in Plugin.Load).
     public OrbitLootHandler(System.IntPtr pointer) : base(pointer) { }
+#endif
     // Fallback per-slot threshold for bots without an archetype-resolved value (PlayerScavs, or PMCs while
     // SAIN attach is pending).
     internal const float DefaultMinPickupPrice = 5000f;
@@ -151,9 +153,15 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
     public void Init(BotOwner bot)
     {
+#if SPT5
         if (!Orbit.Helpers.Same.Ref(_bot, null))
         {
             if (!_retired && Orbit.Helpers.Same.Ref(_bot, bot) && Orbit.Helpers.Same.Ref(_player, bot.GetPlayer)) return;
+#else
+        if (!ReferenceEquals(_bot, null))
+        {
+            if (!_retired && ReferenceEquals(_bot, bot) && ReferenceEquals(_player, bot.GetPlayer)) return;
+#endif
             throw new System.InvalidOperationException("A loot handler belongs to one bot spawn. Use ForBot for a recycled body.");
         }
         _bot = bot;
@@ -248,7 +256,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         try
         {
             CheckSession(ct);
+#if SPT5
             await WaitInventoryAvailableAsync(ct);
+#else
+            EnsureInventoryAvailable(ct);
+#endif
             if (!DormantMode)
             {
                 FreezeBotForLootSession();
@@ -342,7 +354,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         if (!HasLiveOwner || loot == null) return;
         try
         {
+#if SPT5
             LootLook.Face(_bot, loot.transform.position);
+#else
+            _bot.Steering?.LookToPoint(loot.transform.position);
+#endif
         }
         catch (System.Exception e)
         {
@@ -374,12 +390,16 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         try
         {
             if (!HasLiveOwner || DormantMode) return;
+#if SPT5
             // SPT 5.0 [seen 2026-12-06, Interchange + Factory]: when the raid ends, the game cancels running loot
             // sessions while it tears the bots down, and the native BotOwner.SetPose then threw a
             // NullReferenceException (caught, logged as a warning). There is nothing to resume once the raid stops.
             var game = Singleton<AbstractGame>.Instance;
             if (game == null || game.Status is GameStatus.Stopping or GameStatus.Stopped) return;
             var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(_bot);
+#else
+            var agent = Singleton<BotRoster>.Instance?.GetAgent(_bot);
+#endif
             // Cancellation can finish after combat or Ghost has taken ownership of the body.
             // The layer handoff already released our mover pause; leave the new owner's state alone.
             if (agent == null || !agent.IsActive || agent.IsDormant) return;
@@ -412,7 +432,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
     private float GetMinPickupPrice()
     {
+#if SPT5
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(_bot);
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(_bot);
+#endif
         if (agent == null) return DefaultMinPickupPrice;
         if (agent.Squad?.Rush?.OwnsMarkedLoot(agent, agent.Objective.Location) == true) return 0f;
         var threshold = Orbit.Tasks.Actions.LootContainerAction.GetOrResolveAgentMiniLootThreshold(agent);
@@ -437,6 +461,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }, ct);
     }
 
+#if SPT5
     private async Task<bool> OpenPadlockedAsync(LootableContainer crate, CancellationToken ct)
     {
         using var body = _bodyGate.Enter(!DormantMode);
@@ -451,12 +476,14 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }, () => CheckSession(ct), ct);
     }
 
+#endif
     private async Task LootContainerAsync(LootableContainer container, CancellationToken ct, System.Func<bool> atCottageSafe)
     {
         CheckSession(ct);
         var initialState = container.DoorState;
         Log.Debug($"OrbitLootHandler.Container({Nick}, {container.name}): door={initialState}, ItemOwner={(container.ItemOwner != null ? "yes" : "null")}");
 
+#if SPT5
         // SPT 5.0: a container the loot spawner never filled has no ItemOwner. Leave before opening it: the open
         // animation's coroutine fails on its (often disabled) GameObject, and there is nothing to take.
         if (atCottageSafe == null && container.ItemOwner?.RootItem == null)
@@ -466,10 +493,12 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             return;
         }
 
+#endif
         if (atCottageSafe != null)
         {
             bool opened = await OpenCottageSafeAsync(container, atCottageSafe, ct);
             Log.Info($"UNLOCK LOOT: {Nick} safe={container.Id} initial={initialState} state={container.DoorState} opened={opened}");
+#if SPT5
             if (!opened)
             {
                 ReportInventoryFailure(ct, false);
@@ -481,6 +510,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             // SPT 5.0 port: a padlocked crate. Unlocking it lets Pathing Fixes remove the padlock (shot sound from the bot's gun).
             bool opened = await OpenPadlockedAsync(container, ct);
             Log.Info($"PADLOCK LOOT: {Nick} crate={container.Id} state={container.DoorState} opened={opened}");
+#endif
             if (!opened)
             {
                 ReportInventoryFailure(ct, false);
@@ -496,8 +526,12 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         else if (container.DoorState != EDoorState.Open)
         {
             using var body = _bodyGate.Enter(!DormantMode);
+#if SPT5
             // An inactive (culled) container can't run the open coroutine; open it without the animation, as ghosts do.
             if (!DormantMode && container.gameObject.activeInHierarchy)
+#else
+            if (!DormantMode)
+#endif
             {
                 Log.Debug($"OrbitLootHandler.Container({Nick}, {container.name}): Interact(Open), waiting {ContainerOpenAnimMs}ms anim");
                 _bot.LootOpener.Interact(container, EInteractionType.Open);
@@ -564,32 +598,56 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             {
                 await LootWorkBudget.Checkpoint(ct);
                 CheckSession(ct);
+#if SPT5
                 if (entry.Item?.TryCast<Weapon>() is { } w)
+#else
+                if (entry.Item is Weapon w)
+#endif
                 {
                     containerWeapons.Add((w, entry.Path));
                     continue;
                 }
+#if SPT5
                 if (entry.Item?.TryCast<Armor>() is { } armorItem)
+#else
+                if (entry.Item is Armor armorItem)
+#endif
                 {
                     containerArmors.Add((armorItem, entry.Path));
                     continue;
                 }
+#if SPT5
                 if (entry.Item?.TryCast<Headwear>() is { } helmetItem)
+#else
+                if (entry.Item is Headwear helmetItem)
+#endif
                 {
                     containerHelmets.Add((helmetItem, entry.Path));
                     continue;
                 }
+#if SPT5
                 if (entry.Item?.TryCast<Vest>() is { } rigItem)
+#else
+                if (entry.Item is Vest rigItem)
+#endif
                 {
                     containerRigs.Add((rigItem, entry.Path));
                     continue;
                 }
+#if SPT5
                 if (entry.Item?.TryCast<Backpack>() is { } backpackItem)
+#else
+                if (entry.Item is Backpack backpackItem)
+#endif
                 {
                     containerBackpacks.Add((backpackItem, entry.Path));
                     continue;
                 }
+#if SPT5
                 if (entry.Item?.TryCast<Headphones>() is { } headsetItem)
+#else
+                if (entry.Item is Headphones headsetItem)
+#endif
                 {
                     containerHeadsets.Add((headsetItem, entry.Path));
                     continue;
@@ -631,7 +689,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                 toStrip.Add((w, path));
                 continue;
             }
+#if SPT5
             var mapId = OrbitSingleton<OrbitManager>.Instance?.MapId;
+#else
+            var mapId = Singleton<OrbitManager>.Instance?.MapId;
+#endif
             var weights = MapWeaponWeights.Resolve(mapId);
             var sourceItems = new List<Item>(WeaponScorer.Walk(_currentSourceRoot));
             var score = WeaponScorer.Score(w, sourceItems, weights);
@@ -659,7 +721,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
             foreach (var modEntry in modItems)
             {
+#if SPT5
                 if (Orbit.Helpers.Same.Ref(modEntry.Item, w)) continue;
+#else
+                if (ReferenceEquals(modEntry.Item, w)) continue;
+#endif
                 ct.ThrowIfCancellationRequested();
                 await TransferItemAsync(modEntry, ct);
                 CheckSession(ct);
@@ -876,16 +942,24 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             return;
         }
 
+#if SPT5
         var inventoryEquipment = equip?.TryCast<InventoryEquipment>();
+#else
+        var inventoryEquipment = equip as InventoryEquipment;
+#endif
         if (inventoryEquipment == null)
         {
             Log.Warning($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): Item is {equip.GetType().Name}, not InventoryEquipment — drain skipped");
             return;
         }
 
+#if SPT5
         // SPT 5.0 [2026-12-08]: PMC bodies report Side Savage too; a PMC carries a dogtag, a scav does not.
         var isPmc = corpse.Side == EPlayerSide.Bear || corpse.Side == EPlayerSide.Usec
             || inventoryEquipment.GetSlot(EquipmentSlot.Dogtag)?.ContainedItem != null;
+#else
+        var isPmc = corpse.Side == EPlayerSide.Bear || corpse.Side == EPlayerSide.Usec;
+#endif
         var lootableSlots = isPmc ? CorpseLootableSlotsPmc : CorpseLootableSlotsNonPmc;
         var corpseBelt = PackNStrapCompat.CorpseBelt(inventoryEquipment);
         _currentSourceRoot = inventoryEquipment;
@@ -895,7 +969,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         // is randomised per track for natural variation.
         var visibleOrder = lootableSlots.Where(s => !SearchableCorpseSlots.Contains(s)).OrderBy(_ => Random.value).ToList();
         var searchSlots = lootableSlots.Where(s => SearchableCorpseSlots.Contains(s));
+#if SPT5
         if (corpseBelt != null && PackNStrapCompat.CanSearchBelt(inventoryEquipment.Owner?.TryCast<CorpseItemController>()))
+#else
+        if (corpseBelt != null && PackNStrapCompat.CanSearchBelt(inventoryEquipment.Owner as CorpseItemController))
+#endif
             searchSlots = searchSlots.Concat(new[] { EquipmentSlot.ArmBand });
         var searchOrder = searchSlots.OrderBy(_ => Random.value).ToList();
         Log.Debug($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): side={corpse.Side} pmc={isPmc} visibleOrder=[{string.Join(",", visibleOrder)}] searchOrder=[{string.Join(",", searchOrder)}]");
@@ -914,7 +992,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         foreach (var slotKind in new[] { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster })
         {
             var slot = inventoryEquipment.GetSlot(slotKind);
+#if SPT5
             if (slot?.ContainedItem?.TryCast<Weapon>() is { } weaponInSlot)
+#else
+            if (slot?.ContainedItem is Weapon weaponInSlot)
+#endif
                 corpseWeapons.Add((slotKind.ToString(), weaponInSlot));
         }
         // Same hoisting for body armor, helmet and rig so they go through the gear swap paths instead of
@@ -950,17 +1032,29 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             {
                 await LootWorkBudget.Checkpoint(ct);
                 CheckSession(ct);
+#if SPT5
                 if (entry.Item?.TryCast<Weapon>() is { } nestedWeapon)
+#else
+                if (entry.Item is Weapon nestedWeapon)
+#endif
                 {
                     corpseWeapons.Add((entry.Path, nestedWeapon));
                     continue;
                 }
                 // The rig (TacticalVest top-level item) is hoisted out for the phase 2/4 rig swap; its
                 // contents (mags / grenades / etc.) stay in the drain queue and get looted normally.
+#if SPT5
                 if (slotKind == EquipmentSlot.TacticalVest && Orbit.Helpers.Same.Ref(entry.Item, corpseRigItem)) continue;
+#else
+                if (slotKind == EquipmentSlot.TacticalVest && ReferenceEquals(entry.Item, corpseRigItem)) continue;
+#endif
                 // Same for the backpack top-level item — contents drained, the bag itself goes through
                 // the phase 2/4 backpack swap.
+#if SPT5
                 if (slotKind == EquipmentSlot.Backpack && Orbit.Helpers.Same.Ref(entry.Item, corpseBackpackItem)) continue;
+#else
+                if (slotKind == EquipmentSlot.Backpack && ReferenceEquals(entry.Item, corpseBackpackItem)) continue;
+#endif
                 queue.Add((visibleCursorMs, slotKind, entry));
                 visibleCursorMs += InstantGrabDelayMs;
             }
@@ -972,14 +1066,22 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             if (IsWeaponSlot(slotKind) || IsGearSlot(slotKind)) continue;
             var slot = inventoryEquipment.GetSlot(slotKind);
             var root = slot?.ContainedItem;
+#if SPT5
             if (root == null || (slotKind == EquipmentSlot.ArmBand && !Orbit.Helpers.Same.Ref(root, corpseBelt))) continue;
+#else
+            if (root == null || (slotKind == EquipmentSlot.ArmBand && !ReferenceEquals(root, corpseBelt))) continue;
+#endif
             var slotItems = new List<DrainEntry>();
             await EnumerateItemsForDrainAsync(root, slotKind == EquipmentSlot.ArmBand ? "Belt" : slotKind.ToString(), slotItems, ct);
             CheckSession(ct);
             // Search the contents and leave the equipped belt on the body.
             if (slotKind == EquipmentSlot.ArmBand)
             {
+#if SPT5
                 slotItems.RemoveAll(entry => Orbit.Helpers.Same.Ref(entry.Item, corpseBelt));
+#else
+                slotItems.RemoveAll(entry => ReferenceEquals(entry.Item, corpseBelt));
+#endif
                 Log.Info($"BELT LOOT: {Nick} corpse={corpse.name} entries={slotItems.Count}");
             }
             var lastRevealOffset = 0;
@@ -987,13 +1089,22 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             {
                 await LootWorkBudget.Checkpoint(ct);
                 CheckSession(ct);
+#if SPT5
                 if (slotItems[i].Item?.TryCast<Weapon>() is { } nestedWeapon)
+#else
+                if (slotItems[i].Item is Weapon nestedWeapon)
+#endif
                 {
                     corpseWeapons.Add((slotItems[i].Path, nestedWeapon));
                     continue;
                 }
+#if SPT5
                 if (slotKind == EquipmentSlot.TacticalVest && Orbit.Helpers.Same.Ref(slotItems[i].Item, corpseRigItem)) continue;
                 if (slotKind == EquipmentSlot.Backpack && Orbit.Helpers.Same.Ref(slotItems[i].Item, corpseBackpackItem)) continue;
+#else
+                if (slotKind == EquipmentSlot.TacticalVest && ReferenceEquals(slotItems[i].Item, corpseRigItem)) continue;
+                if (slotKind == EquipmentSlot.Backpack && ReferenceEquals(slotItems[i].Item, corpseBackpackItem)) continue;
+#endif
                 var offset = System.Math.Min(InitialSearchMs + i * PerItemRevealMs, MaxRevealCapMs);
                 queue.Add((searchCursorMs + offset, slotKind, slotItems[i]));
                 lastRevealOffset = offset;
@@ -1153,7 +1264,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
             foreach (var modEntry in modItems)
             {
+#if SPT5
                 if (Orbit.Helpers.Same.Ref(modEntry.Item, weaponToStrip)) continue;
+#else
+                if (ReferenceEquals(modEntry.Item, weaponToStrip)) continue;
+#endif
                 ct.ThrowIfCancellationRequested();
                 Log.Debug($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase3 strip mod {modEntry.Path}/{modEntry.Item.LocalizedName()} from {weaponToStrip.LocalizedName()}");
                 await TransferItemAsync(modEntry, ct);
@@ -1201,7 +1316,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                 CheckSession(ct);
                 foreach (var modEntry in displacedModItems)
                 {
+#if SPT5
                     if (Orbit.Helpers.Same.Ref(modEntry.Item, recheck.DisplacedWeapon)) continue;
+#else
+                    if (ReferenceEquals(modEntry.Item, recheck.DisplacedWeapon)) continue;
+#endif
                     ct.ThrowIfCancellationRequested();
                     Log.Debug($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 strip mod {modEntry.Path}/{modEntry.Item.LocalizedName()} from to-be-displaced {recheck.DisplacedWeapon.LocalizedName()}");
                     await TransferItemAsync(modEntry, ct);
@@ -1295,7 +1414,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
             var candidate = bestRig.Value.candidate;
             if (await ReadyForCorpseTransferAsync(candidate, ct, optionalRig: true)
+#if SPT5
                 && Same.Ref(inventoryEquipment.GetSlot(EquipmentSlot.TacticalVest)?.ContainedItem, candidate))
+#else
+                && ReferenceEquals(inventoryEquipment.GetSlot(EquipmentSlot.TacticalVest)?.ContainedItem, candidate))
+#endif
             {
                 RigSwapper.WouldSwapResult recheck;
                 using (TransitionPerformance.Measure(TransitionPhase.LootEvaluate))
@@ -1474,7 +1597,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         // path is sequenced to make the swap the last BSG op of the session. Container weapons go through
         // equip-only; if no empty slot fits, fall through to the default placement so the weapon lands in the
         // bot's bag instead of being left behind.
+#if SPT5
         if (entry.Item?.TryCast<Weapon>() is { } candidateWeapon)
+#else
+        if (entry.Item is Weapon candidateWeapon)
+#endif
         {
             using var body = _bodyGate.Enter(!DormantMode);
             WeaponSwapper.Outcome outcome;
@@ -1591,7 +1718,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     private void SyncBotWeaponStateAtSessionEnd()
     {
         if (HasLiveOwner)
+#if SPT5
             Orbit.Systems.LootHandsRecovery.Queue(OrbitSingleton<BotRoster>.Instance?.GetAgent(_bot));
+#else
+            Orbit.Systems.LootHandsRecovery.Queue(Singleton<BotRoster>.Instance?.GetAgent(_bot));
+#endif
     }
 
     private bool IsDescendantOfSwappedWeapon(Item item)
@@ -1680,7 +1811,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         name = item.LocalizedName();
         price = ItemPriceLookup.GetPrice(item);
         pricePerSlot = ItemPriceLookup.GetPricePerSlot(item);
+#if SPT5
         if (item?.TryCast<Meds>() is { } med)
+#else
+        if (item is Meds med)
+#endif
         {
             _medicalReserve ??= new MedicalLootReserve();
             string need = _medicalReserve.Needed(inventoryController, med, out medicine);
@@ -1738,8 +1873,15 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     // path).
     private static bool IsBotScav(BotOwner bot)
     {
+#if SPT5
         // SPT 5.0 [2026-12-08]: PMC bots report Side Savage, so the role decides (they rolled dice like scavs).
         return Orbit.Helpers.BotTypeUtils.IsBotScav(bot?.Profile);
+#else
+        var profile = bot?.Profile;
+        if (profile == null) return false;
+        if (profile.Side != EPlayerSide.Savage) return false;
+        return !profile.WillBeAPlayerScav();
+#endif
     }
 
     internal bool HasSpaceForLooseLoot(LootItem loot)
@@ -1749,7 +1891,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         if (inventory == null || loot?.Item == null) return false;
         if (RaidLootPlacement.Find(loot.Item, inventory).Succeeded) return true;
         // Check the actual rearrangement at pickup, outside the spatial search.
+#if SPT5
         return inventory.Inventory.Equipment.GetSlot(EquipmentSlot.Backpack)?.ContainedItem?.TryCast<CompoundItem>() is { } bag
+#else
+        return inventory.Inventory.Equipment.GetSlot(EquipmentSlot.Backpack)?.ContainedItem is CompoundItem bag
+#endif
             && bag.Grids.Any(g => CouldFit(g, loot.Item));
     }
 
@@ -1763,7 +1909,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         try
         {
             CheckSession(ct);
+#if SPT5
             var transaction = LootActorGuard.TrackTransaction(_bot, MainThread.Await(inventoryController.TryRunNetworkTransaction(place, null)));
+#else
+            var transaction = LootActorGuard.TrackTransaction(_bot, inventoryController.TryRunNetworkTransaction(place, null));
+#endif
             var result = await LootActorGuard.AwaitTransaction(transaction, ct);
             // The successful pickup can already have destroyed the loose world object.
             // Never mark a replaced/cancelled session or a container transfer as consumed.
@@ -1820,7 +1970,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     {
         await LootWorkBudget.Checkpoint(ct);
         if (item == null) return;
+#if SPT5
         if (item?.TryCast<Mod>() is { } mod && !mod.RaidModdable)
+#else
+        if (item is Mod mod && !mod.RaidModdable)
+#endif
         {
             Log.Debug($"  drop non-RaidModdable mod {item.LocalizedName()} at {parentPath} (not detachable in-raid)");
             return;
@@ -1828,7 +1982,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
         List<Item> children;
         using (TransitionPerformance.Measure(TransitionPhase.LootPrepare)) children = CollectImmediateChildren(item);
+#if SPT5
         var hasGridContents = item?.TryCast<CompoundItem>() is { } ci
+#else
+        var hasGridContents = item is CompoundItem ci
+#endif
                               && ci.Grids != null
                               && ci.Grids.Length > 0
                               && ci.Grids.Any(g => g.Items != null && g.Items.Any());
@@ -1851,13 +2009,21 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     private static List<Item> CollectImmediateChildren(Item item)
     {
         var list = new List<Item>();
+#if SPT5
         if (item?.TryCast<CompoundItem>() is { } compound)
+#else
+        if (item is CompoundItem compound)
+#endif
         {
             if (compound.Slots != null)
                 foreach (var slot in compound.Slots)
+#if SPT5
                     // SPT 5.0 [2026-12-08]: a locked slot's item never comes out (soft armour inserts): the move
                     // failed and counted as "no room" (Customs: an Aramid insert with 34 cells free).
                     if (slot?.ContainedItem != null && !slot.Locked) list.Add(slot.ContainedItem);
+#else
+                    if (slot?.ContainedItem != null) list.Add(slot.ContainedItem);
+#endif
             if (compound.Grids != null)
                 foreach (var grid in compound.Grids)
                     if (grid?.Items != null)
@@ -1871,8 +2037,13 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     // (tactical), and dogtags (quest hand-ins). Smokes / flashes / gas grenades stay on the normal gate.
     private static bool IsValueGateBypass(Item item, out string reason)
     {
+#if SPT5
         if (item?.TryCast<Money>() != null) { reason = "currency"; return true; }
         if (item?.TryCast<ThrowWeap>() is { } throwable && throwable.ThrowType == ThrowWeapType.frag_grenade)
+#else
+        if (item is Money) { reason = "currency"; return true; }
+        if (item is ThrowWeap throwable && throwable.ThrowType == ThrowWeapType.frag_grenade)
+#endif
         {
             reason = "frag grenade";
             return true;
@@ -1968,7 +2139,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         {
             foreach (var slotKind in new[] { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster })
             {
+#if SPT5
                 if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<Weapon>() is { } w
+#else
+                if (equipment.GetSlot(slotKind)?.ContainedItem is Weapon w
+#endif
                     && !displaced.Contains(w.Id)
                     && !_postSwapWeapons.Contains(w))
                 {
@@ -1995,7 +2170,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     {
         var slot = equipment.GetSlot(slotKind);
         var root = slot?.ContainedItem;
+#if SPT5
         if (root?.TryCast<CompoundItem>() is not { } compound || compound.Grids == null || compound.Grids.Length == 0)
+#else
+        if (root is not CompoundItem compound || compound.Grids == null || compound.Grids.Length == 0)
+#endif
         {
             if (sb.Length > 0) sb.Append(", ");
             sb.Append($"{label}=none");

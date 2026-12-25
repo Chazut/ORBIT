@@ -2,7 +2,11 @@ using System.Reflection;
 using EFT;
 using HarmonyLib;
 using Orbit.Systems;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -46,6 +50,7 @@ public class DormantBrainThrottlePatch : ModulePatch
     public static System.Exception Finalizer(AICoreAgent<BotLogicDecision> __0, System.Exception __exception)
         => NativeGhostSystem.HandleBrainException(__0, __exception) ? null : __exception;
 }
+#if SPT5
 
 /// <summary>
 /// Official BigBrain 2.x does not patch AICoreAgent.Update, so the throttle sits on the game's method itself.
@@ -70,3 +75,4 @@ public class DormantBrainThrottleDirectPatch : ModulePatch
     public static System.Exception Finalizer(AICoreAgent<BotLogicDecision> __instance, System.Exception __exception)
         => NativeGhostSystem.HandleBrainException(__instance, __exception) ? null : __exception;
 }
+#endif

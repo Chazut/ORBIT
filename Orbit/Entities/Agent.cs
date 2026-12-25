@@ -19,11 +19,13 @@ public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskSc
 {
     internal readonly Orbit.Brain.PatrolMedicalCare PatrolCare = new();
     public bool IsActive;
+#if SPT5
     /// <summary>
     /// Time until which ORBIT holds the bot still after SAIN's combat layer handed it back: no task, no path, no
     /// turning. SAIN often lets go for a moment and takes the bot back; the hold makes that invisible.
     /// </summary>
     public float PostCombatHoldUntil;
+#endif
     internal BaseBrain ManagedBrain;
     public bool IsLeader;
     public Squad Squad;
@@ -47,19 +49,23 @@ public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskSc
     public bool GhostHandsResync;
     internal bool GhostHandsDrawPending;
     internal float GhostHandsRetryAt;
+#if SPT5
     /// <summary>SPT 5.0 [2026-12-09]: a weapon change left at its first step (see GhostHandsRecovery.FinishStuckChange):
     /// when it was first seen, how many times it was pushed through this episode, and the next check.</summary>
     internal float StuckHandsSince = -1f;
     internal int StuckHandsPushes;
     internal float StuckHandsCheckAt;
     internal string StuckHandsKey;
+#endif
 
     // A native weapon transaction can outlive the loot task cancelled by combat.
     internal bool LootHandsPending;
     internal int LootHandsAttempts;
     internal float LootHandsRetryAt;
+#if SPT5
     internal float LootHandsBlockedSince = -1f;
     internal string LootHandsBlockReason;
+#endif
 
     /// <summary>Diagnostic timer for inventory operations preventing sleep, -1 when none.
     /// An expired timer never releases an operation that is still pending.</summary>

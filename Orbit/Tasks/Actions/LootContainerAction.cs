@@ -683,8 +683,15 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
 
     private static bool IsBotScavProfile(Agent agent)
     {
+#if SPT5
         // SPT 5.0 [2026-12-08]: PMC bots report Side Savage, so the role decides.
         return Orbit.Helpers.BotTypeUtils.IsBotScav(agent?.Bot?.Profile);
+#else
+        var profile = agent?.Bot?.Profile;
+        if (profile == null) return false;
+        if (profile.Side != EFT.EPlayerSide.Savage) return false;
+        return !profile.WillBeAPlayerScav();
+#endif
     }
 
     /// <summary>
@@ -953,9 +960,13 @@ internal class BotLootState
         }
 
         var cottageSafe = loot is LootableContainer && AtCottageSafe();
+#if SPT5
         // SPT 5.0 port: a padlocked crate (Pathing Fixes) is opened on arrival by the loot handler.
         if (loot is LootableContainer container && container.DoorState == EDoorState.Locked && !cottageSafe
             && !PadlockBridge.IsPadlocked(container))
+#else
+        if (loot is LootableContainer container && container.DoorState == EDoorState.Locked && !cottageSafe)
+#endif
         {
             Log.Info($"{_agent} BotLootState.Begin: {container.name} is Locked, skipping (squad will blacklist)");
             IsDone = true;
@@ -972,7 +983,9 @@ internal class BotLootState
         // Phase-2 dormant looting: the session runs data-only (no animations, delays or equips) when the
         // agent sleeps. Re-set every session — the same handler serves awake sessions later.
         _brain.DormantMode = _agent.IsDormant;
+#if SPT5
         Log.Info($"LOOT MODE: {_agent} {(_agent.IsDormant ? "data-only (asleep)" : "animated (awake)")} kind={lootKind} target={_location.Target?.name} retry={_inventoryRetries}");
+#endif
 
         // Snapshot cumulative looted value so we can tell at the end whether the bot actually pocketed
         // anything (vs. opening the container and skipping everything because items were below the value
@@ -991,7 +1004,11 @@ internal class BotLootState
                 else
                 {
                     _agent.Bot.SetPose(0.25f);
+#if SPT5
                     Orbit.Looting.LootLook.Face(_agent.Bot, loot.transform.position);
+#else
+                    _agent.Bot.Steering.LookToPoint(loot.transform.position);
+#endif
                 }
             }
             catch (System.Exception e)
@@ -1076,6 +1093,7 @@ internal class BotLootState
             }
         }
         if (!_started) return;
+#if SPT5
 
         // SPT 5.0 fix: a session that began while the bot slept runs data-only (no kneel, no pauses). When the bot
         // woke mid-session it kept taking items that way in front of the player, looting "with its mind". Stop the
@@ -1091,6 +1109,7 @@ internal class BotLootState
             _inventoryRetryAt = Time.time + .5f;
             return;
         }
+#endif
 
         // Pickup can destroy or pool the target. Reconcile a completed transfer before inspecting that
         // target, the watchdog or combat flags, so a successful pickup is not turned into a failure.

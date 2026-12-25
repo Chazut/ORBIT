@@ -1,3 +1,4 @@
+#if SPT5
 using System.Collections.Generic;
 using EFT.Interactive;
 using Orbit.Helpers;
@@ -237,3 +238,4 @@ internal static class DoorwayCentring
 
     private static Vector3 Flat(Vector3 v) => new(v.x, 0f, v.z);
 }
+#endif

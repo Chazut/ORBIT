@@ -30,7 +30,11 @@ internal static class NativeGhostOrders
     internal static Vector3 WayGoal(BotMover mover, Vector3 endpoint, out bool original)
     {
         for (var scope = _goal; scope != null; scope = scope.Parent)
+#if SPT5
             if (Orbit.Helpers.Same.Ref(scope.Mover, mover))
+#else
+            if (ReferenceEquals(scope.Mover, mover))
+#endif
             {
                 original = true;
                 return scope.Target;
@@ -47,11 +51,17 @@ internal static class NativeGhostOrders
         internal string Source;
     }
 
+#if SPT5
     private static readonly Orbit.Helpers.GameTable<BotMover, Order> Orders = new();
 
     // SPT 5.0 (2026-12-14): empty the table in place. Replacing it registered every new table's Clear with GameTables for
     // the rest of the session (16 -> 22 registrations over two chained raids), keeping each old table alive.
     internal static void Clear() => Orders.Clear();
+#else
+    private static ConditionalWeakTable<BotMover, Order> Orders = new();
+
+    internal static void Clear() => Orders = new();
+#endif
     internal static void Forget(BotMover mover) => Orders.Remove(mover);
 
     internal static bool Valid(Vector3 point)
@@ -80,7 +90,11 @@ internal static class NativeGhostOrders
     {
         var path = mover.ActualPathController?.CurPath;
         if (path == null) { Forget(mover); return; }
+#if SPT5
         if (Orders.TryGetValue(mover, out var order) && Orbit.Helpers.Same.Ref(path, order.Path))
+#else
+        if (Orders.TryGetValue(mover, out var order) && ReferenceEquals(path, order.Path))
+#endif
             navigation.Retain(order.Target, path.ReachDist, order.Status, "sleep-" + order.Source);
         else if (path.TargetPoint != null)
             // Unknown author: retain only its explicit path endpoint, never infer a patrol goal.

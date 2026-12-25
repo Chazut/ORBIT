@@ -11,8 +11,10 @@ public partial class MovementSystem
     private const float LedgeLookaheadSprint = 0.75f;
     private const float DetourRadius = 6f;
     private const float DetourBackoffSeconds = 10f;
+#if SPT5
     // A bot this close (horizontally) to the avoided place its refused route runs into is boxed in by it.
     private const float PinnedAtAvoidRadius = 2f;
+#endif
     private static readonly float[] DetourAngles = { 90f, -90f, 45f, -45f, 135f, -135f, 180f };
     private static readonly NavMeshPath DetourFirst = new();
     private static readonly NavMeshPath DetourSecond = new();
@@ -110,7 +112,11 @@ public partial class MovementSystem
         if (OrbitMovementRecovery.OnMeshAt(point)) recovery.Avoid.AddHint(point);
         if (recovery.ShouldReportLedge())
             Log.Warning($"{agent} LEDGE GATE: no step reason={reason} probe={point} position={agent.Position} "
+#if SPT5
                 + $"corner={movement.Path[movement.CurrentCorner]} retry={movement.Retry} {BotGroundPlacement.LastLedgeDetail}");
+#else
+                + $"corner={movement.Path[movement.CurrentCorner]} retry={movement.Retry}");
+#endif
         StopAwakeInput(agent, "ledge");
         var target = movement.Target;
         if (recovery.LedgeRepeated(point))
@@ -158,6 +164,7 @@ public partial class MovementSystem
             // Only a refusal that searched counts as a failed route; repeats inside the backoff do not
             // push the failure history towards the idle-island rescue.
             agent.Movement.Failures.FailedRoute(agent.Position);
+#if SPT5
             // SPT 5.0 [2026-12-10, Streets sweep raid]: a scav pinned 0.6 m from a sniper tarp it could not walk
             // through (an avoided place) had every route refused for the last ~3 min of the raid. Each refusal
             // failed its objective at once, so the idle-island rescue never saw a walk in progress and never
@@ -179,6 +186,7 @@ public partial class MovementSystem
                 stuck.AvoidPinnedAt = Time.time;
                 Log.Info($"{agent} AVOID PINNED: no detour round its own avoided place {point} from {agent.Position}; idle rescue armed");
             }
+#endif
         }
         recovery.RefusedDestination(job.Target);
         agent.Movement.Target = job.Target;

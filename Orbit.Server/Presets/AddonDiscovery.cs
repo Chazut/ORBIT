@@ -109,25 +109,39 @@ public static class AddonDiscovery
         else if (root.TryGetProperty("Maps", out var legacyMaps)) ReadMaps(legacyMaps);
         else if (root.TryGetProperty("BuiltinZones", out _) || root.TryGetProperty("CustomZones", out _))
         {
+#if SPT5
             var id = LegacyMaps.FileIds.FirstOrDefault(id => id.Equals(Path.GetFileNameWithoutExtension(source), StringComparison.OrdinalIgnoreCase))
+#else
+            var id = ZoneStoreService.MapIds.FirstOrDefault(id => id.Equals(Path.GetFileNameWithoutExtension(source), StringComparison.OrdinalIgnoreCase))
+#endif
                 ?? throw new InvalidDataException("A single-map file must use its map ID as its filename.");
+#if SPT5
             maps[id] = zones.NormalizeAddon(LegacyMaps.BaseOf(id), root.GetRawText());
+#else
+            maps[id] = zones.NormalizeAddon(id, root.GetRawText());
+#endif
         }
         else throw new InvalidDataException("Not an ORBIT config, zone pack or preset.");
+#if SPT5
         maps = LegacyMaps.UpgradeZones(maps, config, zones);
+#endif
 
         if (config.HasValue)
         {
             if (!IsConfig(config.Value)) throw new InvalidDataException("No recognized settings in Config.");
+#if SPT5
             var upgraded = JsonNode.Parse(config.Value.GetRawText())!.AsObject();
             LegacyMaps.UpgradeConfig(upgraded);
             config = JsonSerializer.SerializeToElement(upgraded);
+#endif
             ConfigService.NormalizeJson(config.Value.GetRawText());
         }
         var pack = new ZonePackModel { Maps = maps };
         if (root.TryGetProperty("RushPoints", out var rushPoints))
             pack.RushPoints = JsonSerializer.Deserialize<Dictionary<string, List<RushPoint>>>(rushPoints.GetRawText());
+#if SPT5
         LegacyMaps.UpgradeRush(pack);
+#endif
         pack.ValidateRushPoints();
         if (!config.HasValue && maps.Count == 0) throw new InvalidDataException("The addon contains no settings or maps.");
         return new PresetAddon
@@ -143,9 +157,17 @@ public static class AddonDiscovery
             if (value.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Maps must be an object.");
             foreach (var map in value.EnumerateObject())
             {
+#if SPT5
                 var id = LegacyMaps.FileIds.FirstOrDefault(id => id.Equals(map.Name, StringComparison.OrdinalIgnoreCase))
+#else
+                var id = ZoneStoreService.MapIds.FirstOrDefault(id => id.Equals(map.Name, StringComparison.OrdinalIgnoreCase))
+#endif
                     ?? throw new InvalidDataException($"Unknown map '{map.Name}'.");
+#if SPT5
                 maps[id] = zones.NormalizeAddon(LegacyMaps.BaseOf(id), map.Value.GetRawText());
+#else
+                maps[id] = zones.NormalizeAddon(id, map.Value.GetRawText());
+#endif
             }
         }
     }

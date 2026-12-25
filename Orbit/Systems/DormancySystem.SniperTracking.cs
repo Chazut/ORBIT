@@ -44,7 +44,11 @@ public partial class DormancySystem
                 reason = "post-inactive";
             else if (!AwakeSniperTarget(c.Target, c.Observer) || !_gameWorld.AllAlivePlayersList.Contains(c.Target))
                 reason = "target-inactive";
+#if SPT5
             else if (!Orbit.Helpers.Same.Ref(bot.Memory.GoalEnemy, c.Enemy)) reason = "target-changed";
+#else
+            else if (!ReferenceEquals(bot.Memory.GoalEnemy, c.Enemy)) reason = "target-changed";
+#endif
             else if (bot.BotsGroup == null || !bot.BotsGroup.IsEnemy(c.Enemy.Person) || !SniperHostile(bot, c.Target.AIData.BotOwner))
                 reason = "no-longer-hostile";
             else if (!SniperRange(c.Observer, c.Target, out _, out c.Reach)) reason = "out-of-range";

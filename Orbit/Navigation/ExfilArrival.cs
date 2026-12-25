@@ -15,7 +15,11 @@ internal static class ExfilArrival
         public bool HasBounds;
     }
 
+#if SPT5
     private static readonly Orbit.Helpers.GameTable<ExfiltrationPoint, Trigger> Triggers = new();
+#else
+    private static readonly ConditionalWeakTable<ExfiltrationPoint, Trigger> Triggers = new();
+#endif
 
     internal const string WoodsBunkerKey = "591afe0186f77431bd616a11";
     internal static bool RequiresOpenGate(Waypoint location) =>
@@ -37,8 +41,10 @@ internal static class ExfilArrival
         || exfil.Status == EExfiltrationStatus.Hidden
         || exfil.Status == EExfiltrationStatus.AwaitsManualActivation;
 
+#if SPT5
     private const float ApproachArrivalSqr = 1.5f * 1.5f;
 
+#endif
     internal static bool IsInside(Agent agent, Waypoint location)
     {
         if (location?.Target is not ExfiltrationPoint exfil) return false;
@@ -58,6 +64,7 @@ internal static class ExfilArrival
                 trigger.LastBounds = bounds;
                 trigger.HasBounds = true;
             }
+#if SPT5
             if (bounds.Contains(agent.Position)) return true;
             // SPT 5.0 [2026-12-09, Customs ZB-013 on 1.3.5]: a multi-step exit with no NavMesh inside its trigger
             // (`EXFIL NAV: no interior NavMesh point`) is reached only at its approach point, outside the trigger.
@@ -65,6 +72,9 @@ internal static class ExfilArrival
             // RegularMode). The approach point counts as arrival for those exits only; ordinary exits never need it.
             return location.ExfilInteriorPosition == null && Orbit.Systems.MultiStepAccess.IsConditional(exfil)
                 && (agent.Position - location.Position).sqrMagnitude <= ApproachArrivalSqr;
+#else
+            return bounds.Contains(agent.Position);
+#endif
         }
         // Match navigation's trigger bounds. A missing collider still requires the normal 15m arrival radius.
         return (agent.Position - location.Position).sqrMagnitude <= 225f;

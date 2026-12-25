@@ -3,7 +3,11 @@ using Comfort.Common;
 using EFT;
 using HarmonyLib;
 using Orbit.Core;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -11,15 +15,25 @@ internal static class BypassGate
 {
     internal static bool IsManaged(BotOwner bot, BaseBrain brain)
     {
+#if SPT5
         if (bot == null || brain == null || !Orbit.Helpers.Same.Ref(brain, bot.Brain?.BaseBrain)) return false;
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
         return agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot) && Orbit.Helpers.Same.Ref(agent.ManagedBrain, brain)
+#else
+        if (bot == null || brain == null || !ReferenceEquals(brain, bot.Brain?.BaseBrain)) return false;
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        return agent != null && ReferenceEquals(agent.Bot, bot) && ReferenceEquals(agent.ManagedBrain, brain)
+#endif
             && !Api.OrbitBotControl.IsBotExcluded(bot);
     }
 
     public static bool ShouldBypassForOrbitBot(BaseLogicLayerSimple layer)
     {
+#if SPT5
         var roster = OrbitSingleton<BotRoster>.Instance;
+#else
+        var roster = Singleton<BotRoster>.Instance;
+#endif
         return roster != null && roster.IsOrbitActive(layer._owner);
     }
 }
@@ -59,6 +73,7 @@ public class ExfilLayerBypassPatch : ModulePatch
     }
 }
 
+#if SPT5
 /// <summary>
 /// Disables BSG's LootPatrol for ORBIT bots. 4.1 strips the layer by name through BigBrain; 1.3.5 renamed it
 /// ("LootPatrolExtended"), and BigBrain misses layers the game adds after the brain's Activate. Bots ORBIT does not
@@ -81,6 +96,7 @@ public class LootPatrolBypassPatch : ModulePatch
     }
 }
 
+#endif
 /// <summary>Disables BSG's PtrlBirdEye for ORBIT bots — it breaks Goons squad cohesion.</summary>
 public class PtrlBirdEyeBypassPatch : ModulePatch
 {

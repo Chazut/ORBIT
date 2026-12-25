@@ -1,3 +1,4 @@
+#if SPT5
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orbit.Server.Zones;
@@ -210,3 +211,4 @@ public static class LegacyMaps
         ],
     };
 }
+#endif

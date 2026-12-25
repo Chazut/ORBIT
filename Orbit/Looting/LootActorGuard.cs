@@ -12,12 +12,21 @@ internal static class LootActorGuard
     internal static bool IsCurrent(BotOwner bot, Player player)
     {
         if (bot == null || player == null || bot.IsDead || bot.BotState == EBotState.Disposed
+#if SPT5
             || !Orbit.Helpers.Same.Ref(bot.GetPlayer, player) || player.InventoryController == null)
+#else
+            || !ReferenceEquals(bot.GetPlayer, player) || player.InventoryController == null)
+#endif
             return false;
         // Numeric bot IDs and body GameObjects can both be recycled. Ghost intentionally disables
         // the body, so activeInHierarchy and the native AI update state are not lifetime checks.
+#if SPT5
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
         return agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot) && Orbit.Helpers.Same.Ref(agent.Player, player);
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        return agent != null && ReferenceEquals(agent.Bot, bot) && ReferenceEquals(agent.Player, player);
+#endif
     }
 
     internal static void RequireCurrent(BotOwner bot, CancellationToken ct)
@@ -32,8 +41,13 @@ internal static class LootActorGuard
     /// </summary>
     internal static bool OrbitOwnsBody(BotOwner bot)
     {
+#if SPT5
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
         return agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot) && agent.IsActive;
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        return agent != null && ReferenceEquals(agent.Bot, bot) && agent.IsActive;
+#endif
     }
 
     /// <summary>
@@ -48,8 +62,13 @@ internal static class LootActorGuard
 
     internal static Task<T> TrackTransaction<T>(BotOwner bot, Task<T> task)
     {
+#if SPT5
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
         if (agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot)) agent.LootHandler?.TrackInventoryTransaction(task);
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        if (agent != null && ReferenceEquals(agent.Bot, bot)) agent.LootHandler?.TrackInventoryTransaction(task);
+#endif
         return task;
     }
 

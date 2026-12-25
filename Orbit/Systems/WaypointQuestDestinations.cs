@@ -1,19 +1,24 @@
-using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using Comfort.Common;
 using EFT;
 using EFT.Interactive;
 using EFT.Quests;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Orbit.Entities;
 using ServerConfig = Orbit.Helpers.ServerConfig;
 using Orbit.Navigation;
 using Orbit.Quests;
 using Orbit.Sain;
-using SPTushonka.Common.Http;
 using UnityEngine;
+#if SPT5
+using Orbit.Helpers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SPTushonka.Common.Http;
+#else
+using Newtonsoft.Json;
+using SPT.Common.Http;
+#endif
 
 namespace Orbit.Systems;
 
@@ -83,6 +88,7 @@ public partial class WaypointSystem
         }
     }
 
+#if SPT5
     // SPT 5.0: loot spawns after the builtin gather (see WaypointGatherer.CollectLateContainer). Index it from
     // the world start, then once more 20 s later for anything filled or dropped late, a few objects a frame.
     private const float LateLootRescanDelay = 20f;
@@ -151,11 +157,16 @@ public partial class WaypointSystem
             Log.Info($"Loot indexed after the loot spawn (pass {_lateLootScans}): {_lateContainersAdded} containers, {_lateLooseAdded} loose items in total");
     }
 
+#endif
     private void LoadQuestDestinations()
     {
         try
         {
+#if SPT5
             var rows = OrbitJson.Deserialize<List<QuestDestination>>(RequestHandler.GetJson("/orbit/quest-destinations"));
+#else
+            var rows = JsonConvert.DeserializeObject<List<QuestDestination>>(RequestHandler.GetJson("/orbit/quest-destinations"));
+#endif
             foreach (var row in rows)
             {
                 if (row.Maps.Length != 0 && !Array.Exists(row.Maps, m =>
@@ -180,7 +191,11 @@ public partial class WaypointSystem
     {
         var config = ServerConfig.MainObjectives;
         float multiplier = config.BoostActivePlayerQuests ? config.ActivePlayerQuestMultiplier : 1f;
+#if SPT5
         Dictionary<string, List<QuestStatusData>> active = null;
+#else
+        Dictionary<string, List<QuestDataClass>> active = null;
+#endif
         var world = Singleton<GameWorld>.Instance;
         if (multiplier > 1f && world != null)
         {

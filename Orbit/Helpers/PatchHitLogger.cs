@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -74,3 +75,4 @@ internal static class PatchHitLogger
         Log.Warning($"PATCH HITS ({when}): {Hits.Count}/{Names.Count} hit; never hit: {string.Join("; ", missing)}");
     }
 }
+#endif

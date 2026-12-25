@@ -92,9 +92,15 @@ public partial class WaypointSystem
         }
 
         internal bool Valid => Time.time - _started < 5f && _owner.IsLocalKillRoam(_agent, Main)
+#if SPT5
             && Orbit.Helpers.Same.Ref(_squad, _agent.Squad) && _squad.Members.Contains(_agent)
             && Orbit.Helpers.Same.Ref(_previous, _agent.Objective.Location)
             && Orbit.Helpers.Same.Ref(_anchor, _squad.Objective.Location)
+#else
+            && ReferenceEquals(_squad, _agent.Squad) && _squad.Members.Contains(_agent)
+            && ReferenceEquals(_previous, _agent.Objective.Location)
+            && ReferenceEquals(_anchor, _squad.Objective.Location)
+#endif
             && (_agent.Position - Origin).sqrMagnitude < 4f;
 
         public bool Step()

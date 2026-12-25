@@ -125,7 +125,11 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
             // mains anyway).
             if (squad.SainResolutionPending)
             {
+#if SPT5
                 OrbitSingleton<OrbitManager>.Instance?.SquadRegistry?.TryResolvePersonality(squad);
+#else
+                Singleton<OrbitManager>.Instance?.SquadRegistry?.TryResolvePersonality(squad);
+#endif
             }
 
             if (waypointSystem.MainObjectivesPending(squad) && !squad.ExtractRequested)

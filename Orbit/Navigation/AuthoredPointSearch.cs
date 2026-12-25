@@ -95,8 +95,12 @@ internal sealed class AuthoredPointSearch
             _terrainCheck = null;
             if (Physics.Raycast(check + Vector3.up * 64f, Vector3.down, out var surface, 128f,
                     LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore)
+#if SPT5
                 && surface.collider?.TryCast<TerrainCollider>() != null && // SPT 5.0: TryCast, not `is`
                  Mathf.Abs(surface.point.y - check.y) <= 1.25f)
+#else
+                && surface.collider is TerrainCollider && Mathf.Abs(surface.point.y - check.y) <= 1.25f)
+#endif
                 NoteTerrain(check);
             return false;
         }

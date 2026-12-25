@@ -20,7 +20,11 @@ internal sealed partial class BotExclusions
 
     internal bool BlocksSleep(BotOwner bot)
         => !_disposed && Thread.CurrentThread.ManagedThreadId == _thread
+#if SPT5
             && !Orbit.Helpers.Same.Ref(bot, null) && (_entries.ContainsKey(bot) || _sleepRestrictions.ContainsKey(bot));
+#else
+            && !ReferenceEquals(bot, null) && (_entries.ContainsKey(bot) || _sleepRestrictions.ContainsKey(bot));
+#endif
 
     internal bool SetSleepAllowed(BotOwner bot, bool allowed, string source)
     {
@@ -64,7 +68,11 @@ internal sealed partial class BotExclusions
                     continue;
                 }
                 if (_disposed || !_sleepRestrictions.TryGetValue(bot, out var current)
+#if SPT5
                     || !Orbit.Helpers.Same.Ref(current, entry) || _entries.ContainsKey(bot)) continue;
+#else
+                    || !ReferenceEquals(current, entry) || _entries.ContainsKey(bot)) continue;
+#endif
                 entry.Awake = true;
                 Log.Info($"BOT SLEEP: awake bot={bot.ProfileId} control=unchanged");
             }

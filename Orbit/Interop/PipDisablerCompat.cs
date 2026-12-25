@@ -11,7 +11,11 @@ namespace Orbit.Interop;
 internal static class PipDisablerCompat
 {
     internal const string PluginGuid = "com.fiodor.pipdisabler";
+#if SPT5
     private static object _plugin;
+#else
+    private static BaseUnityPlugin _plugin;
+#endif
     private static Func<bool> _active, _freelook;
     private static Func<OpticSight> _optic;
     private static Func<float> _zoom;
@@ -52,7 +56,11 @@ internal static class PipDisablerCompat
     internal static bool TryRead(Player player, out float zoom)
     {
         zoom = 1f;
+#if SPT5
         if (_plugin == null || player == null || !player.IsYourPlayer) return false;
+#else
+        if (_plugin == null || !_plugin.isActiveAndEnabled || player == null || !player.IsYourPlayer) return false;
+#endif
         try
         {
             if (player.HealthController is not { IsAlive: true }

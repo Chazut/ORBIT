@@ -1,3 +1,4 @@
+#if SPT5
 using System.Collections.Generic;
 using EFT.InventoryLogic;
 using Il2CppInterop.Runtime.InteropTypes;
@@ -117,3 +118,4 @@ internal static class Il2Cpp
         return members == null || i < 0 || i >= members.Count ? null : members[i];
     }
 }
+#endif

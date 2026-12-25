@@ -1,3 +1,4 @@
+#if SPT5
 namespace Orbit.Server.Web;
 
 /// <summary>Patch notes shown on the Updates page, newest first. They ship inside the mod, so they show offline. 1.0.0 is
@@ -212,3 +213,4 @@ public static class UpdateNotes
         ]),
     ];
 }
+#endif

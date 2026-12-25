@@ -1,8 +1,10 @@
-using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using EFT;
 using UnityEngine;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -69,11 +71,19 @@ internal static class NativeGhostDiagnostics
             var seen = enemy == null ? -1f : Time.time - enemy.PersonalLastSeenTime;
             Log.Info($"NATIVE GHOST REFUSED: {bot.Profile?.Nickname} [{bot.ProfileId}] reason={reason} role={bot.Profile?.Info?.Settings?.Role}"
                 + $" brain={bot.Brain?.BaseBrain?.ShortName() ?? "none"} brainType={bot.Brain?.BaseBrain?.GetType().FullName ?? "none"}"
+#if SPT5
                 + $" layer={NativeGhostPartisan.Layer(bot) ?? "none"} decision={Il2Cpp.Decision(bot)} state={bot.BotState} bodyActive={bot.gameObject.activeSelf}"
+#else
+                + $" layer={NativeGhostPartisan.Layer(bot) ?? "none"} decision={bot.Brain?.LastDecision} state={bot.BotState} bodyActive={bot.gameObject.activeSelf}"
+#endif
                 + $" human={humanDistance:F1}m group={groupSize} enemy={enemy != null} enemyId={enemy?.Person?.ProfileId ?? "none"} enemyDistance={distance:F1}m visible={enemy?.IsVisible} canShoot={enemy?.CanShoot}"
                 + $" seenAgo={seen:F1}s underFire={bot.Memory?.IsUnderFire} path={bot.Mover?.ActualPathController?.HavePath} position={bot.Position}"
                 + " " + NativeGhostPatrol.Snapshot(bot)
+#if SPT5
                 + (Il2Cpp.Decision(bot) == BotLogicDecision.warnPlayer ? " " + NativeGhostWarning.Snapshot(bot) : "")
+#else
+                + (bot.Brain?.LastDecision == BotLogicDecision.warnPlayer ? " " + NativeGhostWarning.Snapshot(bot) : "")
+#endif
                 + (bot.Profile?.Info?.Settings?.Role == WildSpawnType.marksman
                     ? $" cover={bot.Memory?.IsInCover} prone={bot.GetPlayer?.MovementContext?.IsInPronePose} pose={bot.GetPlayer?.PoseLevel}"
                     : ""));

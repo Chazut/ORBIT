@@ -1,4 +1,3 @@
-using Orbit.Helpers;
 using System;
 using Comfort.Common;
 using Orbit.Navigation;
@@ -6,6 +5,9 @@ using System.Collections.Generic;
 using EFT;
 using UnityEngine;
 using UnityEngine.AI;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -74,7 +76,11 @@ internal static class BotLandingGuard
             if (Time.time >= rejected.Until || rejected.Bot == null || rejected.Bot.IsDead)
             { Rejections.RemoveAt(i); continue; }
             var delta = point - rejected.Point;
+#if SPT5
             if (Orbit.Helpers.Same.Ref(bot, rejected.Bot) && delta.x * delta.x + delta.z * delta.z < 0.75f * 0.75f
+#else
+            if (ReferenceEquals(bot, rejected.Bot) && delta.x * delta.x + delta.z * delta.z < 0.75f * 0.75f
+#endif
                 && Mathf.Abs(delta.y) < 1f) return true;
         }
         return false;
@@ -266,7 +272,11 @@ internal static class BotLandingGuard
         // Require a short route whose entire height stays within the starting floor band.
         if (!NavMesh.CalculatePath(origin, mesh, NavMesh.AllAreas, LocalPath)
             || LocalPath.status != NavMeshPathStatus.PathComplete) return false;
+#if SPT5
         var count = NavMeshCompat.GetCornersNonAlloc(LocalPath, WakeCorners);
+#else
+        var count = LocalPath.GetCornersNonAlloc(WakeCorners);
+#endif
         if (count == 0 || count >= WakeCorners.Length) return false;
         var length = 0f;
         var previous = origin;
@@ -298,7 +308,11 @@ internal static class BotLandingGuard
         // Sleeping rescue placements are checked again at wake, when physics resumes.
         if (bot.gameObject.activeSelf)
         {
+#if SPT5
             Watches.RemoveAll(w => Orbit.Helpers.Same.Ref(w.Bot, bot));
+#else
+            Watches.RemoveAll(w => ReferenceEquals(w.Bot, bot));
+#endif
             Watches.Add(new Watch { Bot = bot, Surface = surface, Landing = landing, From = from, Source = source,
                 Started = Time.time, NextRetry = Time.time + 0.5f, Repath = repath });
         }
@@ -312,7 +326,11 @@ internal static class BotLandingGuard
         // Certify the actual pose again instead of snapping to a stale corner on another floor.
         if (!PrepareWake(bot)) return;
         var landing = bot.GetPlayer.Position;
+#if SPT5
         Watches.RemoveAll(w => Orbit.Helpers.Same.Ref(w.Bot, bot));
+#else
+        Watches.RemoveAll(w => ReferenceEquals(w.Bot, bot));
+#endif
         Watches.Add(new Watch { Bot = bot, Surface = landing, Landing = landing, From = landing, Source = "wake",
             Started = Time.time, NextRetry = Time.time + .5f, Repath = repath });
     }

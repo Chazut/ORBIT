@@ -5,11 +5,15 @@ using System.IO;
 using System.Threading.Tasks;
 using Comfort.Common;
 using EFT;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Orbit.Api;
 using Orbit.Systems;
 using UnityEngine;
+#if SPT5
+using System.Text.Json;
+using System.Text.Json.Serialization;
+#else
+using Newtonsoft.Json;
+#endif
 
 namespace Orbit.Helpers;
 
@@ -258,7 +262,11 @@ internal static class DiagnosticCapture
         // Snapshot contains only detached values. Never read Unity objects from the writer thread.
         _writer = Task.Run(() =>
         {
+#if SPT5
             try { Directory.CreateDirectory(folder); File.WriteAllText(path, OrbitJson.Serialize(data, indented: true)); return "ORBIT diagnostics saved: " + path; }
+#else
+            try { Directory.CreateDirectory(folder); File.WriteAllText(path, JsonConvert.SerializeObject(data, Formatting.Indented)); return "ORBIT diagnostics saved: " + path; }
+#endif
             catch (Exception ex) { return "ORBIT diagnostics could not be saved: " + ex.Message; }
         });
     }

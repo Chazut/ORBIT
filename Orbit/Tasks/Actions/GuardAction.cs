@@ -388,8 +388,16 @@ public class GuardAction(AgentData dataset, MovementSystem movementSystem, float
 
         for (var i = 0; i < job.Count; i++)
         {
+#if SPT5
             var distance = job.Hit[i] ? job.Hits[i].distance : AreaSweepPool.SweepDistance;
             _sortBuffer.Add(new(distance, job.Directions[i]));
+#else
+            var cmd = job.Commands[i];
+            var hit = job.Hits[i];
+
+            var distance = hit.collider == null ? cmd.distance : hit.distance;
+            _sortBuffer.Add(new(distance, cmd.direction));
+#endif
         }
 
         // Drop the lease before making these buffers available to another guard.

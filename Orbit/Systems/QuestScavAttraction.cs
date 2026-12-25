@@ -75,9 +75,17 @@ internal sealed class QuestScavAttraction(string map, float radius)
             || !quest.Template.Conditions.TryGetValue(EQuestStatus.AvailableForFinish, out var objectives)) return;
         foreach (var objective in objectives)
         {
+#if SPT5
             if (objective?.TryCast<ConditionCounterCreator>() is not { } counter || counter.Conditions == null
+#else
+            if (objective is not ConditionCounterCreator counter || counter.Conditions == null
+#endif
                 || !CountsScavKills(counter) || !quest.ProgressCheckers.ContainsKey(counter)
+#if SPT5
                 || !quest.CheckVisibilityStatus(counter) || quest.CompletedConditions?.Contains(counter) == true
+#else
+                || !quest.CheckVisibilityStatus(counter) || quest.CompletedConditions?.Contains(counter.id) == true
+#endif
                 || quest.IsConditionDone(counter)) continue;
             foreach (var condition in counter.Conditions)
                 if (condition is ConditionInZone { zoneIds: { } ids })
@@ -100,10 +108,15 @@ internal sealed class QuestScavAttraction(string map, float radius)
             if (condition is not ConditionKills kill) continue;
             if (!string.Equals(kill.target, "Savage", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(kill.target, "Any", StringComparison.OrdinalIgnoreCase)) return false;
+#if SPT5
             // Pest Control explicitly lists its victims on SPT 5. This pull is shared by
             // assault and assaultGroup patrols, so both roles must qualify.
             if (kill.savageRole is { Length: > 0 } roles
                 && (!Contains(roles, "assault") || !Contains(roles, "assaultGroup"))) return false;
+#else
+            // This attraction is for regular scavs. A task requiring a specific role has its own targets.
+            if (kill.savageRole is { Length: > 0 }) return false;
+#endif
             scavKill = true;
         }
         return scavKill && hasZoneOnMap;

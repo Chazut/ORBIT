@@ -108,14 +108,22 @@ internal sealed class PatrolMedicalCare
         var selector = bot.WeaponManager?.Selector;
         if (_returnAttempts >= 2 || !Ready(agent)
             || !LootActorGuard.IsCurrent(bot, player) || bot.BotState != EBotState.Active || !bot.gameObject.activeInHierarchy
+#if SPT5
             || bot.Medecine.FirstAid.Using || bot.Memory.HaveEnemy || !Same.Ref(hands.Item, _lastAid)
+#else
+            || bot.Medecine.FirstAid.Using || bot.Memory.HaveEnemy || !ReferenceEquals(hands.Item, _lastAid)
+#endif
             || hands.Destroyed || hands.CurrentHandsOperation == null || hands.GetOnUsedCallback() != null
             || selector == null || !selector.IsWeaponReady || selector.IsChanging)
         {
             _idleKit = null;
             return;
         }
+#if SPT5
         if (!Same.Ref(_idleKit, hands) || now < _lastIdleCheck || now - _lastIdleCheck > 2f)
+#else
+        if (!ReferenceEquals(_idleKit, hands) || now < _lastIdleCheck || now - _lastIdleCheck > 2f)
+#endif
         {
             _idleKit = hands;
             _idleSince = now;
@@ -128,7 +136,11 @@ internal sealed class PatrolMedicalCare
         {
             selector.UpdateWeaponsList();
             var slot = selector._mainWeapon;
+#if SPT5
             if (player.Inventory?.Equipment?.GetSlot(slot)?.ContainedItem?.TryCast<Weapon>() == null) return;
+#else
+            if (player.Inventory?.Equipment?.GetSlot(slot)?.ContainedItem is not Weapon) return;
+#endif
             // A request alone never clears OwnsTreatment. ObserveHands checks the real controller.
             var accepted = selector.TryChangeToSlot(slot, true);
             Log.Info($"{agent} patrol medicine redraw: part={_lastPart} slot={slot} accepted={accepted} attempt={_returnAttempts}");
@@ -157,7 +169,11 @@ internal sealed class PatrolMedicalCare
             || InventoryEvents.Any(player.InventoryController);
         if (busy || player.HandsController is IMedsController)
         {
+#if SPT5
             if (!busy && _pendingAid && OwnsTreatment && player.HandsController?.TryCast<Player.MedsController>() is { } hands)
+#else
+            if (!busy && _pendingAid && OwnsTreatment && player.HandsController is Player.MedsController hands)
+#endif
                 CheckWeaponReturn(agent, hands, now);
             else _idleKit = null;
             if (activeBleed) ReportBleed(agent, now, "waiting for safe, free hands");
@@ -199,12 +215,20 @@ internal sealed class PatrolMedicalCare
                 if (!heavy && !light && !fracture && !destroyed && missing <= 0) continue;
                 if (!scanned)
                 {
+#if SPT5
                     Il2Cpp.AcceptableItems<Meds>(player.InventoryController, MedicalLootReserve.Carried, _items);
+#else
+                    player.InventoryController.GetAcceptableItemsNonAlloc<Meds>(MedicalLootReserve.Carried, _items);
+#endif
                     scanned = true;
                 }
                 foreach (var item in _items)
                 {
+#if SPT5
                     if (item?.TryCast<Stimulator>() != null) continue; // Do not inject a buff just because a limb is damaged.
+#else
+                    if (item is Stimulator) continue; // Do not inject a buff just because a limb is damaged.
+#endif
                     var kit = item.MedKitComponent;
                     double available = kit?.HpResource ?? item.StackObjectsCount;
                     if (!(available > 0) || double.IsInfinity(available)) continue;
@@ -276,7 +300,11 @@ internal sealed class PatrolMedicalCare
                 _lastAid = selected;
                 _returnAttempts = 0;
                 _pendingAid = true;
+#if SPT5
                 med.FirstAid.TryApplyToCurrentPart(new Il2CppSystem.Nullable<int>()); // SPT 5.0: a left-out Nullable defaults to null and throws
+#else
+                med.FirstAid.TryApplyToCurrentPart();
+#endif
                 OwnsTreatment = med.FirstAid.Using;
                 if (OwnsTreatment && Surgery.Requested) Surgery.Cancel();
             }
@@ -290,7 +318,11 @@ internal sealed class PatrolMedicalCare
     {
         foreach (var med in _items)
         {
+#if SPT5
             if (med?.TryCast<Stimulator>() is not { } stim || (med.MedKitComponent?.HpResource ?? med.StackObjectsCount) <= 0
+#else
+            if (med is not Stimulator stim || (med.MedKitComponent?.HpResource ?? med.StackObjectsCount) <= 0
+#endif
                 || string.IsNullOrEmpty(med.HealthEffectsComponent.StimulatorBuffs)
                 || !agent.Player.HealthController.CanApplyItem(stim, EBodyPart.Chest)) continue;
             foreach (var buff in med.HealthEffectsComponent.BuffSettings)
@@ -300,7 +332,11 @@ internal sealed class PatrolMedicalCare
                     : buff.BuffType != EStimulatorBuffType.HealthRate || buff.Value <= 0) continue;
                 var stims = agent.Bot.Medecine.Stimulators;
                 stims._stimulator = stim;
+#if SPT5
                 stims.TryApply(false, new Il2CppSystem.Nullable<int>()); // SPT 5.0: a left-out Nullable defaults to null and throws
+#else
+                stims.TryApply();
+#endif
                 if (stims.Using)
                 {
                     OwnsTreatment = true;

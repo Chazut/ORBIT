@@ -31,9 +31,13 @@ internal sealed class GhostWeatherBridge
             var bot = Expression.Parameter(typeof(BotOwner));
             _excluded = Expression.Lambda<Func<BotOwner, bool>>(
                 Expression.Call(enable.GetMethod("IsBotExcluded", new[] { typeof(BotOwner) }), bot), bot).Compile();
+#if SPT5
             // SPT 5.0: the SAIN port made GlobalSettingsClass.Instance a property (4.x: a field).
             var instance = (System.Reflection.MemberInfo)globals.GetField("Instance") ?? globals.GetProperty("Instance");
             var source = Expression.PropertyOrField(Expression.PropertyOrField(Expression.MakeMemberAccess(null, instance), "Look"), "Time");
+#else
+            var source = Expression.PropertyOrField(Expression.PropertyOrField(Expression.Field(null, globals.GetField("Instance")), "Look"), "Time");
+#endif
             var fields = new[] {
                 ("Fog", "FOG_MAXCOEF"), ("MinimumCoefficient", "MIN_COEF"), ("MinimumDistance", "MIN_DIST_METERS"),
                 ("SprinkleThreshold", "RAIN_SRINKLE_THRESH"), ("Sprinkle", "RAIN_SRINKLE_COEF"),

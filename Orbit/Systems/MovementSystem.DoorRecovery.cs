@@ -33,6 +33,7 @@ public partial class MovementSystem
         if (held && !heldBefore)
             Log.Debug($"DOOR RECOVERY: {agent} action=hold reason={reason} state={state} limit={DoorRecoveryWindow.MaximumSeconds:F1}s");
         else if (!held && !expiredBefore && window.Expired)
+#if SPT5
         {
             // SPT 5.0 [2026-12-17, Streets overnight raid]: a PMC closed a barrel mid-animation and its body stayed in
             // DoorInteraction for ~8 min; it cannot walk in that state, so every escape and repath failed. At the
@@ -45,6 +46,9 @@ public partial class MovementSystem
             }
             Log.Info($"DOOR RECOVERY: {agent} action=timeout reason={reason} state={state} limit={DoorRecoveryWindow.MaximumSeconds:F1}s recovery={(released ? "interactions-stopped" : "resumed")}");
         }
+#else
+            Log.Info($"DOOR RECOVERY: {agent} action=timeout reason={reason} state={state} limit={DoorRecoveryWindow.MaximumSeconds:F1}s recovery=resumed");
+#endif
         else if (!held && heldBefore)
             Log.Debug($"DOOR RECOVERY: {agent} action=resume reason=interaction-ended state={state}");
         if (!held) return false;

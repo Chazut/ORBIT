@@ -5,12 +5,17 @@ using System.Reflection;
 using System.Reflection.Emit;
 using EFT;
 using HarmonyLib;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
 // Filter eligibility before BigBrain starts a layer or runs its decision. Keep its priority
 // ordering, transitions and custom wrappers (including those belonging to other mods) intact.
+#if SPT5
 // SPT 5.0 port: SPTushonka's ModulePatch has no transpilers, so this is patched with Harmony directly.
 // The target is BigBrain's managed prefix, so a transpiler still works here (unlike on game methods).
 internal static class ManagedLayerSelectionPatch
@@ -31,6 +36,14 @@ internal static class ManagedLayerSelectionPatch
             transpiler: new HarmonyMethod(typeof(ManagedLayerSelectionPatch), nameof(Transpile)));
     }
 
+#else
+internal sealed class ManagedLayerSelectionPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+        => AccessTools.Method(AccessTools.TypeByName("DrakiaXYZ.BigBrain.Patches.BotBaseBrainUpdatePatch"), "PatchPrefix");
+
+    [PatchTranspiler]
+#endif
     public static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var code = instructions.ToList();
@@ -53,13 +66,22 @@ internal static class ManagedLayerSelectionPatch
         return code;
     }
 
+#if SPT5
     internal static bool IsManagedBrain(object strategy)
+#else
+    private static bool IsManagedBrain(object strategy)
+#endif
         => strategy is BaseBrain brain && BypassGate.IsManaged(brain._owner, brain)
             && (Plugin.TacticalHandoff.For(brain._owner.ProfileId) &
                 (Orbit.Interop.HandoffCapabilities.Encounters | Orbit.Interop.HandoffCapabilities.Recovery)) != 0;
 
+#if SPT5
     internal static bool ShouldUse(AICoreLayer<BotLogicDecision> layer, bool managed)
+#else
+    private static bool ShouldUse(AICoreLayer<BotLogicDecision> layer, bool managed)
+#endif
         => (!managed || layer.GetType().Assembly != typeof(BotOwner).Assembly
+#if SPT5
             || (!Plugin.TacticalHandoff.Standalone && (layer.TryCast<AvoidDangerLayer>() != null || layer.TryCast<BoarAvoidDangerLayer>() != null))) && layer.ShallUseNow();
 }
 
@@ -102,3 +124,7 @@ public class ManagedLayerSelectionDirectPatch : ModulePatch
         return false;
     }
 }
+#else
+            || (!Plugin.TacticalHandoff.Standalone && (layer is AvoidDangerLayer || layer is BoarAvoidDangerLayer))) && layer.ShallUseNow();
+}
+#endif

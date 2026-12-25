@@ -99,6 +99,7 @@ internal sealed class MainObjectiveApproach : IObjectiveWork
                 Remember(_leg); Release(squad, waypoints); _route.Reset();
                 return Retry(squad, waypoints, "route stopped advancing");
             }
+#if SPT5
             // SPT 5.0 [2026-12-17, Lighthouse overnight raid]: a leg that failed short of its point is not a
             // reached leg. Counting it as one re-issued the same leg (a navmesh path through the water-station
             // fence) six times in ~75 s; Retry bounds it and defers the main after three failures.
@@ -107,6 +108,7 @@ internal sealed class MainObjectiveApproach : IObjectiveWork
                 Remember(_leg); Release(squad, waypoints); _route.Reset();
                 return Retry(squad, waypoints, "leg route failed");
             }
+#endif
             Remember(leader.Position); _progress.ReachedLeg();
             Release(squad, waypoints); _route.Reset();
             if (_progress.Stalled(_elapsed)) return Retry(squad, waypoints, "repeated legs without main progress");

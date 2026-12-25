@@ -1,8 +1,10 @@
-using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using EFT;
 using UnityEngine;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -83,7 +85,11 @@ public partial class DormancySystem
         var group = bot.BotsGroup;
         for (var i = 0; group != null && i < group.MembersCount; i++)
         {
+#if SPT5
             var member = Il2Cpp.Member(group, i);
+#else
+            var member = group.Member(i);
+#endif
             if (member != null && !member.IsDead && !SpawnBodyCanWait(member, out reason)) return false;
         }
         return true;
@@ -144,7 +150,11 @@ public partial class DormancySystem
         var group = bot.BotsGroup;
         for (var i = 0; group != null && i < group.MembersCount; i++)
         {
+#if SPT5
             var member = Il2Cpp.Member(group, i);
+#else
+            var member = group.Member(i);
+#endif
             if (member != null && !member.IsDead && !Safe(member)) return false;
         }
         return true;

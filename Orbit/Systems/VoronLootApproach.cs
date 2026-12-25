@@ -44,7 +44,11 @@ internal sealed class VoronLootApproach : IObjectiveWork
     }
 
     internal enum Result { Working, Inside, Failed, Unavailable }
+#if SPT5
     internal bool Owns(Waypoint point) => Orbit.Helpers.Same.Ref(point, _loot);
+#else
+    internal bool Owns(Waypoint point) => ReferenceEquals(point, _loot);
+#endif
     internal static bool Allowed(Agent agent, Door door) => door != null && agent.Squad != null
         && (door.DoorState != EDoorState.Locked || agent.Squad.ForceUnlockDoorIds.Contains(door.GetInstanceID()));
 

@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -99,3 +100,4 @@ public class EmptyMainWeaponPatch : ModulePatch
         return false;
     }
 }
+#endif

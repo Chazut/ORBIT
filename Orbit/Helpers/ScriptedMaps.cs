@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 
 namespace Orbit.Helpers;
@@ -22,3 +23,4 @@ public static class ScriptedMaps
         return false;
     }
 }
+#endif

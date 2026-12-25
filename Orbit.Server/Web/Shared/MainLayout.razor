@@ -21,7 +21,11 @@
             <circle cx="3.2" cy="16" r="1.6" fill="#4FD1C5" />
         </svg>
         <MudText Typo="Typo.h6" Style="letter-spacing: .35em; font-weight: 600;">ORBIT</MudText>
-        <MudText Typo="Typo.caption" Class="ml-n2 mr-3" Style="opacity:.7; align-self:flex-end; margin-bottom:6px">for SPT 5</MudText>
+        @{
+        #if SPT5
+            <MudText Typo="Typo.caption" Class="ml-n2 mr-3" Style="opacity:.7; align-self:flex-end; margin-bottom:6px">for SPT 5</MudText>
+        #endif
+        }
         <PresetPicker />
         <MudSpacer />
         <MudTooltip Text="@($"Undo the last change (Ctrl+Z){(History.UndoCount > 0 ? $", {History.UndoCount} step(s) available" : "")}. Covers every config page and the zone editor.")" Placement="Placement.Bottom">
@@ -87,7 +91,11 @@
             <MudNavLink Href="/orbit/zone-editor" Icon="@Icons.Material.Filled.EditLocationAlt">Zone editor</MudNavLink>
             <MudNavLink Href="/orbit/personalities" Icon="@Icons.Material.Filled.Psychology">Personalities</MudNavLink>
             <MudNavLink Href="/orbit/ghost-mode" Icon="@Orbit.Server.Web.OrbitIcons.Ghost">Ghost Mode</MudNavLink>
-            <MudNavLink Href="/orbit/updates" Icon="@Icons.Material.Filled.SystemUpdateAlt">Updates</MudNavLink>
+            @{
+            #if SPT5
+                <MudNavLink Href="/orbit/updates" Icon="@Icons.Material.Filled.SystemUpdateAlt">Updates</MudNavLink>
+            #endif
+            }
         </MudNavMenu>
     </MudDrawer>
 

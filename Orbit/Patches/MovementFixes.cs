@@ -4,8 +4,12 @@ using Comfort.Common;
 using EFT;
 using HarmonyLib;
 using Orbit.Core;
-using SPTushonka.Reflection.Patching;
 using UnityEngine;
+#if SPT5
+using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -111,10 +115,17 @@ public class MovementContextHumanizePatch : ModulePatch
     }
 
     [PatchPrefix]
+#if SPT5
     public static bool Patch(MovementContext __instance, ref bool __result)
     {
         var bot = __instance._player?.AIData?.BotOwner; // SPT 5.0: fields are interop properties
         var roster = OrbitSingleton<BotRoster>.Instance;
+#else
+    public static bool Patch(Player ____player, ref bool __result)
+    {
+        var bot = ____player?.AIData?.BotOwner;
+        var roster = Singleton<BotRoster>.Instance;
+#endif
         if (bot == null || roster == null || !roster.IsOrbitActive(bot)) return true;
         __result = false;
         return false;
@@ -129,15 +140,23 @@ public class ManualFixedUpdateSkipPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
+#if SPT5
         // SPT 5.0: BotMover.ManualFixedUpdate is inlined on 1.3.5 (CallerCount 0). Its body was MovePlayer() plus the
         // navmesh snap-back; MovePlayer (CallerCount 3) is the part that moves the player, so skip that instead.
         return typeof(BotMover).GetMethod(nameof(BotMover.MovePlayer));
+#else
+        return typeof(BotMover).GetMethod(nameof(BotMover.ManualFixedUpdate));
+#endif
     }
 
     [PatchPrefix]
     public static bool PatchPrefix(BotMover __instance)
     {
+#if SPT5
         return OrbitSingleton<BotRoster>.Instance == null || !OrbitSingleton<BotRoster>.Instance.IsOrbitActive(__instance._owner);
+#else
+        return Singleton<BotRoster>.Instance == null || !Singleton<BotRoster>.Instance.IsOrbitActive(__instance._owner);
+#endif
     }
 }
 

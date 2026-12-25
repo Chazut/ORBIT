@@ -24,8 +24,10 @@ public static class ZoneBotType
         if (role.IsGoon()) return "Goons";
         if (role.IsCultist()) return "Cultist";
         if (role.IsBloodhound()) return "Bloodhound";
+#if SPT5
         if (role.IsBlackDivision()) return "BlackDivision";
         if (role.IsRuaf()) return "RUAF";
+#endif
         if (role == WildSpawnType.exUsec) return "Rogue";
         if (role == WildSpawnType.pmcBot) return "Raider";
         if (BotTypeUtils.IsBoss(role)) return "Boss";

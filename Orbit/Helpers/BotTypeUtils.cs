@@ -30,12 +30,18 @@ public enum BotType
     // Goons (Knight + Big Pipe + Bird Eye) as a unit — all three brains go through the same inventory
     // pipeline, splitting across Boss + Follower in the F12 mask would be confusing.
     Goon = 256,
+#if SPT5
     // SPT 5.0 (game 1.3.5): the game's own Black Division (blackDivision, pmcBotBlackDiv) and RUAF (vsRF, vsRFFight).
     BlackDivision = 512,
     Ruaf = 1024,
+#endif
 
     None = 0,
+#if SPT5
     All = Scav | Pmc | PlayerScav | Raider | Cultist | Boss | Follower | Bloodhound | Goon | BlackDivision | Ruaf,
+#else
+    All = Scav | Pmc | PlayerScav | Raider | Cultist | Boss | Follower | Bloodhound | Goon,
+#endif
 }
 
 /// <summary>
@@ -51,9 +57,13 @@ public enum LootingFaction
     Pmc = 2,
     PlayerScav = 4,
     Goon = 256,
+#if SPT5
     BlackDivision = 512,
     Ruaf = 1024,
     All = Scav | Pmc | PlayerScav | Goon | BlackDivision | Ruaf,
+#else
+    All = Scav | Pmc | PlayerScav | Goon,
+#endif
 }
 
 /// <summary>
@@ -81,8 +91,10 @@ public static class BotTypeUtils
     public static bool HasFollower(this BotType botType) => (botType & BotType.Follower) != 0;
     public static bool HasBloodhound(this BotType botType) => (botType & BotType.Bloodhound) != 0;
     public static bool HasGoon(this BotType botType) => (botType & BotType.Goon) != 0;
+#if SPT5
     public static bool HasBlackDivision(this BotType botType) => (botType & BotType.BlackDivision) != 0;
     public static bool HasRuaf(this BotType botType) => (botType & BotType.Ruaf) != 0;
+#endif
 
     // ── Restricted-enum dispatch ────────────────────────────────────
     // Same bit layout as BotType, so a plain cast forwards to the per-WildSpawnType resolver.
@@ -101,12 +113,14 @@ public static class BotTypeUtils
         // single faction).
         if (botType.IsGoon())
             return enabledTypes.HasGoon();
+#if SPT5
 
         if (botType.IsBlackDivision())
             return enabledTypes.HasBlackDivision();
 
         if (botType.IsRuaf())
             return enabledTypes.HasRuaf();
+#endif
 
         if (IsBoss(botType))
             return enabledTypes.HasBoss();
@@ -152,6 +166,7 @@ public static class BotTypeUtils
     public static bool IsPMC(this WildSpawnType wildSpawnType)
         => wildSpawnType is WildSpawnType.pmcBEAR or WildSpawnType.pmcUSEC;
 
+#if SPT5
     /// <summary>
     /// SPT 5.0 [2026-12-08]: on the scav side. PMC bots report Side Savage on 5.0 (porting guide), so a Savage
     /// profile whose role is pmcUSEC/pmcBEAR is a PMC. Every 4.1 Side check needs this.
@@ -166,6 +181,7 @@ public static class BotTypeUtils
     /// <summary>SPT 5.0 [2026-12-08]: an AI scav: scav side, not a PMC (see <see cref="IsScavSide"/>), not a player scav.</summary>
     public static bool IsBotScav(Profile profile) => IsScavSide(profile) && !profile.WillBeAPlayerScav();
 
+#endif
     public static bool IsScav(this WildSpawnType wildSpawnType)
         => wildSpawnType is WildSpawnType.assault or WildSpawnType.assaultGroup;
 
@@ -173,6 +189,7 @@ public static class BotTypeUtils
     /// The Goons trio: Knight (boss) + Big Pipe + Bird Eye (followers). Treated as a unit by dispatcher rules
     /// — same roaming behaviour, same local-pin opt-in.
     /// </summary>
+#if SPT5
     /// <summary>SPT 5.0: the game's own Black Division (stock spawns on Terminal, Icebreaker and
     /// the Labs variant, spawn mods put them anywhere). Same grouping as SAIN: bossBullyBlackDiv is not Reshala but a
     /// Black Division squad leader (BD callsigns and voices) with 2-4 followerBullyBlackDiv. Wedge is a boss of his own
@@ -191,6 +208,7 @@ public static class BotTypeUtils
             or WildSpawnType.vsRFFight
             or WildSpawnType.vsRFSniper;
 
+#endif
     public static bool IsGoon(this WildSpawnType wildSpawnType)
         => wildSpawnType is WildSpawnType.bossKnight
             or WildSpawnType.followerBigPipe

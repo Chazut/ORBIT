@@ -6,15 +6,28 @@
 
 <PageTitle>ORBIT: Map settings</PageTitle>
 <MudContainer MaxWidth="MaxWidth.Medium">
-    <PageHeader Title="Map settings" OnReset="ResetMap"
-                Description="Override only the values you want for this map. Other values follow global settings. Included in preset configs; Save applies next raid." />
+    @{
+    #if SPT5
+        <PageHeader Title="Map settings" OnReset="ResetMap"
+                    Description="Override only the values you want for this map. Other values follow global settings. Included in preset configs; Save applies next raid." />
+    #else
+        <PageHeader Title="Map settings" OnReset="ResetMap"
+                    Description="Override only the values you want for this map. Other values follow global settings. Rework maps inherit their base map first. Included in preset configs; Save applies next raid." />
+    #endif
+    }
     <MudSelect T="string" Label="Map" @bind-Value="_map" Variant="Variant.Outlined" Class="mb-4">
         @foreach (var map in ZoneStoreService.MapIds)
         {
             <MudSelectItem T="string" Value="@map">@ZoneStoreService.MapLabels[map]</MudSelectItem>
         }
     </MudSelect>
-    <MudText Class="mb-4" Typo="Typo.body2">Inherited values come from the global settings. Reset restores inheritance for this map.</MudText>
+    @{
+    #if SPT5
+        <MudText Class="mb-4" Typo="Typo.body2">Inherited values come from the global settings. Reset restores inheritance for this map.</MudText>
+    #else
+        <MudText Class="mb-4" Typo="Typo.body2">Inherited values come from @InheritanceLabel. Reset restores inheritance for this map.</MudText>
+    #endif
+    }
     @if (ValidationError is { } error)
     {
         <MudAlert Severity="Severity.Warning" Class="mb-4">@error</MudAlert>
@@ -32,8 +45,17 @@
 
 @code {
     private string _map = "bigmap";
+#if !SPT5
+    private string InheritanceLabel => _map.Contains('@') ? ZoneStoreService.MapLabels[ZoneStoreService.BaseMapId(_map)] + ", then global settings" : "global settings";
+#endif
     private MapBehaviorOverride Current => Cfg.MapOverrides.TryGetValue(_map, out var value) ? value : new();
+#if SPT5
     private MapBehaviorOverride Inherited => BehaviorValidation.Global(Cfg);
+#else
+    private MapBehaviorOverride Inherited => _map.Contains('@')
+        ? MapBehaviorOverride.Resolve(Cfg.MapOverrides, ZoneStoreService.BaseMapId(_map), ZoneStoreService.BaseMapId(_map), BehaviorValidation.Global(Cfg))
+        : BehaviorValidation.Global(Cfg);
+#endif
     private string? ValidationError
     {
         get { try { BehaviorValidation.Validate(Cfg); return null; } catch (Exception ex) { return ex.Message; } }

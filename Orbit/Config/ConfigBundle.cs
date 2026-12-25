@@ -1,8 +1,12 @@
-using Orbit.Helpers;
 using System.IO;
 using System.Reflection;
+#if SPT5
+using Orbit.Helpers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+#else
+using Newtonsoft.Json;
+#endif
 
 namespace Orbit.Config;
 
@@ -27,10 +31,17 @@ public class ConfigBundle<T> where T : class
             {
                 Directory.CreateDirectory(parent.FullName);
             }
+#if SPT5
             File.WriteAllText(_filePath, OrbitJson.Serialize(defaultValue, indented: true));
         }
 
         Value = OrbitJson.Deserialize<T>(File.ReadAllText(_filePath));
+#else
+            File.WriteAllText(_filePath, JsonConvert.SerializeObject(defaultValue, Formatting.Indented));
+        }
+
+        Value = JsonConvert.DeserializeObject<T>(File.ReadAllText(_filePath));
+#endif
     }
 
     public T Value { get; private set; }
@@ -47,6 +58,10 @@ public class ConfigBundle<T> where T : class
 
     public void Reload()
     {
+#if SPT5
         Value = _override ?? OrbitJson.Deserialize<T>(File.ReadAllText(_filePath));
+#else
+        Value = _override ?? JsonConvert.DeserializeObject<T>(File.ReadAllText(_filePath));
+#endif
     }
 }

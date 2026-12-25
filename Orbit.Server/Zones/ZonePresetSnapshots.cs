@@ -30,9 +30,11 @@ public partial class ZoneStoreService
         foreach (var custom in model.CustomZones)
             if (!FloorSelection.IsKnown(mapId, custom.FloorId))
                 throw new InvalidDataException($"Unknown custom floor '{custom.FloorId}' on {mapId}.");
+#if SPT5
         // Zones made on 4.1 can list bots of faction mods. Drop those names; the game's own factions stay.
         foreach (var scope in model.BuiltinZones.Values.Cast<ZoneScope>().Concat(model.CustomZones))
             scope.BotTypes = scope.BotTypes?.Where(ZoneBotTypes.Keys.Contains).ToArray();
+#endif
         NormalizeNativeFloors(mapId, model);
         return model;
     }

@@ -21,7 +21,11 @@ internal sealed partial class BotExclusions
 
     private sealed class Identity : IEqualityComparer<BotOwner>
     {
+#if SPT5
         public bool Equals(BotOwner a, BotOwner b) => Orbit.Helpers.Same.Ref(a, b);
+#else
+        public bool Equals(BotOwner a, BotOwner b) => ReferenceEquals(a, b);
+#endif
         public int GetHashCode(BotOwner bot) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bot);
     }
 
@@ -38,7 +42,11 @@ internal sealed partial class BotExclusions
 
     internal bool Contains(BotOwner bot)
         => !_disposed && Thread.CurrentThread.ManagedThreadId == _thread
+#if SPT5
             && !Orbit.Helpers.Same.Ref(bot, null) && _entries.ContainsKey(bot);
+#else
+            && !ReferenceEquals(bot, null) && _entries.ContainsKey(bot);
+#endif
 
     // Only the current eligible brain layer may reattach. Retain its callback while excluded,
     // including when the external mod opted out before the layer was constructed.
@@ -67,7 +75,11 @@ internal sealed partial class BotExclusions
     private Orbit.Entities.Agent OwnedAgent(BotOwner bot)
     {
         var agent = _roster.GetAgent(bot);
+#if SPT5
         return agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot) ? agent : null;
+#else
+        return agent != null && ReferenceEquals(agent.Bot, bot) ? agent : null;
+#endif
     }
 
     internal bool Request(BotOwner bot, string source)
@@ -158,7 +170,11 @@ internal sealed partial class BotExclusions
                 entry.Restoring = true;
                 if (_restorers.TryGetValue(bot, out var restore)) restore();
                 if (!entry.EnableRequested || _disposed || !_entries.TryGetValue(bot, out var current)
+#if SPT5
                     || !Orbit.Helpers.Same.Ref(current, entry)) continue;
+#else
+                    || !ReferenceEquals(current, entry)) continue;
+#endif
                 _entries.Remove(bot);
                 Log.Info($"BOT EXCLUSION: enabled bot={bot.ProfileId} policy=normal");
             }
@@ -187,7 +203,11 @@ internal sealed partial class BotExclusions
 
     internal void Forget(BotOwner bot)
     {
+#if SPT5
         if (Orbit.Helpers.Same.Ref(bot, null)) return;
+#else
+        if (ReferenceEquals(bot, null)) return;
+#endif
         _entries.Remove(bot);
         _restorers.Remove(bot);
         _sleepRestrictions.Remove(bot);

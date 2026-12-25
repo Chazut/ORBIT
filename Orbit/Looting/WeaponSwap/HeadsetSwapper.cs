@@ -77,7 +77,11 @@ public static class HeadsetSwapper
         var profile = bot.Profile;
         if (profile == null) return Outcome.NotApplicable;
         var nick = profile.Nickname ?? "(no-nick)";
+#if SPT5
         var isBotScav = Orbit.Helpers.BotTypeUtils.IsBotScav(profile); // SPT 5.0: PMCs report Side Savage
+#else
+        var isBotScav = profile.Side == EPlayerSide.Savage && !profile.WillBeAPlayerScav();
+#endif
         if (isBotScav) return await TryEquipOnlyAsync(bot, candidate, ct);
 
         var equipment = bot.GetPlayer?.Inventory?.Equipment;

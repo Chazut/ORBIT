@@ -1,4 +1,3 @@
-using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +8,9 @@ using EFT;
 using EFT.Interactive;
 using EFT.InventoryLogic;
 using Orbit.Looting.WeaponSwap;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Looting;
 
@@ -39,7 +41,11 @@ public partial class OrbitLootHandler
             rect.Turned ? ItemRotation.Vertical : ItemRotation.Horizontal));
 
     private static bool CanDropWhole(Item item, InventoryController ic) =>
+#if SPT5
         ic.CanThrow(item) && !(ic?.TryCast<IAntiRMTItemController>() is { } limits && limits.GetItemsOverDiscardLimit(item).Any());
+#else
+        ic.CanThrow(item) && !(ic is IAntiRMTItemController limits && limits.GetItemsOverDiscardLimit(item).Any());
+#endif
 
     private void CheckBackpackCombat(CancellationToken ct)
     {
@@ -54,7 +60,11 @@ public partial class OrbitLootHandler
     {
         var done = new TaskCompletionSource<bool>();
         ic.ThrowItem(item, downDirection: true, callback: r => done.TrySetResult(r.Succeed));
+#if SPT5
         if (!await done.Task || !HasLiveOwner || _player.InventoryController?.Pointer != ic.Pointer || item.Owner?.Pointer == ic.Pointer)
+#else
+        if (!await done.Task || !HasLiveOwner || !ReferenceEquals(_player.InventoryController, ic) || item.Owner == ic)
+#endif
             return false;
         Stats.InventoryValue -= worth;
         Stats.TotalGained = Stats.InventoryValue - Stats.SpawnValue;
@@ -64,10 +74,18 @@ public partial class OrbitLootHandler
     private async Task<OperationResult<IItemOperationResult>> FindCargoPlaceAsync(Item incoming, InventoryController ic, CancellationToken ct)
     {
         // A player can take a loose item during the kneel or move an item while a crate is searched.
+#if SPT5
         if (incoming?.CurrentAddress == null || Orbit.Helpers.Same.Ref(incoming.Owner, ic) || PackNStrapCompat.IsProtected(incoming))
+#else
+        if (incoming?.CurrentAddress == null || ReferenceEquals(incoming.Owner, ic) || PackNStrapCompat.IsProtected(incoming))
+#endif
             return new StringError("Loot source changed");
         if (CurrentTargetKind == LootKind.Item
+#if SPT5
             ? CurrentTarget is not LootItem world || world.Item != incoming || incoming.Owner?.TryCast<InventoryController>() != null
+#else
+            ? CurrentTarget is not LootItem world || world.Item != incoming || incoming.Owner is InventoryController
+#endif
             : _currentSourceRoot == null || !incoming.IsChildOf(_currentSourceRoot))
             return new StringError("Loot left its source");
         var direct = RaidLootPlacement.Find(incoming, ic);
@@ -75,15 +93,25 @@ public partial class OrbitLootHandler
         if (Log.DebugEnabled)
             Log.Debug($"Backpack({Nick}): no direct pickup for {incoming.LocalizedName()}, {DescribeFreeSpace(ic)}");
         if (incoming.CurrentAddress == null || incoming.PinLockState != EItemPinLockState.Free
+#if SPT5
             || incoming.QuestItem || incoming.Owner?.Pointer == ic.Pointer) return direct;
+#else
+            || incoming.QuestItem || incoming.Owner == ic) return direct;
+#endif
 
         var equipment = ic.Inventory.Equipment;
         var bagSlot = equipment.GetSlot(EquipmentSlot.Backpack);
         var vestSlot = equipment.GetSlot(EquipmentSlot.TacticalVest);
         var pocketsSlot = equipment.GetSlot(EquipmentSlot.Pockets);
+#if SPT5
         var bag = bagSlot?.ContainedItem?.TryCast<CompoundItem>(); // SPT 5.0: `as` misses on interop wrappers
         var vest = vestSlot?.ContainedItem?.TryCast<CompoundItem>();
         var pockets = pocketsSlot?.ContainedItem?.TryCast<CompoundItem>();
+#else
+        var bag = bagSlot?.ContainedItem as CompoundItem;
+        var vest = vestSlot?.ContainedItem as CompoundItem;
+        var pockets = pocketsSlot?.ContainedItem as CompoundItem;
+#endif
         // Score all compatible destinations together. A bot with no backpack can
         // still trade ordinary cargo for a better find without touching its kit.
         var candidates = new List<Grid>();
@@ -100,11 +128,21 @@ public partial class OrbitLootHandler
         if (!candidates.Exists(g => CouldFit(g, incoming))) return direct;
         var source = incoming.CurrentAddress;
         var owner = incoming.Owner;
+#if SPT5
         bool StillAvailable() => Orbit.Helpers.Same.Ref(bagSlot?.ContainedItem, bag)
             && Orbit.Helpers.Same.Ref(vestSlot?.ContainedItem, vest)
             && Orbit.Helpers.Same.Ref(pocketsSlot?.ContainedItem, pockets)
+#else
+        bool StillAvailable() => ReferenceEquals(bagSlot?.ContainedItem, bag)
+            && ReferenceEquals(vestSlot?.ContainedItem, vest)
+            && ReferenceEquals(pocketsSlot?.ContainedItem, pockets)
+#endif
             && incoming.CurrentAddress != null && source.Equals(incoming.CurrentAddress)
+#if SPT5
             && Orbit.Helpers.Same.Ref(incoming.Owner, owner) && !PackNStrapCompat.IsProtected(incoming);
+#else
+            && ReferenceEquals(incoming.Owner, owner) && !PackNStrapCompat.IsProtected(incoming);
+#endif
 
         var carried = MagazineReserve.CarriedWeapons(equipment);
         var grids = candidates.ToArray();
@@ -116,25 +154,42 @@ public partial class OrbitLootHandler
             foreach (var resident in grid.Items.ToArray())
             {
                 await LootWorkBudget.Checkpoint(ct);
+#if SPT5
                 if (!StillAvailable() || resident.CurrentAddress?.TryCast<GridItemAddress>() is not { } position || position.Grid != grid) return direct;
+#else
+                if (!StillAvailable() || resident.CurrentAddress is not GridItemAddress position || position.Grid != grid) return direct;
+#endif
                 var pos = position.LocationInGrid;
                 var size = resident.CalculateRotatedSize(pos.r);
                 bool pack = g < bagCount;
                 // Keep hotkey items and essential supplies in place. Never move
                 // cargo between equipment slots during a packing operation.
                 bool movable = resident.PinLockState == EItemPinLockState.Free
+#if SPT5
                     && (pack || (!MagazineReserve.IsEssentialPart(resident, carried) && resident.TryCast<CompoundItem>() == null));
+#else
+                    && (pack || (!MagazineReserve.IsEssentialPart(resident, carried) && resident is not CompoundItem));
+#endif
                 items.Add(resident);
                 entries.Add(new BackpackLayout.Cargo {
                     Original = new BackpackLayout.Rect(g, pos.x, pos.y, size.X, size.Y, pos.r == ItemRotation.Vertical),
                     Movable = movable,
+#if SPT5
                     Allowed = grids.Select(dest => Orbit.Helpers.Same.Ref(dest.ParentItem, grid.ParentItem)
                         && dest.CheckCompatibility(resident)).ToArray(),
+#else
+                    Allowed = Array.ConvertAll(grids, dest => ReferenceEquals(dest.ParentItem, grid.ParentItem)
+                        && dest.CheckCompatibility(resident)),
+#endif
                     DropCost = movable && CanDropWhole(resident, ic) ? CargoValue(resident, carried) : double.PositiveInfinity
                 });
             }
         }
+#if SPT5
         var layout = new BackpackLayout(grids.Select(g => (g.GridWidth, g.GridHeight)).ToArray(), entries);
+#else
+        var layout = new BackpackLayout(Array.ConvertAll(grids, g => (g.GridWidth, g.GridHeight)), entries);
+#endif
         var shape = incoming.CalculateRotatedSize(ItemRotation.Horizontal);
         var value = CargoValue(incoming);
         BackpackLayout.Plan best = null;
@@ -166,7 +221,11 @@ public partial class OrbitLootHandler
                 finally { sorted.Value.RollBack(); }
                 if (fits)
                 {
+#if SPT5
                     var transaction = LootActorGuard.TrackTransaction(_bot, MainThread.Await(ic.TryRunNetworkTransaction(sorted, null)));
+#else
+                    var transaction = LootActorGuard.TrackTransaction(_bot, ic.TryRunNetworkTransaction(sorted, null));
+#endif
                     if (!(await LootActorGuard.AwaitTransaction(transaction, ct)).Succeed) return direct;
                     CheckSession(ct);
                     CheckBackpackCombat(ct);
@@ -193,7 +252,11 @@ public partial class OrbitLootHandler
             if (!StillAvailable() || !AtOriginal(move.Index)) return direct;
             var op = ItemManipulator.Move(items[move.Index], CargoAddress(grids, move.To), ic, true);
             if (!op.Succeeded || op.Value.ItemsDestroyRequired) return direct;
+#if SPT5
             var transaction = LootActorGuard.TrackTransaction(_bot, MainThread.Await(ic.TryRunNetworkTransaction(op, null)));
+#else
+            var transaction = LootActorGuard.TrackTransaction(_bot, ic.TryRunNetworkTransaction(op, null));
+#endif
             if (!(await LootActorGuard.AwaitTransaction(transaction, ct)).Succeed) return direct;
             CheckSession(ct);
             CheckBackpackCombat(ct);

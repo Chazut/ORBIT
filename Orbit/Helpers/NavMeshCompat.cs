@@ -1,3 +1,4 @@
+#if SPT5
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -87,3 +88,4 @@ internal static class NavMeshCompat
         return count;
     }
 }
+#endif

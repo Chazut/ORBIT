@@ -119,9 +119,15 @@ public sealed partial class NativeGhostSystem
     internal static string ActionName(BotLogicDecision decision) => CustomAction(decision) ?? decision.ToString();
 
     internal static void RefreshPeacefulDecision(AICoreStrategy<BotLogicDecision> strategy,
+#if SPT5
         ref Il2CppSystem.Nullable<AICoreActionResult<BotLogicDecision, CoreActionResultParams>> result)
     {
         if (strategy?.TryCast<BaseBrain>() is not { } brain || result == null || !result.HasValue) return;
+#else
+        ref AICoreActionResult<BotLogicDecision, CoreActionResultParams>? result)
+    {
+        if (strategy is not BaseBrain brain || !result.HasValue) return;
+#endif
         var bot = brain._owner;
         if (bot == null || bot.IsDead || bot.Memory?.GoalEnemy != null || bot.Memory?.IsUnderFire == true
             || BodyReason(bot) != null) return;
@@ -132,12 +138,18 @@ public sealed partial class NativeGhostSystem
         // Ask the active layer for its own decision during the normal brain tick, before node execution.
         var fresh = brain.CurLayerInfo.GetDecision();
         if ((int)fresh.Action >= 9000) return;
+#if SPT5
         result = new Il2CppSystem.Nullable<AICoreActionResult<BotLogicDecision, CoreActionResultParams>>(fresh);
+#else
+        result = fresh;
+#endif
         Log.Info($"NATIVE GHOST DECISION: {bot.Profile.Nickname} refreshed stale SAIN action in {NativeGhostPartisan.Layer(bot)} to {fresh.Action}");
     }
+#if SPT5
 
     // 4.1 returned a C# nullable; the 5.0 brain returns an IL2CPP Nullable, and "no decision" is an empty one.
     private static Il2CppSystem.Nullable<AICoreActionResult<BotLogicDecision, CoreActionResultParams>> NoDecision() => new Il2CppSystem.Nullable<AICoreActionResult<BotLogicDecision, CoreActionResultParams>>();
+#endif
 
     internal static bool CanRetainEnemy(BotOwner bot)
         => NativeGhostPartisan.CanRetainEnemy(bot) || NativeGhostIsb.CanRetainEnemy(bot);
@@ -174,7 +186,11 @@ public sealed partial class NativeGhostSystem
         if (!BotHealingFixesCompat.AllowsNativeSleep) return Refuse("bot-healing-fixes-bridge");
         try
         {
+#if SPT5
             var decision = Il2Cpp.Decision(bot);
+#else
+            var decision = bot.Brain.LastDecision;
+#endif
             if (!decision.HasValue) return Refuse("no-decision");
             NativeReloadRecovery.BeforeSleep(bot);
             if (!GhostSleepReadiness.Ready(bot)) return Refuse("hands-not-settled");
@@ -259,8 +275,13 @@ public sealed partial class NativeGhostSystem
             CouldStandBy = bot.StandBy.CanDoStandBy,
             NextDecision = Time.time + (bot.Id & 7) * DecisionInterval / 8f,
             ReportAt = Time.time + 30f + (bot.Id & 15) * .125f,
+#if SPT5
             Decision = Il2Cpp.Decision(bot).HasValue
                 ? CustomAction(Il2Cpp.Decision(bot).Value) ?? Il2Cpp.Decision(bot).Value.ToString() : null,
+#else
+            Decision = bot.Brain.LastDecision.HasValue
+                ? CustomAction(bot.Brain.LastDecision.Value) ?? bot.Brain.LastDecision.Value.ToString() : null,
+#endif
             Navigation = new NativeGhostNavigation(bot, _doors),
             Adapter = NativeGhostAdapters.Resolve(bot),
             Regroup = NativeGhostRegroup.Resolve(bot),
@@ -290,7 +311,11 @@ public sealed partial class NativeGhostSystem
 
     public bool Remove(BotOwner bot)
     {
+#if SPT5
         if (Orbit.Helpers.Same.Ref(bot, null) || !Sleepers.TryGetValue(bot, out var state)) return false;
+#else
+        if (ReferenceEquals(bot, null) || !Sleepers.TryGetValue(bot, out var state)) return false;
+#endif
         PrepareHearingWake(state);
         NativeGhostLoot.Forget(bot);
         NativeGhostCorpse.Forget(bot);
@@ -459,7 +484,11 @@ public sealed partial class NativeGhostSystem
 
     public static bool PreservePathDuringSainCleanup(BotOwner bot, BotMover mover)
     {
+#if SPT5
         if (!OwnsInactiveMovement(bot) || !Orbit.Helpers.Same.Ref(bot.Mover, mover)) return false;
+#else
+        if (!OwnsInactiveMovement(bot) || !ReferenceEquals(bot.Mover, mover)) return false;
+#endif
         var state = Sleepers[bot];
         if (mover.ActualPathController.HavePath)
         {
@@ -548,26 +577,45 @@ public sealed partial class NativeGhostSystem
     }
 
     public static void GuardDecision(AICoreStrategy<BotLogicDecision> strategy,
+#if SPT5
         ref Il2CppSystem.Nullable<AICoreActionResult<BotLogicDecision, CoreActionResultParams>> result)
     {
         if (strategy?.TryCast<BaseBrain>() is not { } brain || brain._owner == null || !Sleepers.TryGetValue(brain._owner, out var state)) return;
         if (result == null || !result.HasValue) return;
+#else
+        ref AICoreActionResult<BotLogicDecision, CoreActionResultParams>? result)
+    {
+        if (strategy is not BaseBrain brain || brain._owner == null || !Sleepers.TryGetValue(brain._owner, out var state)) return;
+        if (!result.HasValue) return;
+#endif
         var decision = result.Value.Action;
         if (decision != BotLogicDecision.deadBody && NativeGhostCorpse.HasPendingTransfer(state.Bot))
         {
             RequestWake(state, "native interaction requires its body: native-corpse-decision-change");
+#if SPT5
             result = NoDecision();
+#else
+            result = null;
+#endif
             return;
         }
         if (decision != BotLogicDecision.goToLootPointNode && NativeGhostLoot.HasPendingTransfer(state.Bot))
         {
             RequestWake(state, "native interaction requires its body: native-loot-decision-change");
+#if SPT5
             result = NoDecision();
+#else
+            result = null;
+#endif
             return;
         }
         if (decision == BotLogicDecision.heal && RetainSimulatedHealing(state))
         {
+#if SPT5
             result = NoDecision();
+#else
+            result = null;
+#endif
             return;
         }
         var customAction = CustomAction(decision);
@@ -600,16 +648,28 @@ public sealed partial class NativeGhostSystem
             RequestWake(state, $"action requires its body: {CustomAction(decision) ?? decision.ToString()}"
                 + (bodyReason != null ? " bodyReason=" + bodyReason : "")
                 + (decision == BotLogicDecision.warnPlayer ? " " + NativeGhostWarning.Snapshot(state.Bot) : ""));
+#if SPT5
             result = NoDecision(); // BigBrain must not start or tick an unsupported action on an inactive body.
+#else
+            result = null; // BigBrain must not start or tick an unsupported action on an inactive body.
+#endif
             return;
         }
         var name = CustomAction(decision) ?? decision.ToString();
+#if SPT5
         if (state.Hearing != null) { result = NoDecision(); return; }
+#else
+        if (state.Hearing != null) { result = null; return; }
+#endif
         if (decision == BotLogicDecision.warnPlayer)
         {
             // Never let BigBrain start/tick the physical warning node on an inactive body.
             // Admission above is read-only: resolve only after the whole group actually sleeps.
+#if SPT5
             result = NoDecision();
+#else
+            result = null;
+#endif
             CancelMoveOrder(state.Bot.Mover);
             state.Bot.Mover.ActualPathController.Stop();
             state.Bot.Mover.IsMoving = false;
@@ -679,7 +739,11 @@ public sealed partial class NativeGhostSystem
             var huntTravel = state.UpdateHunt != null && state.Hearing == null
                 && NativeGhostHuntProgress.IsTravel(state.Decision) && state.Navigation.HasOrder
                 && bot.Memory?.GoalEnemy == null && bot.Memory?.IsUnderFire != true
+#if SPT5
                 && (mover.Sprinting && !mover.NoSprint || mover.MoveSpeed > 0f);
+#else
+                && (mover.Sprinting && !mover.NoSprint || mover.DestMoveSpeed > 0f);
+#endif
             if (state.HuntProgress.Update(huntTravel, state.Navigation.HasRouteFailure))
             {
                 RequestWake(state, $"hunt movement stalled for {state.HuntProgress.StalledSeconds:F0}s despite local recovery: {state.Navigation.Summary}");
@@ -711,7 +775,11 @@ public sealed partial class NativeGhostSystem
                 state.Stamina = Mathf.Min(14f, state.Stamina + dt * 14f / 22f);
                 if (state.Stamina >= 8.4f) state.Exhausted = false;
             }
+#if SPT5
             var speed = state.Hearing != null ? WalkSpeed : sprint ? SprintSpeed : WalkSpeed * Mathf.Clamp(mover.MoveSpeed, 0f, 1f);
+#else
+            var speed = state.Hearing != null ? WalkSpeed : sprint ? SprintSpeed : WalkSpeed * Mathf.Clamp(mover.DestMoveSpeed, 0f, 1f);
+#endif
             if (state.Hearing == null && !sprint && mover.TargetPose < 0.5f) speed *= 0.55f;
             var budget = speed * dt;
             for (var i = 0; i < 16 && path.HavePath && budget > 0f; i++)
@@ -725,7 +793,11 @@ public sealed partial class NativeGhostSystem
                 var sampled = NavMesh.SamplePosition(next, out var hit, 0.75f, NavMesh.AllAreas);
                 var edgeHit = default(NavMeshHit);
                 var blocked = danger ? "danger-zone" : !sampled ? "off-navmesh"
+#if SPT5
                     : NavMeshCompat.Raycast(from, hit.position, out edgeHit, NavMesh.AllAreas) ? "navmesh-edge"
+#else
+                    : NavMesh.Raycast(from, hit.position, out edgeHit, NavMesh.AllAreas) ? "navmesh-edge"
+#endif
                     : (hit.position - from).sqrMagnitude < 0.000001f && distance > 0.1f ? "no-navmesh-progress" : null;
                 if (blocked != null)
                 {

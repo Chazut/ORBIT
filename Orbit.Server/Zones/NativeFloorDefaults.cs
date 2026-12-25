@@ -38,6 +38,21 @@ public static class NativeFloorDefaults
         },
         ["Interchange"] = new()
         {
+#if !SPT5
+            ["ZoneCenter"] = "3rd-floor",
+            ["ZoneCenterBot"] = "2nd-floor|3rd-floor",
+            ["ZoneGoshan"] = "2nd-floor",
+            ["ZoneIDEA"] = "2nd-floor",
+            ["ZoneIDEAPark"] = "base",
+            ["ZoneOLI"] = "base|2nd-floor",
+            ["ZoneOLIPark"] = "base",
+            ["ZonePowerStation"] = "base",
+            ["ZoneRoad"] = "base",
+            ["ZoneTrucks"] = "base|2nd-floor",
+        },
+        ["Interchange@rework"] = new()
+        {
+#endif
             ["ZoneBearCamp"] = "base",
             ["ZoneCenter"] = "3rd-floor",
             ["ZoneCenterBot"] = "2nd-floor|3rd-floor",
@@ -63,6 +78,28 @@ public static class NativeFloorDefaults
         {
         },
         ["Lighthouse"] = new()
+#if !SPT5
+        {
+            ["Zone_Blockpost"] = "base",
+            ["Zone_Bridge"] = "base",
+            ["Zone_Chalet"] = "base",
+            ["Zone_Containers"] = "base",
+            ["Zone_DestroyedHouse"] = "base",
+            ["Zone_Hellicopter"] = "base",
+            ["Zone_Island"] = "base",
+            ["Zone_LongRoad"] = "base",
+            ["Zone_Rocks"] = "base",
+            ["Zone_RoofBeach"] = "base",
+            ["Zone_RoofContainers"] = "base",
+            ["Zone_RoofRocks"] = "base",
+            ["Zone_SniperPeak"] = "base",
+            ["Zone_TreatmentBeach"] = "base",
+            ["Zone_TreatmentContainers"] = "base",
+            ["Zone_TreatmentRocks"] = "base",
+            ["Zone_Village"] = "base",
+        },
+        ["Lighthouse@rework"] = new()
+#endif
         {
             ["Zone_Blockpost"] = "base",
             ["Zone_Bridge"] = "base",

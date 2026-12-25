@@ -1,38 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- SPT 5.0 port: the Fika transport, built for BepInEx 6 IL2CPP on .NET 10 against Fika.Core 3.0.0 from the
-       SPT 5.0 install (BepInEx/plugins/Fika) and a reference pass of ORBIT.dll. It ships only as bytes embedded
-       in ORBIT.dll (see Orbit/Orbit.csproj, BuildEmbeddedFika). The 4.1 project is kept as Orbit.Fika.csproj.41. -->
+  <Import Project="..\Orbit.Client.props" />
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>ORBIT.Fika.Integration</AssemblyName>
-    <Nullable>disable</Nullable>
-    <LangVersion>latest</LangVersion>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <DebugType>none</DebugType>
-    <Deterministic>true</Deterministic>
-    <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
-    <SPTPath Condition="'$(SPTPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\spt-path.txt')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\spt-path.txt').Trim())</SPTPath>
-    <BepInEx>$(SPTPath)\BepInEx</BepInEx>
-    <MainAssemblyPath Condition="'$(MainAssemblyPath)' == ''">$(MSBuildProjectDirectory)/../Orbit/bin/$(Configuration)/ORBIT.dll</MainAssemblyPath>
+    <MainAssemblyPath Condition="'$(MainAssemblyPath)' == ''">$(MSBuildProjectDirectory)\..\Orbit\$(BaseOutputPath)$(Configuration)\ORBIT.dll</MainAssemblyPath>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="ORBIT" HintPath="$(MainAssemblyPath)" Private="false" />
-    <Reference Include="$(BepInEx)\plugins\Fika\Fika.Core.dll" Private="false" />
-    <Reference Include="$(BepInEx)\core\BepInEx.Core.dll" Private="false" />
-    <Reference Include="$(BepInEx)\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
-    <Reference Include="$(BepInEx)\core\Il2CppInterop.Runtime.dll" Private="false" />
-    <Reference Include="$(BepInEx)\core\Il2CppInterop.Common.dll" Private="false" />
-    <Reference Include="$(BepInEx)\core\0Harmony.dll" Private="false" />
-    <Reference Include="$(BepInEx)\plugins\DrakiaXYZ-BigBrain.dll" Private="false" />
-    <Reference Include="$(BepInEx)\plugins\sptushonka\SPTushonka.Common.dll" Private="false" />
-    <Reference Include="$(BepInEx)\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
-    <Reference Include="$(BepInEx)\interop\*.dll" Exclude="$(BepInEx)\interop\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="Fika.Core" HintPath="$(FikaRef)" Private="false" />
   </ItemGroup>
-  <Target Name="NeedsFika" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(BepInEx)\plugins\Fika\Fika.Core.dll')">
-    <Error Text="Fika.Core.dll not found in $(BepInEx)\plugins\Fika. Install Fika for SPT 5.0 into the SPT folder in spt-path.txt." />
+  <Target Name="NeedsFika" BeforeTargets="PrepareForBuild" Condition="'$(FikaRef)' == ''">
+    <Error Text="Set -p:FikaRef to the Fika.Core.dll for SPT $(SPTVersion)." />
   </Target>
 </Project>

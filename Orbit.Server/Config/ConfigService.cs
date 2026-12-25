@@ -85,7 +85,9 @@ public class ConfigService(ISptLogger<ConfigService> logger)
             ?? throw new InvalidDataException("The config must be a JSON object.");
         if (supplied["config_version"] is { } version && version.GetValue<int>() > new OrbitServerConfig().ConfigVersion)
             throw new InvalidDataException("This config requires a newer ORBIT version.");
+#if SPT5
         LegacyMaps.UpgradeConfig(supplied);
+#endif
         // Map ids are dynamic keys; their nullable leaves explicitly mean inheritance.
         if (supplied.TryGetPropertyValue("map_overrides", out var maps))
         {
@@ -112,6 +114,9 @@ public class ConfigService(ISptLogger<ConfigService> logger)
         if (upgradeSniper) Orbit.Settings.SniperDefaults.AddTo(parsed.Rush.Maps);
         parsed.Rush.SniperCatalogueVersion = 1;
         BehaviorValidation.Validate(parsed);
+#if !SPT5
+        Orbit.Settings.RushDefaults.SeedCustomsBackport(parsed.Rush.Maps);
+#endif
         parsed.ConfigVersion = new OrbitServerConfig().ConfigVersion;
         return JsonSerializer.Serialize(parsed, _jsonOptions);
 

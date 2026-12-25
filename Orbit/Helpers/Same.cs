@@ -1,3 +1,4 @@
+#if SPT5
 using System.Runtime.CompilerServices;
 using Il2CppInterop.Runtime.InteropTypes;
 
@@ -12,3 +13,4 @@ internal static class Same
     internal static bool Ref(object a, object b)
         => a is Il2CppObjectBase x && b is Il2CppObjectBase y ? x.Pointer == y.Pointer : ReferenceEquals(a, b);
 }
+#endif

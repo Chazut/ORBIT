@@ -54,11 +54,14 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         Log.Debug($"Quest POIs collected: {collection.Count - beforeQuest}");
 
         var beforeContainer = collection.Count;
+#if SPT5
         int unspawned = 0;
+#endif
         foreach (var container in Object.FindObjectsOfType<LootableContainer>())
         {
             if (container.transform == null || !container.enabled || container.Template == null)
                 continue;
+#if SPT5
 
             // SPT 5.0: only containers the loot spawner filled get LootableContainer.Init(ItemController); SPT 5.0
             // draws containers per group, so the rest have no ItemOwner (and 1.3.5 may disable them). Bots walked to
@@ -68,6 +71,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
                 unspawned++;
                 continue;
             }
+#endif
 
             if (registerLandedAirdrop != null && container.GetComponentInParent<AirdropSynchronizableObject>() is { } drop)
             {
@@ -79,11 +83,15 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
                 }
                 continue;
             }
+#if SPT5
             _seenLoot.Add(container.GetInstanceID());
+#endif
             ValidateAndAddWaypoint(collection, WaypointCategory.ContainerLoot, container.name, container.transform.position, target: container);
         }
         Log.Debug($"ContainerLoot POIs collected: {collection.Count - beforeContainer}");
+#if SPT5
         if (unspawned > 0) Log.Info($"ContainerLoot: {unspawned} containers have no loot yet (no ItemOwner); filled ones are indexed after the loot spawn");
+#endif
 
         var beforeLoose = collection.Count;
         var lootItemsSeen = 0;
@@ -101,7 +109,9 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
                 continue;
             }
 
+#if SPT5
             _seenLoot.Add(lootItem.GetInstanceID());
+#endif
             ValidateAndAddWaypoint(collection, WaypointCategory.LooseLoot, lootItem.name, lootItem.transform.position, target: lootItem);
         }
         Log.Debug($"LooseLoot POIs collected: {collection.Count - beforeLoose} (LootItem objects scanned: {lootItemsSeen}, skipped quest: {lootItemsSkippedQuest})");
@@ -161,6 +171,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
             {
                 if (collection.Count == before && ExfilNavigation.TryApproachPoint(exfil.Point, out var approach))
                     collection.Add(CreateBuiltinWaypoint(WaypointCategory.Exfil, exfil.Point.name, approach, exfil.Point));
+#if SPT5
                 var lostBounds = "";
                 if (collection.Count == before && exfilCollider != null)
                 {
@@ -171,6 +182,9 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
                     lostBounds = $" trigger={b.min}..{b.max} nearestNavMesh={nearest}";
                 }
                 Log.Info($"EXFIL NAV: {exfil.Point.name} no interior NavMesh point; approach={(collection.Count > before ? collection[collection.Count - 1].Position.ToString() : "unavailable")}{lostBounds}");
+#else
+                Log.Info($"EXFIL NAV: {exfil.Point.name} no interior NavMesh point; approach={(collection.Count > before ? collection[collection.Count - 1].Position.ToString() : "unavailable")}");
+#endif
             }
         }
 
@@ -182,6 +196,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
     }
 
     internal bool NewQuestTrigger(TriggerWithId trigger) => trigger != null && !_seenQuestTriggers.Contains(trigger.GetInstanceID());
+#if SPT5
 
     // SPT 5.0: the builtin pass runs before the loot spawn, so it finds no filled container (ItemOwner is set by
     // LootableContainer.Init when the spawner fills it) and no loose LootItem. WaypointSystem.UpdateLateLoot indexes
@@ -207,6 +222,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         ValidateAndAddWaypoint(_lateLootScratch, WaypointCategory.LooseLoot, item.name, item.transform.position, target: item);
         return _lateLootScratch.Count > 0 ? _lateLootScratch[0] : null;
     }
+#endif
 
     internal Waypoint CollectQuestItem(LootItem loot)
     {
@@ -335,6 +351,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         else
         {
             Log.Debug($"Skipping Waypoint({category}, {name}, {position}), too far from navmesh");
+#if SPT5
             // Loot with no NavMesh under it yet: a room behind a locked door gets its floor only when the door opens
             // (Pathing Fixes' room floors, carved or linked doorways). Keep it for RetryOffMesh instead of dropping it.
             if (category is WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot && target != null)
@@ -371,6 +388,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
                 continue;
             }
             _offMeshCursor++;
+#endif
         }
     }
 
@@ -500,7 +518,11 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         // ExfiltrationPoint.Id is empty in SPT 4.0 (BSG API change), so the original MongoID-based equality
         // would collapse every exfil on the map into a single deduped entry. Dedupe on the component
         // reference instead — each ExfiltrationPoint is a unique MonoBehaviour.
+#if SPT5
         public bool Equals(Exfil other) => Orbit.Helpers.Same.Ref(Point, other.Point);
+#else
+        public bool Equals(Exfil other) => ReferenceEquals(Point, other.Point);
+#endif
 
         public override bool Equals(object obj) => obj is Exfil other && Equals(other);
 

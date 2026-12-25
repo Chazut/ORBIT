@@ -13,8 +13,12 @@
         <OrbitSwitch @bind-Value="Cfg.Loot.LootScav" Label="Scavs loot" />
         <OrbitSwitch @bind-Value="Cfg.Loot.LootPlayerScav" Label="PlayerScavs loot" />
         <OrbitSwitch @bind-Value="Cfg.Loot.LootGoons" Label="Goons loot" />
-        <OrbitSwitch @bind-Value="Cfg.Loot.LootBlackDivision" Label="Black Division loot" />
-        <OrbitSwitch @bind-Value="Cfg.Loot.LootRuaf" Label="RUAF loot" />
+        @{
+        #if SPT5
+            <OrbitSwitch @bind-Value="Cfg.Loot.LootBlackDivision" Label="Black Division loot" />
+            <OrbitSwitch @bind-Value="Cfg.Loot.LootRuaf" Label="RUAF loot" />
+        #endif
+        }
     </SettingsCard>
 
     <SettingsCard Title="Loot rules" OnReset="ResetLootRules">
@@ -48,8 +52,10 @@
         Cfg.Loot.LootScav = d.LootScav;
         Cfg.Loot.LootPlayerScav = d.LootPlayerScav;
         Cfg.Loot.LootGoons = d.LootGoons;
+#if SPT5
         Cfg.Loot.LootBlackDivision = d.LootBlackDivision;
         Cfg.Loot.LootRuaf = d.LootRuaf;
+#endif
     }
 
     private void ResetLootRules()

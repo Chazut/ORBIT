@@ -164,7 +164,11 @@ internal static class AwakeVisionDiagnostics
         var manager = world == null ? null : world.GetComponent(_managerType);
         if (Read(manager, "Bots") is not IDictionary bots) return "sain=unavailable registry";
         var component = bots[bot.ProfileId];
+#if SPT5
         if (!Orbit.Helpers.Same.Ref(Read(component, "BotOwner"), bot)) return "sain=unavailable owner";
+#else
+        if (!ReferenceEquals(Read(component, "BotOwner"), bot)) return "sain=unavailable owner";
+#endif
         var controller = Read(component, "EnemyController");
         var enemies = Read(controller, "Enemies") as IDictionary;
         var target = enemies?[enemyId];

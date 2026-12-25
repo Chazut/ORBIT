@@ -31,6 +31,7 @@ public partial class OrbitLootHandler
         throw new LootInventoryBusyException(reason);
     }
 
+#if SPT5
     // SPT 5.0 [2026-12-08]: a sweep starts the next container a few frames after the last one closed, while the
     // last move is still settling. Aborting there cost a retry of several seconds (13 of 81 stops in a Customs
     // raid ended "inventory-pending" with nothing searched). Wait up to this long for it first.
@@ -46,6 +47,7 @@ public partial class OrbitLootHandler
         EnsureInventoryAvailable(ct);
     }
 
+#endif
     // A draw can begin during the reveal delay. Keep the current queue entry and
     // its pickup roll. Never keep a simulated operation across an inventory change.
     private async ValueTask<bool> ReadyForCorpseTransferAsync(Item item, CancellationToken ct, bool optionalRig = false)
@@ -64,7 +66,11 @@ public partial class OrbitLootHandler
             await Task.Delay(50, ct);
             CheckSession(ct);
             LootActorGuard.RequireOrbitOwned(_bot, ct);
+#if SPT5
             if (!Same.Ref(CurrentTarget, corpse) || !Same.Ref(_player.InventoryController, inventory)
+#else
+            if (!ReferenceEquals(CurrentTarget, corpse) || !ReferenceEquals(_player.InventoryController, inventory)
+#endif
                 || _bot.Memory?.HaveEnemy == true || _bot.Memory?.IsUnderFire == true)
                 throw new OperationCanceledException(ct);
             if (item.CurrentAddress == null || _currentSourceRoot == null || !item.IsChildOf(_currentSourceRoot)) return false;

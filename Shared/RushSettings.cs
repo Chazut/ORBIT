@@ -31,7 +31,12 @@ public sealed class RushSettings
     {
         foreach (var pair in Maps)
             if (string.Equals(pair.Key, map, StringComparison.OrdinalIgnoreCase)) return pair.Value;
+#if SPT5
         return new List<RushPoint>();
+#else
+        var at = map.IndexOf('@');
+        return at >= 0 ? Points(map.Substring(0, at)) : new List<RushPoint>();
+#endif
     }
     public bool Allows(string category) => Enabled && category == "PMC";
     public void Validate()
@@ -44,7 +49,12 @@ public sealed class RushSettings
         MapBehaviorOverride.Range(SniperDisengageDistance, 50, 200, "Sniper close threat distance");
         foreach (var s in new[] { Timmy, Cautious, Average, Aggressive, VeryAggressive })
             (s ?? throw new ArgumentException("Rush styles must be objects.")).Validate();
+#if SPT5
         if (Maps == null || Maps.Count > 40)
+#else
+        // The automatic copy must also fit an older catalogue already at the 40-map limit.
+        if (Maps == null || Maps.Count > (Maps.ContainsKey(CustomsBackport.Key) ? 41 : 40))
+#endif
             throw new ArgumentException("Invalid rush map catalogue.");
         foreach (var map in Maps)
         {

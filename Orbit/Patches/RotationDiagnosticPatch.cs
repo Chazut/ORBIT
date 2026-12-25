@@ -8,8 +8,12 @@ using HarmonyLib;
 using Orbit.Core;
 using Orbit.Helpers;
 using Orbit.Systems;
-using SPTushonka.Reflection.Patching;
 using UnityEngine;
+#if SPT5
+using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -50,8 +54,13 @@ internal static class RotationDiagnostics
     private static readonly RotationProbeWindow Gate = new();
     private static readonly Dictionary<string, Observation> Samples = new();
     private static readonly HashSet<MethodBase> Methods = new();
+#if SPT5
     private static readonly MemberInfo RawRotation = GameField.Find(typeof(MovementContext), "_rotation");
     private static readonly MemberInfo BlockSteering = GameField.Find(typeof(BotSteering), "_blockSteering");
+#else
+    private static readonly FieldInfo RawRotation = AccessTools.Field(typeof(MovementContext), "_rotation");
+    private static readonly FieldInfo BlockSteering = AccessTools.Field(typeof(BotSteering), "_blockSteering");
+#endif
     private static bool _error, _owners;
 
     internal static void Clear()
@@ -103,10 +112,19 @@ internal static class RotationDiagnostics
             if (!Gate.Report(window, Time.time, Time.frameCount)) return;
             Samples.TryGetValue(player.ProfileId, out var sample);
             var context = player.MovementContext;
+#if SPT5
             var raw = RawRotation == null ? null : GameField.Get(RawRotation, context);
             var block = bot.Steering == null ? null : BlockSteering == null ? null : GameField.Get(BlockSteering, bot.Steering);
+#else
+            var raw = RawRotation?.GetValue(context);
+            var block = bot.Steering == null ? null : BlockSteering?.GetValue(bot.Steering);
+#endif
             var layer = bot.Brain?.BaseBrain?.CurLayerInfo?.Name();
+#if SPT5
             var orbit = OrbitSingleton<BotRoster>.Instance?.IsOrbitActive(bot) ?? false;
+#else
+            var orbit = Singleton<BotRoster>.Instance?.IsOrbitActive(bot) ?? false;
+#endif
             var age = sample == null ? -1f : Time.time - sample.Time;
             Log.Debug($"ROTATION PROBE: id={player.ProfileId} name={player.Profile.Nickname} role={player.Profile.Info.Settings.Role} layer={layer} orbit={orbit} state={player.CurrentManagedState?.GetType().FullName} rotation={player.Rotation} raw={raw} yaw={player.Transform.rotation.eulerAngles.y:F1} look={player.LookDirection} spirit={player.Spirit?.IsActive} steering={bot.Steering?.GetType().Name}/{bot.Steering?.SteeringMode} speed={bot.Steering?.Speed} blocked={block} target={bot.Steering?.LookDirection} paused={bot.Mover?.Pause} moving={bot.Mover?.IsMoving} mover={bot.Mover?.CurrentState} requestAge={age:F1} request={sample?.Requested} before={sample?.Before} after={sample?.After} original={sample?.Original}");
             if (!_owners)

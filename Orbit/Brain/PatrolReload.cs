@@ -1,3 +1,4 @@
+#if SPT5
 using EFT;
 using Orbit.Entities;
 using Orbit.Helpers;
@@ -71,3 +72,4 @@ internal static class PatrolReload
         Log.Debug($"PATROL RELOAD: {agent} loaded={loaded}/{capacity} with={(found != null ? $"magazine {found.Count}" : $"{rounds.Count} loose stacks")}");
     }
 }
+#endif

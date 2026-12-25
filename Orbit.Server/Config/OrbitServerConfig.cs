@@ -55,7 +55,9 @@ public class GhostModeConfig
     public bool GhostFightSounds { get; set; } = true;
 
     // A disabled type keeps its squad awake without changing who controls the bots.
+#if SPT5
     [System.Text.Json.Serialization.JsonObjectCreationHandling(System.Text.Json.Serialization.JsonObjectCreationHandling.Populate)]
+#endif
     public Dictionary<string, bool> AllowGhostByType { get; set; } = Orbit.Settings.GhostBotTypes.Defaults();
 
     // For eligible types, ON uses the shorter sleep distance and skips the awake minimum.
@@ -67,8 +69,10 @@ public class GhostModeConfig
     public bool DormantCultists { get; set; } = true;
     public bool DormantRaiders { get; set; } = true;
     public bool DormantBloodhounds { get; set; } = true;
+#if SPT5
     public bool DormantBlackDivision { get; set; } = true;
     public bool DormantRuaf { get; set; } = true;
+#endif
     public bool DormantOthers { get; set; } = true;
     // ON (default): no population floor at all, far from every human the whole map may sleep.
     // OFF: MinAwakeBots standard-policy bots stay awake as a permanent "real world" backdrop.
@@ -92,6 +96,10 @@ public class GhostModeConfig
     public float GhostHearingPlayersSuppressedRange { get; set; } = 120f;
     public float GhostHearingVanillaRange { get; set; } = 200f;
     public float GhostHearingVanillaSuppressedRange { get; set; } = 80f;
+#if !SPT5
+    public float GhostHearingFactionsRange { get; set; } = 350f;
+    public float GhostHearingFactionsSuppressedRange { get; set; } = 120f;
+#endif
     public int GhostHearingMinShots { get; set; } = 4;
     public float GhostHearingCooldownSeconds { get; set; } = 150f;
     public float GhostHearingMemorySeconds { get; set; } = 45f;
@@ -110,7 +118,14 @@ public class GhostModeConfig
     public int GhostHearingRaidersPct { get; set; } = 50;
     public int GhostHearingRoguesPct { get; set; } = 50;
     public int GhostHearingBloodhoundsPct { get; set; } = 50;
+#if SPT5
     public int GhostHearingRuafPct { get; set; } = 50;
+#else
+    public int GhostHearingUntarRuafHuntersPct { get; set; } = 50;
+    public int GhostHearingRoguesVsRaidersPct { get; set; } = 50;
+    public int GhostHearingArmyOfTwoPct { get; set; } = 75;
+    public int GhostHearingIsbPct { get; set; } = 75;
+#endif
     public int GhostHearingBlackDivisionPct { get; set; } = 75;
     // "rare" | "normal" | "frequent": scales the ghost-fight contact odds and the per-pair cooldown.
     public string GhostFightFrequency { get; set; } = "normal";
@@ -122,19 +137,35 @@ public class GhostModeConfig
 }
 
 /// <summary>
+#if SPT5
 /// Which bots keep their vanilla behaviour (ON = ORBIT leaves them alone) and how far each faction may roam.
+#else
+/// Mirrors the F12 "02. Factions" section: faction-mod takeover toggles (OFF = the faction mod's
+/// own behaviour wins), vanilla-behaviour opt-outs (ON = ORBIT leaves those vanilla bots alone)
+/// and the roaming toggles.
+#endif
 /// </summary>
 public class FactionsConfig
 {
+#if !SPT5
+    public bool TakeOverUntar { get; set; }
+    public bool TakeOverRuaf { get; set; }
+    public bool TakeOverBlackDivision { get; set; }
+    public bool TakeOverIsb { get; set; } = true;
+    public bool TakeOverCombineSoldiers { get; set; }
+
+#endif
     public bool VanillaScavs { get; set; }
     public bool VanillaGoons { get; set; }
     public bool VanillaCultists { get; set; }
     public bool VanillaRaiders { get; set; } = true;
     public bool VanillaRogues { get; set; } = true;
     public bool VanillaBloodhounds { get; set; }
+#if SPT5
     // blackDivision, pmcBotBlackDiv; vsRF, vsRFFight.
     public bool VanillaBlackDivision { get; set; }
     public bool VanillaRuaf { get; set; }
+#endif
 
     // Percentage of each faction's squads that roll permission to leave their spawn area and use
     // the map-wide waypoint fallback (rolled once per squad per raid). 0 = whole faction stays
@@ -142,8 +173,10 @@ public class FactionsConfig
     public int ScavAreaRoamingPct { get; set; } = 20;
     public int GoonAreaRoamingPct { get; set; } = 100;
     public int BloodhoundAreaRoamingPct { get; set; } = 100;
+#if SPT5
     public int BlackDivisionAreaRoamingPct { get; set; } = 100;
     public int RuafAreaRoamingPct { get; set; } = 100;
+#endif
 }
 
 /// <summary>General behaviour toggles (F12 "01. Essentials" gameplay entries).</summary>
@@ -160,8 +193,10 @@ public class LootConfig
     public bool LootScav { get; set; } = true;
     public bool LootPlayerScav { get; set; } = true;
     public bool LootGoons { get; set; }
+#if SPT5
     public bool LootBlackDivision { get; set; }
     public bool LootRuaf { get; set; }
+#endif
 
     public float DetectDistance { get; set; } = 80f;
     public bool CorpseRequiresSightOrSquadKill { get; set; } = true;

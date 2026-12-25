@@ -1,3 +1,4 @@
+#if SPT5
 namespace Orbit;
 
 // SPT 5.0: Comfort.Common.Singleton<T> is an IL2CPP generic class. With a managed T (OrbitManager, BotRoster) its
@@ -14,3 +15,4 @@ internal static class OrbitSingleton<T> where T : class
         if (Orbit.Helpers.Same.Ref(Instance, instance)) Instance = null;
     }
 }
+#endif

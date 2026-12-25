@@ -30,10 +30,14 @@ internal sealed class GhostSpectatorPlayers
             var handler = assembly.GetType("Fika.Core.Main.Components.CoopHandler", throwOnError: true);
             var player = assembly.GetType("Fika.Core.Main.Players.FikaPlayer", throwOnError: true);
             var backend = assembly.GetType("Fika.Core.Main.Utils.FikaBackendUtils", throwOnError: true);
+#if SPT5
             // Fika 3.0 (IL2CPP) keeps the manager in FikaGlobals.NetworkManager. The game's Comfort Singleton<T> over a
             // Fika type throws in its type initializer on IL2CPP, which broke this check on every 5.0 raid.
             var globals = assembly.GetType("Fika.Core.Main.Utils.FikaGlobals", throwOnError: true);
             var instance = Expression.Property(null, globals, "NetworkManager");
+#else
+            var instance = Expression.Property(null, typeof(Singleton<>).MakeGenericType(network), "Instance");
+#endif
             _handler = Expression.Lambda<Func<object>>(Expression.Condition(
                 Expression.Equal(instance, Expression.Constant(null, network)), Expression.Constant(null, typeof(object)),
                 Expression.Convert(Expression.Property(instance, "CoopHandler"), typeof(object)))).Compile();

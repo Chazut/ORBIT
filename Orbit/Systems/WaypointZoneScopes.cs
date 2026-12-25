@@ -19,26 +19,45 @@ public partial class WaypointSystem
             if (zone.Scope?.BotTypes != null) types++;
             if (string.IsNullOrEmpty(zone.Scope?.FloorId)) continue;
             floors++;
+#if SPT5
             if (!FloorSelection.IsKnown(_mapId, zone.Scope.FloorId))
                 Log.Warning($"ZONE SCOPE: unknown floor '{zone.Scope.FloorId}' on {_mapId}; zone has no eligible destination");
         }
         Log.Info($"ZONE SCOPE: loaded map={_mapId} zones={_zones.Count} typeFilters={types} floorFilters={floors}");
+#else
+            if (!FloorSelection.IsKnown(_zoneKey, zone.Scope.FloorId))
+                Log.Warning($"ZONE SCOPE: unknown floor '{zone.Scope.FloorId}' on {_zoneKey}; zone has no eligible destination");
+        }
+        Log.Info($"ZONE SCOPE: loaded map={_zoneKey} zones={_zones.Count} typeFilters={types} floorFilters={floors}");
+#endif
     }
 
     public bool MatchesZoneFloor(string floorId, Vector3 position)
+#if SPT5
         => FloorCatalog.Matches(_mapId, floorId, position.x, position.y, position.z);
+#else
+        => FloorCatalog.Matches(_zoneKey, floorId, position.x, position.y, position.z);
+#endif
 
     private readonly ZoneFloorArrival _floorArrival = new();
 
     public bool MatchesZoneFloorAtTarget(string floorId, Vector3 target, Vector3 position)
+#if SPT5
         => _floorArrival.Matches(_mapId, floorId, target, position);
+#else
+        => _floorArrival.Matches(_zoneKey, floorId, target, position);
+#endif
 
     public bool HasReachedZoneFloor(Squad squad, Waypoint target, Vector3 position)
     {
         if (target == null || target.Category == WaypointCategory.Quest || target.Category == WaypointCategory.Exfil) return true;
         var selection = ZoneFloorForCell(squad, WorldToCell(target.Position));
         if (string.IsNullOrEmpty(selection)) return true;
+#if SPT5
         var targetFloor = FloorCatalog.For(_mapId)?.Resolve(target.Position.x, target.Position.y, target.Position.z);
+#else
+        var targetFloor = FloorCatalog.For(_zoneKey)?.Resolve(target.Position.x, target.Position.y, target.Position.z);
+#endif
         // Several native floors are allowed for routing, but arrival must reach this target's floor.
         return targetFloor != null && FloorSelection.Contains(selection, targetFloor)
             && MatchesZoneFloorAtTarget(targetFloor, target.Position, position);
@@ -57,7 +76,11 @@ public partial class WaypointSystem
         {
             var anchor = target.Category == WaypointCategory.Corpse && target.Target is EFT.Interactive.Corpse body && body != null
                 ? LootVisibility.BodyPosition(body) : target.Position;
+#if SPT5
             var floor = FloorCatalog.For(_mapId)?.Resolve(anchor.x, anchor.y, anchor.z);
+#else
+            var floor = FloorCatalog.For(_zoneKey)?.Resolve(anchor.x, anchor.y, anchor.z);
+#endif
             return floor == null || MatchesZoneFloorAtTarget(floor, anchor, position);
         }
         return HasReachedZoneFloor(squad, target, position);
@@ -83,7 +106,11 @@ public partial class WaypointSystem
             // Attract toward an upstairs destination even while the bot is downstairs.
             // Repulsion is local to the configured floor, so it cannot push the floor below away.
             if (zone.Force < 0f && !MatchesZoneFloor(zone.Scope.FloorId, squad.Leader.Position)) continue;
+#if SPT5
             if (!FloorSelection.IsKnown(_mapId, zone.Scope.FloorId)) continue;
+#else
+            if (!FloorSelection.IsKnown(_zoneKey, zone.Scope.FloorId)) continue;
+#endif
             force += ZoneStrength(zone, coords) * (zone.Coords - (Vector2)coords).normalized;
         }
         return force;
@@ -195,7 +222,11 @@ public partial class WaypointSystem
             {
                 var point = candidates[i];
                 if (!IsWaypointReachable(point, squad)) { yield return false; continue; }
+#if SPT5
                 var anchorFloor = FloorCatalog.For(_mapId)?.Resolve(point.Position.x, point.Position.y, point.Position.z);
+#else
+                var anchorFloor = FloorCatalog.For(_zoneKey)?.Resolve(point.Position.x, point.Position.y, point.Position.z);
+#endif
                 result.Add(new ZoneAnchor(point.Position, anchorFloor, zone.WorldPosition, zone.Radius * ServerConfig.Zones.ZoneRadiusScale));
                 found = true;
                 yield return true;

@@ -1,3 +1,4 @@
+#if SPT5
 using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Unity.IL2CPP;
@@ -10,3 +11,4 @@ internal static class Chainloader
 {
     internal static Dictionary<string, PluginInfo> PluginInfos => IL2CPPChainloader.Instance.Plugins;
 }
+#endif

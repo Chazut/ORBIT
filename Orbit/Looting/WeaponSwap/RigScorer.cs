@@ -21,9 +21,13 @@ public static class RigScorer
         var cellsScore = cells * CellWeight;
 
         var armor = rig.GetItemComponent<ArmorComponent>();
+#if SPT5
         // SPT 5.0 [2026-12-08]: the class sits on the plates and inserts (ArmorScorer.EffectiveClass).
         var armorClass = armor != null ? ArmorScorer.EffectiveClass(rig, out _, out _) : 0;
         var armorClassScore = armorClass * ArmorClassWeight;
+#else
+        var armorClassScore = armor != null ? armor.ArmorClass * ArmorClassWeight : 0f;
+#endif
 
         var price = ItemPriceLookup.GetPrice(rig);
         var priceTie = price * PriceTieBreakerWeight;
@@ -31,7 +35,11 @@ public static class RigScorer
         var total = cellsScore + armorClassScore + priceTie;
 
         if (!string.IsNullOrEmpty(logTag))
+#if SPT5
             Orbit.Log.Debug($"RigScorer[{logTag}] {rig.LocalizedName()}: cells={cells} armorClass={armorClass} → cellsScore={cellsScore:F1} armorScore={armorClassScore:F1} priceTie={priceTie:F1} = {total:F1}");
+#else
+            Orbit.Log.Debug($"RigScorer[{logTag}] {rig.LocalizedName()}: cells={cells} armorClass={(armor?.ArmorClass ?? 0)} → cellsScore={cellsScore:F1} armorScore={armorClassScore:F1} priceTie={priceTie:F1} = {total:F1}");
+#endif
 
         return total;
     }
@@ -41,7 +49,11 @@ public static class RigScorer
 
     public static int TotalCells(Item rig)
     {
+#if SPT5
         if (rig?.TryCast<CompoundItem>() is not { } compound || compound.Grids == null) return 0;
+#else
+        if (rig is not CompoundItem compound || compound.Grids == null) return 0;
+#endif
         var total = 0;
         for (var i = 0; i < compound.Grids.Length; i++)
         {
@@ -59,7 +71,11 @@ public static class RigScorer
     /// </summary>
     public static int UsedCells(Item rig)
     {
+#if SPT5
         if (rig?.TryCast<CompoundItem>() is not { } compound || compound.Grids == null) return 0;
+#else
+        if (rig is not CompoundItem compound || compound.Grids == null) return 0;
+#endif
         var used = 0;
         for (var g = 0; g < compound.Grids.Length; g++)
         {

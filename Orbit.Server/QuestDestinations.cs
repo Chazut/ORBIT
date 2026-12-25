@@ -79,8 +79,12 @@ internal static class QuestDestinations
                 if (targets.Count == 0) continue;
                 result.Add(new QuestDestination {
                     QuestId = id, IsVanilla = vanilla, ConditionId = condition.Id.ToString(), Level = levels[id],
+#if SPT5
                     // SPT 5.0: Quest.QuestName is gone; a quest without a global locale entry carries its own (Localization["en"]).
                     Title = locales.GetValueOrDefault(quest.Name ?? "") ?? quest.Localization?.GetValueOrDefault("en")?.GetValueOrDefault($"{id} name") ?? id,
+#else
+                    Title = locales.GetValueOrDefault(quest.Name ?? "") ?? quest.QuestName ?? id,
+#endif
                     Targets = targets.ToArray(), Maps = maps.ToArray()
                 });
             }

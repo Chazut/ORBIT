@@ -55,7 +55,11 @@ internal static class NoBackpackExfil
 
     internal static bool IsEmpty(Item bag)
     {
+#if SPT5
         if (bag?.TryCast<CompoundItem>() is not { } compound || compound.Grids == null) return false;
+#else
+        if (bag is not CompoundItem compound || compound.Grids == null) return false;
+#endif
         foreach (var grid in compound.Grids)
             if (grid?.Items != null)
                 foreach (var item in grid.Items) if (item != null) return false;
@@ -68,7 +72,11 @@ internal static class NoBackpackExfil
         if (!CanPlan(agent) || ExfilArrival.IsUnavailable(exit)) return Preparation.Rejected;
         var bag = Backpack(agent);
         Drops.TryGetValue(agent, out var state);
+#if SPT5
         if (state != null && (state.Exit != exit || (bag != null && (state.Confirmed || !Orbit.Helpers.Same.Ref(state.Bag, bag)))))
+#else
+        if (state != null && (state.Exit != exit || (bag != null && (state.Confirmed || !ReferenceEquals(state.Bag, bag)))))
+#endif
         {
             Drops.Remove(agent);
             state = null;
@@ -111,7 +119,11 @@ internal static class NoBackpackExfil
             Log.Info($"{agent} NO-BACKPACK: dropping bag at {exit.name}, emergency={agent.SoloExtractIsEmergency}");
             agent.Bot.GetPlayer.InventoryController.ThrowItem(bag, downDirection: false, callback: _ =>
             {
+#if SPT5
                 if (!Drops.TryGetValue(agent, out var current) || !Orbit.Helpers.Same.Ref(current, state)
+#else
+                if (!Drops.TryGetValue(agent, out var current) || !ReferenceEquals(current, state)
+#endif
                     || current.Attempts != attempt) return;
                 state.Pending = false;
                 Log.Info($"{agent} NO-BACKPACK: drop callback, slotEmpty={Backpack(agent) == null}");

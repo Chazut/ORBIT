@@ -1,0 +1,23 @@
+<Project InitialTargets="ValidateSPTVersion">
+  <PropertyGroup>
+    <SPTVersion Condition="'$(SPTVersion)' == ''">4.1</SPTVersion>
+    <DefineConstants Condition="'$(SPTVersion)' == '5.0'">$(DefineConstants);SPT5</DefineConstants>
+    <SPTPath Condition="'$(SPTPath)' == '' And Exists('$(MSBuildThisFileDirectory)spt-path.txt')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)spt-path.txt').Trim())</SPTPath>
+    <SPTPath Condition="'$(SPTPath)' == ''">$(MSBuildThisFileDirectory)refs\$(SPTVersion)</SPTPath>
+
+    <!-- Keep both restores and generated sources independent when switching targets. -->
+    <BaseIntermediateOutputPath>obj\$(SPTVersion)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin\$(SPTVersion)\</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <OrbitPackageRoot>$(MSBuildThisFileDirectory)Build\$(SPTVersion)\$(Configuration)</OrbitPackageRoot>
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
+  </PropertyGroup>
+
+  <Target Name="ValidateSPTVersion">
+    <!-- A text prefix prevents MSBuild from treating 4.10 as the number 4.1. -->
+    <Error Condition="'SPT$(SPTVersion)' != 'SPT4.1' And 'SPT$(SPTVersion)' != 'SPT5.0'"
+           Text="Unsupported SPTVersion '$(SPTVersion)'. Use -p:SPTVersion=4.1 or -p:SPTVersion=5.0." />
+  </Target>
+</Project>

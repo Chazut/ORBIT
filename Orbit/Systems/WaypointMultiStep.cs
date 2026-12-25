@@ -21,7 +21,11 @@ public partial class WaypointSystem
         foreach (var cell in _cells)
             foreach (var point in cell.Waypoints)
                 if (point.Category == WaypointCategory.Exfil) exits.Add(point);
+#if SPT5
         _operations = new MultiStepCatalog(_mapId, exits);
+#else
+        _operations = new MultiStepCatalog(_mapId, exits, _zoneKey);
+#endif
     }
 
     internal MainObjective RollOperationMain(Squad squad)
@@ -95,8 +99,12 @@ public partial class WaypointSystem
                 squad.OperationExtractRolled = true;
                 squad.OperationExtractCommitted = UnityEngine.Random.value < chance;
             }
+#if SPT5
             var labs = string.Equals(_mapId, "laboratory", System.StringComparison.OrdinalIgnoreCase);
             var reserveFallback = (labs || string.Equals(_mapId, "RezervBase", System.StringComparison.OrdinalIgnoreCase))
+#else
+            var reserveFallback = string.Equals(_mapId, "RezervBase", System.StringComparison.OrdinalIgnoreCase)
+#endif
                 && squad.Leader?.BotCategory == "PMC";
             // Reserve and Labs have no unconditional PMC exit (Labs: every exit needs its power chain, the vent an
             // empty bag). A failed personality roll must not strand a departing squad when no active exit or
@@ -110,7 +118,11 @@ public partial class WaypointSystem
             {
                 squad.OperationExtractCommitted = true;
                 if (forced)
+#if SPT5
                     Log.Info($"MULTISTEP EXTRACT: {squad} {(labs ? "Labs" : "Reserve")} fallback operation={definition.Id} reason=no usable exit; personality roll overridden");
+#else
+                    Log.Info($"MULTISTEP EXTRACT: {squad} Reserve fallback operation={definition.Id} reason=no usable exit; personality roll overridden");
+#endif
                 squad.Operation = new OperationPlan(definition, false);
                 var marker = new MainObjective { Type = MainObjectiveType.MultiStep, Operation = squad.Operation,
                     Position = squad.Operation.Current.Position, CellCoords = WorldToCell(squad.Operation.Current.Position) };
@@ -128,10 +140,16 @@ public partial class WaypointSystem
                     squad.OperationExtractRetryAt = Time.time + 30f;
                     var retry = squad.FailedOperationExits.Remove("d2");
                     retry |= squad.FailedOperationExits.Remove("hermetic");
+#if SPT5
                     foreach (var id in MultiStepCatalog.LabsExtractionIds)
                         retry |= squad.FailedOperationExits.Remove(id);
+#endif
                     if (retry)
+#if SPT5
                         Log.Info($"MULTISTEP EXTRACT: {squad} {(labs ? "Labs" : "Reserve")} routes exhausted; retry in 30s");
+#else
+                        Log.Info($"MULTISTEP EXTRACT: {squad} Reserve routes exhausted; retry in 30s");
+#endif
                 }
             }
         }
@@ -268,7 +286,11 @@ public partial class WaypointSystem
     {
         if (point.Category == WaypointCategory.LooseLoot) return !IsUnavailableLooseLoot(point);
         if (point.Target is not LootableContainer container) return false;
+#if SPT5
         if (container.ItemOwner?.RootItem?.TryCast<EFT.InventoryLogic.CompoundItem>() is not { } root) return false;
+#else
+        if (container.ItemOwner?.RootItem is not EFT.InventoryLogic.CompoundItem root) return false;
+#endif
         if (root.Slots != null)
             foreach (var slot in root.Slots)
                 if (slot?.ContainedItem != null) return true;

@@ -3,7 +3,11 @@ using Comfort.Common;
 using EFT;
 using HarmonyLib;
 using Orbit.Core;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -16,7 +20,11 @@ public class GhostSpawnRegistrationPatch : ModulePatch
     {
         Orbit.Helpers.PerformanceJournal.Event("spawn-preactivate", __instance?.ProfileId);
         Orbit.Helpers.SpawnDeathDiagnostics.Register(__instance);
+#if SPT5
         OrbitSingleton<OrbitManager>.Instance?.DormancySystem.RegisterSpawn(__instance);
+#else
+        Singleton<OrbitManager>.Instance?.DormancySystem.RegisterSpawn(__instance);
+#endif
     }
 }
 
@@ -25,16 +33,29 @@ public class GhostSpawnActivationPatch : ModulePatch
     // SPT 5.0: the BotState setter is inlined into its callers on 1.3.5 (never fires). BotOwner.Activate()
     // (4.1 method_10, CallerCount 1) is where a bot goes Active; RegisterFirstActivation is idempotent.
     protected override MethodBase GetTargetMethod()
+#if SPT5
         => AccessTools.Method(typeof(BotOwner), nameof(BotOwner.Activate), System.Type.EmptyTypes);
 
     [PatchPostfix]
     public static void Postfix(BotOwner __instance)
     {
         if (__instance != null && __instance.BotState == EBotState.Active)
+#else
+        => AccessTools.PropertySetter(typeof(BotOwner), nameof(BotOwner.BotState));
+
+    [PatchPrefix]
+    public static void Prefix(BotOwner __instance, EBotState value)
+    {
+        if (value == EBotState.Active)
+#endif
         {
             Orbit.Helpers.PerformanceJournal.Event("body-active", __instance?.ProfileId);
             Orbit.Helpers.SpawnDeathDiagnostics.Register(__instance, active: true);
+#if SPT5
             OrbitSingleton<OrbitManager>.Instance?.DormancySystem.RegisterFirstActivation(__instance);
+#else
+            Singleton<OrbitManager>.Instance?.DormancySystem.RegisterFirstActivation(__instance);
+#endif
         }
     }
 }
@@ -42,10 +63,15 @@ public class GhostSpawnActivationPatch : ModulePatch
 public class GhostSpawnContactPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
+#if SPT5
         => AccessTools.PropertySetter(typeof(BotMemory), "GoalEnemy") /* 4.1 read BotOwner.Memory's field type */;
+#else
+        => AccessTools.PropertySetter(AccessTools.Field(typeof(BotOwner), nameof(BotOwner.Memory)).FieldType, "GoalEnemy");
+#endif
 
     [PatchPrefix]
     public static bool Prefix(EnemyInfo value)
+#if SPT5
         => value == null || OrbitSingleton<OrbitManager>.Instance?.DormancySystem.DeferSpawnContact(value) != true;
 
     // SPT 5.0 [2026-12-17, diagnostics only]: the game's own setter (or a goal-change handler such as
@@ -73,6 +99,9 @@ public class GhostSpawnContactPatch : ModulePatch
         catch { }
         return __exception;
     }
+#else
+        => value == null || Singleton<OrbitManager>.Instance?.DormancySystem.DeferSpawnContact(value) != true;
+#endif
 }
 
 // Also cover direct visibility writes before SetVisible marks the contact seen and
@@ -85,7 +114,11 @@ public class GhostSpawnFirstSightPatch : ModulePatch
     [PatchPrefix]
     public static bool Prefix(EnemyInfo __instance, bool value)
     {
+#if SPT5
         if (!value || OrbitSingleton<OrbitManager>.Instance?.DormancySystem
+#else
+        if (!value || Singleton<OrbitManager>.Instance?.DormancySystem
+#endif
                 .DeferSpawnContact(__instance, firstSight: true, source: "first-sight") != true) return true;
         __instance.SetCanShoot(false);
         return false;

@@ -57,9 +57,12 @@ internal sealed partial class RushPlan : IObjectiveWork
     private EDoorState? _lastDoorRequest;
     private const float DoorArrivalRadius = .25f;
     private readonly HashSet<Agent> _roomLooters = new();
+#if SPT5
     private int _roomLootOrders;
+#endif
     private float _roomIdle;
     private float _bestDoorGap = float.MaxValue;
+#if SPT5
     // SPT 5.0 [2026-12-09]: progress of plain partial legs toward the current target (see the leg-arrival check).
     private Vector3 _legTarget;
     private bool _legTargetSet;
@@ -67,6 +70,7 @@ internal sealed partial class RushPlan : IObjectiveWork
     private int _legStalls;
     private const float LegProgressMetres = 2f;
     private const int MaxLegStalls = 3;
+#endif
     private float _roomEntryIdle, _roomEntryBestDistance = float.MaxValue;
     private const float RoomEntryStallSeconds = 45f;
     private int _current = -1, _candidate, _best = -1, _visited, _processed, _skipped, _retries, _attempts;
@@ -224,7 +228,11 @@ internal sealed partial class RushPlan : IObjectiveWork
             }
             HoldRoomMembers(squad, waypoints);
             _loot = waypoints.OperationLoot(_actor, RoomCenter(site), _attempted, out var exhausted, _room?.Radius ?? site.Radius, _room, _roomProgress);
+#if SPT5
             if (_loot != null) { _roomIdle = 0; _roomLootOrders++; SetOrder(_actor, _loot, waypoints); }
+#else
+            if (_loot != null) { _roomIdle = 0; SetOrder(_actor, _loot, waypoints); }
+#endif
             else if (exhausted)
             {
                 _roomLooters.Add(_actor);
@@ -238,11 +246,16 @@ internal sealed partial class RushPlan : IObjectiveWork
                     _actor = next; _attempted.Clear(); Release(squad, waypoints); _route.Reset(); _voron = null;
                     SetStatus(squad, "entering room"); return true;
                 }
+#if SPT5
                 // Items left after the squad looted (bags full, or a few out of reach) still count as a visit; only a room
                 // nobody could loot anything in is a skip.
                 Log.Info($"RUSH ROOM: {squad} site={site.Name} state=collection finished members={_roomLooters.Count} looted={_roomLootOrders} left={remaining}"
                     + (remaining > 0 && _roomLootOrders > 0 ? " (bags full or out of reach)" : ""));
                 if (remaining > 0 && _roomLootOrders == 0) return Skip(squad, waypoints, MarkedRoomProgress.Remainder(remaining));
+#else
+                Log.Info($"RUSH ROOM: {squad} site={site.Name} state=collection finished members={_roomLooters.Count} remaining={remaining}");
+                if (remaining > 0) return Skip(squad, waypoints, MarkedRoomProgress.Remainder(remaining));
+#endif
                 return Visit(squad, waypoints);
             }
             return true;
@@ -339,6 +352,7 @@ internal sealed partial class RushPlan : IObjectiveWork
                     return Skip(squad, waypoints, "unreachable");
                 }
             }
+#if SPT5
             else
             {
                 // SPT 5.0 [2026-12-09]: a leg that ends no closer to the target than the best so far is not
@@ -366,6 +380,9 @@ internal sealed partial class RushPlan : IObjectiveWork
                 }
                 _retries = 0;
             }
+#else
+            else _retries = 0;
+#endif
             ContinueRouteSearch(waypoints);
             return true;
         }
@@ -809,12 +826,20 @@ internal sealed partial class RushPlan : IObjectiveWork
     {
         SetStatus(squad, _states[_current]); Release(squad, waypoints); _processed++;
         _pointRepair = null; _repairedApproach = _repairedInterior = _stageCustomApproach = false;
+#if SPT5
         _bestDoorGap = float.MaxValue; _legTargetSet = false;
+#else
+        _bestDoorGap = float.MaxValue;
+#endif
         _current = -1; _retries = _attempts = 0; _lastDoorRequest = null; ResetRanking();
         _customArrived = _customCampDone = false; _customCampHeld = _customLootHeld = 0;
         _recorded.Reset(); _searchingRecorded = false; _voron = null;
         _roomProgress?.NextRoom();
+#if SPT5
         _elapsed = _held = _interactAt = _roomIdle = 0; _inside = _doorApproach = false; _loot = null; _room = null; _roomLooters.Clear(); _roomLootOrders = 0; _attempted.Clear(); _route.Reset();
+#else
+        _elapsed = _held = _interactAt = _roomIdle = 0; _inside = _doorApproach = false; _loot = null; _room = null; _roomLooters.Clear(); _attempted.Clear(); _route.Reset();
+#endif
         _roomEntryIdle = 0; _roomEntryBestDistance = float.MaxValue;
         if (_visited >= Count || _processed >= _sites.Count) return End(squad, waypoints, FinishReason());
         SetStatus(squad, "planning route"); return true;
@@ -823,7 +848,11 @@ internal sealed partial class RushPlan : IObjectiveWork
     private bool RetryRecorded(Squad squad, WaypointSystem waypoints)
     {
         Release(squad, waypoints); _route.Reset(); _recorded.ResetSearch(); _approachHistory.Clear();
+#if SPT5
         _bestDoorGap = float.MaxValue; _legTargetSet = false;
+#else
+        _bestDoorGap = float.MaxValue;
+#endif
         _retries = _attempts = 0; _lastDoorRequest = null; _elapsed = _roomEntryIdle = 0; _searchingRecorded = false;
         _nextWork = Time.time + 3f; return true;
     }

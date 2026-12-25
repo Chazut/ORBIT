@@ -26,7 +26,11 @@ public partial class WaypointSystem
 
     private void InitializeRush()
     {
+#if SPT5
         _rushPoints = ServerConfig.Rush.Points(_mapId);
+#else
+        _rushPoints = ServerConfig.Rush.Points(_zoneKey);
+#endif
         _rushDoors = new();
         _rawLockedDoors = new();
         // Reuse the gatherer's scene inventory where possible; this scan is once per raid, never per squad.
@@ -81,12 +85,20 @@ public partial class WaypointSystem
     }
     internal void RegisterRushCorpse(Waypoint corpse, string role)
     {
+#if SPT5
         if (corpse != null && RushDefaults.IsBossRushTarget(_mapId, role)) _rushCorpses[corpse] = role;
+#else
+        if (corpse != null && RushDefaults.IsBossRushTarget(_zoneKey, role)) _rushCorpses[corpse] = role;
+#endif
     }
 
     internal void RememberRushBossKill(Squad squad, Waypoint corpse, string role)
     {
+#if SPT5
         if (RushDefaults.IsBossRushTarget(_mapId, role)) squad.BossLoot.RememberKill(role, corpse);
+#else
+        if (RushDefaults.IsBossRushTarget(_zoneKey, role)) squad.BossLoot.RememberKill(role, corpse);
+#endif
     }
 
     internal MainObjective RollRushMain(Squad squad)
@@ -106,8 +118,13 @@ public partial class WaypointSystem
             if (point.Kind == "Sniper" && !scoped) continue;
             var position = new Vector3(point.X, point.Y, point.Z);
             if (point.Kind == "Spawn" && (position - squad.SpawnPosition).sqrMagnitude < Mathf.Pow(cfg.OwnSpawnExclusion + point.Radius, 2)) continue;
+#if SPT5
             if (point.Kind == "Boss" && !RushDefaults.IsBossRushTarget(_mapId, point.Boss)) continue;
             if (point.Kind == "Marked" && (!RushDefaults.IsMarkedRushTarget(_mapId, point.DoorId)
+#else
+            if (point.Kind == "Boss" && !RushDefaults.IsBossRushTarget(_zoneKey, point.Boss)) continue;
+            if (point.Kind == "Marked" && (!RushDefaults.IsMarkedRushTarget(_zoneKey, point.DoorId)
+#endif
                 || RushDoor(point.DoorId) == null || !MultiStepAccess.CanForceUnlock(RushDoor(point.DoorId)))) continue;
             if (!pools.TryGetValue(point.Kind, out var pool)) pools[point.Kind] = pool = new();
             pool.Add(point);

@@ -6,20 +6,37 @@
 @inject ConfigService Configs
 @inject ISnackbar Snackbar
 
-<PageTitle>ORBIT for SPT 5</PageTitle>
+@{
+#if SPT5
+    <PageTitle>ORBIT for SPT 5</PageTitle>
+#else
+    <PageTitle>ORBIT</PageTitle>
+#endif
+}
 
 <MudContainer MaxWidth="MaxWidth.Large">
     <div class="text-center mt-8 mb-8">
-        <svg width="72" height="72" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="4.2" fill="#FFB454" />
-            <ellipse cx="12" cy="12" rx="10" ry="4.2" fill="none" stroke="#4FD1C5" stroke-width="1.3" transform="rotate(-24 12 12)" />
-            <circle cx="3.2" cy="16" r="1.6" fill="#4FD1C5" />
-            <text x="13.4" y="19.6" font-size="4.8" font-weight="800" font-family="sans-serif" fill="#FFB454">5.0</text>
-        </svg>
-        <div class="d-flex align-end" style="gap:2px">
+        @{
+        #if SPT5
+            <svg width="72" height="72" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.2" fill="#FFB454" />
+                <ellipse cx="12" cy="12" rx="10" ry="4.2" fill="none" stroke="#4FD1C5" stroke-width="1.3" transform="rotate(-24 12 12)" />
+                <circle cx="3.2" cy="16" r="1.6" fill="#4FD1C5" />
+                <text x="13.4" y="19.6" font-size="4.8" font-weight="800" font-family="sans-serif" fill="#FFB454">5.0</text>
+            </svg>
+            <div class="d-flex align-end" style="gap:2px">
+                <MudText Typo="Typo.h3" Style="letter-spacing:.35em; font-weight:600; margin-left:.35em">ORBIT</MudText>
+                <MudText Typo="Typo.subtitle1" Style="opacity:.7; margin-bottom:6px">for SPT 5</MudText>
+            </div>
+        #else
+            <svg width="72" height="72" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.2" fill="#FFB454" />
+                <ellipse cx="12" cy="12" rx="10" ry="4.2" fill="none" stroke="#4FD1C5" stroke-width="1.3" transform="rotate(-24 12 12)" />
+                <circle cx="3.2" cy="16" r="1.6" fill="#4FD1C5" />
+            </svg>
             <MudText Typo="Typo.h3" Style="letter-spacing:.35em; font-weight:600; margin-left:.35em">ORBIT</MudText>
-            <MudText Typo="Typo.subtitle1" Style="opacity:.7; margin-bottom:6px">for SPT 5</MudText>
-        </div>
+        #endif
+        }
         <MudChip T="string" Color="Color.Primary" Size="Size.Small" Variant="Variant.Outlined" Class="mt-2">@("v" + Version)</MudChip>
         <MudText Typo="Typo.h6" Class="mt-3">More to do. More ways to play.</MudText>
         <MudText Typo="Typo.body1" Class="mt-2" Style="opacity:.7">
@@ -28,7 +45,13 @@
         <div class="d-flex flex-wrap justify-center mt-5" style="gap:12px">
             <MudButton Href="/orbit/presets" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.FolderOpen">Choose a preset</MudButton>
             <MudButton Href="/orbit/zone-editor" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.EditLocationAlt">Edit your zones</MudButton>
-            <MudButton Href="https://github.com/MrFums/ORBIT-for-SPT-5/wiki" Target="_blank" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.MenuBook">Guide &amp; help</MudButton>
+            @{
+            #if SPT5
+                <MudButton Href="https://github.com/MrFums/ORBIT-for-SPT-5/wiki" Target="_blank" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.MenuBook">Guide &amp; help</MudButton>
+            #else
+                <MudButton Href="https://github.com/Chazut/ORBIT/wiki" Target="_blank" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.MenuBook">Wiki &amp; help</MudButton>
+            #endif
+            }
         </div>
     </div>
 
@@ -71,13 +94,29 @@
     </SettingsCard>
 
     <SettingsCard Title="Before your next raid">
-        <MudList T="string" Dense="true">
-            <MudListItem Icon="@Icons.Material.Filled.Check">With SAIN: keep SAIN extraction OFF so ORBIT can manage exits.</MudListItem>
-            <MudListItem Icon="@Icons.Material.Filled.Save">Save your edits to use them next raid. Vanilla behaviour switches and brain lists need a game restart.</MudListItem>
-            <MudListItem Icon="@Icons.Material.Filled.Groups">Playing with Fika? Install the same ORBIT version on the host, all players and the headless client if used.</MudListItem>
-            <MudListItem Icon="@Icons.Material.Filled.BugReport">Need help? F12 contains logging, performance logging and Create debug ZIP. Attach that ZIP to your bug report.</MudListItem>
-        </MudList>
-        <MudLink Href="https://github.com/Chazut/ORBIT/issues" Target="_blank">Report a bug</MudLink>
+        @{
+        #if SPT5
+            <MudList T="string" Dense="true">
+                <MudListItem Icon="@Icons.Material.Filled.Check">With SAIN: keep SAIN extraction OFF so ORBIT can manage exits.</MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.Save">Save your edits to use them next raid. Vanilla behaviour switches and brain lists need a game restart.</MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.Groups">Playing with Fika? Install the same ORBIT version on the host, all players and the headless client if used.</MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.BugReport">Need help? F12 contains logging, performance logging and Create debug ZIP. Attach that ZIP to your bug report.</MudListItem>
+            </MudList>
+            <MudLink Href="https://github.com/Chazut/ORBIT/issues" Target="_blank">Report a bug</MudLink>
+        #else
+            <MudList T="string" Dense="true">
+                <MudListItem Icon="@Icons.Material.Filled.Check">Keep SAIN extraction OFF so ORBIT can manage exits.</MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.Psychology">
+                    <MudLink Href="https://github.com/Chazut/SAIN-Personality-Mixer" Target="_blank">SAIN Personality Mixer</MudLink>
+                    is highly recommended for more varied PMC personalities. It is optional.
+                </MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.Save">Save your edits to use them next raid. Faction takeover and brain lists need a game restart.</MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.Groups">Playing with Fika? Install matching ORBIT and Fika addon versions on the host, all players and the headless client if used.</MudListItem>
+                <MudListItem Icon="@Icons.Material.Filled.BugReport">Need help? F12 contains logging, performance logging and Create debug ZIP. Raid Review helps explain what each bot did.</MudListItem>
+            </MudList>
+            <MudLink Href="https://github.com/Chazut/ORBIT/wiki/Compatibility" Target="_blank">Compatibility notes</MudLink>
+        #endif
+        }
     </SettingsCard>
 
     <MudExpansionPanels Class="mb-6">

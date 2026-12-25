@@ -17,7 +17,11 @@ public partial class MovementSystem
         var refusal = agent.IsActive != true || agent.IsDormant || agent.Bot == null || agent.Bot.IsDead ? "not-awake-orbit"
             : agent.Bot.Memory.IsUnderFire || agent.Bot.Memory.GoalEnemy != null ? "combat"
             : agent.Bot.Medecine.Using ? "medicine"
+#if SPT5
             : !Orbit.Helpers.Same.Ref(context.InteractionInfo.WorldInteractiveObject, door) ? "interaction-changed" : null;
+#else
+            : !ReferenceEquals(context.InteractionInfo.WorldInteractiveObject, door) ? "interaction-changed" : null;
+#endif
         if (refusal != null)
         {
             Log.Debug($"DOOR COMPLETION: {agent} door={door.Id} action=release-skipped reason={refusal}");

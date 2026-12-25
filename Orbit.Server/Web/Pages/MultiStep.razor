@@ -20,10 +20,14 @@
         <OrbitSlider T="float" @bind-Value="Cfg.MultiStep.CustomsNearbyExitDistance" Label="Prefer a nearby usable exit" Unit="m" Min="0" Max="150" Step="5"
                      Tooltip="Prioritize an eligible exit within this walking distance when preparing ZB-013 would add over 25 metres. Uses a complete navigation route, so a close exit across an impassable wall does not qualify. Zero disables this proximity priority." />
     </SettingsCard>
-    <SettingsCard Title="Labs blackout" Subtitle="Chance per Labs raid that a squad goes to the lights switch on the technical level and turns the main lights off (emergency lights stay on).">
-        <OrbitSlider T="float" @bind-Value="Cfg.MultiStep.LabsBlackoutChance" Label="Blackout chance per raid" Fmt="P0" Min="0" Max="1" Step="0.05f"
-                     Tooltip="Rolled once per Labs raid. When it hits, the lights operation joins the pool and a squad may take it. Zero turns blackouts off." />
-    </SettingsCard>
+    @{
+    #if SPT5
+        <SettingsCard Title="Labs blackout" Subtitle="Chance per Labs raid that a squad goes to the lights switch on the technical level and turns the main lights off (emergency lights stay on).">
+            <OrbitSlider T="float" @bind-Value="Cfg.MultiStep.LabsBlackoutChance" Label="Blackout chance per raid" Fmt="P0" Min="0" Max="1" Step="0.05f"
+                         Tooltip="Rolled once per Labs raid. When it hits, the lights operation joins the pool and a squad may take it. Zero turns blackouts off." />
+        </SettingsCard>
+    #endif
+    }
     <SettingsCard Title="Operations" Subtitle="Relative selection weights within the available loot or extraction pool. Zero disables that chain. Customs has only one extraction chain, so use the Customs chance multiplier to reduce its frequency. For PMCs, keys and cards are simulated; PlayerScavs cannot select chains that require them. Bots must still reach the real reader or door and activate the power. Labs and Labyrinth are excluded.">
         @foreach (var item in Operations)
         {
@@ -64,6 +68,7 @@
         ["saferoom-extract"] = "Interchange: Saferoom access, loot, regroup, close door, extract",
         ["d2"] = "Reserve: power, D-2 button, gate, extract",
         ["hermetic"] = "Reserve: Hermetic lever, reach exit before power expires",
+#if SPT5
         ["zb013"] = "Customs: power, Factory door, ZB-013 extraction",
         ["labs-main"] = "Labs: main elevator power, call, floor button, extract",
         ["labs-med"] = "Labs: med elevator power, call, floor button, extract",
@@ -71,5 +76,8 @@
         ["labs-collector"] = "Labs: water collector pump, extract",
         ["labs-parking"] = "Labs: parking gate console (alarm), extract",
         ["labs-lights"] = "Labs: lights switch (blackout, when offered)"
+#else
+        ["zb013"] = "Customs: power, Factory door, ZB-013 extraction"
+#endif
     };
 }

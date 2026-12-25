@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -59,3 +60,4 @@ internal static class GameField
         return Expression.Lambda<Func<TOwner, TValue>>(Expression.Convert(Access(owner, member), typeof(TValue)), owner).Compile();
     }
 }
+#endif

@@ -58,10 +58,14 @@ public partial class MovementSystem
         using (MeasureMovement(TransitionPhase.MovementDoorWatch, "door watches"))
             TickDoorOpenWatches();
         using (MeasureMovement(TransitionPhase.MovementPendingDoors, "pending Ghost doors"))
+#if SPT5
         {
+#endif
             TickGhostPendingDoors();
+#if SPT5
             TickGhostDoorCarveChecks();
         }
+#endif
 
         using (MeasureMovement(TransitionPhase.MovementJobs, "path jobs"))
             ProcessMoveJobs();
@@ -76,7 +80,9 @@ public partial class MovementSystem
 
             if (!agent.IsActive)
             {
+#if SPT5
                 agent.Movement.JumpWatch.LastTime = -1f;
+#endif
                 agent.Movement.Spacing.Cancel();
                 agent.Movement.DoorRecovery.Reset();
                 agent.Stuck.TravelProgress.Reset();
@@ -98,8 +104,10 @@ public partial class MovementSystem
                 StopAwakeInput(agent, "patrol-surgery");
                 continue;
             }
+#if SPT5
             if (!agent.IsDormant) WatchJump(agent);
             else agent.Movement.JumpWatch.LastTime = -1f;
+#endif
 
             if (HoldForAirborneMotion(agent))
             {
@@ -336,7 +344,11 @@ public partial class MovementSystem
             || (corners[corners.Length - 1] - destination).sqrMagnitude > 1f
             || agent.GrenadeInterruptions?.Armed(Time.time) == true || agent.Squad?.Rush?.Sniper?.IsPostShift(agent) == true
             || agent.Stuck.Recovery.Avoid.Active && agent.Stuck.Recovery.Avoid.Touches(corners, out _)
+#if SPT5
             || NavMeshCompat.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
+#else
+            || NavMesh.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
+#endif
             return false;
 
         var job = new NavJob(corners[0], destination) { Path = corners, Status = NavMeshPathStatus.PathComplete };
@@ -453,7 +465,11 @@ public partial class MovementSystem
         var from = agent.Position;
         var nearby = TryNearbyEscape(agent, job.Target, out var localDest);
         if (nearby == EscapeResult.Pending) return;
+#if SPT5
         if (nearby == EscapeResult.Found) { LogStuckProbe(agent, "ghost-path-invalid"); CompleteNearbyEscape(agent, localDest); return; }
+#else
+        if (nearby == EscapeResult.Found) { CompleteNearbyEscape(agent, localDest); return; }
+#endif
         if (RescueTeleportToConnectedPoint(agent, job.Target) || RescueTeleportNearSquadmate(agent))
             Log.Info($"{agent} ghost rescue: {GhostInvalidPathRescueStreak} invalid paths in a row from {from}, body moved to a connected navmesh point");
         else
@@ -475,7 +491,11 @@ public partial class MovementSystem
             return;
         }
 
+#if SPT5
         AssignPath(agent.Movement, job, agent);
+#else
+        AssignPath(agent.Movement, job);
+#endif
 
         // A dormant bot's BotMover sleeps with the GameObject — leave it alone, the wake resync restores
         // the Stop+Pause state before the mover runs again.
@@ -723,7 +743,11 @@ public partial class MovementSystem
         // (force-unlock granted at pick time / carver opened) may be unlocked. Anything else stays locked and the
         // ghost phases through as before.
         var role = agent.Bot?.Profile?.Info?.Settings?.Role;
+#if SPT5
         if (!role.HasValue || !role.Value.IsPMC() || PadlockBridge.IsPadlocked(door)) return;
+#else
+        if (!role.HasValue || !role.Value.IsPMC()) return;
+#endif
         if (!((agent.Squad != null && agent.Squad.ForceUnlockDoorIds.Contains(doorId)) || DoorNavMesh.IsCarverOpened(doorId))) return;
         if (_doorInteractCooldown.TryGetValue(doorId, out var last) && Time.time - last < DoorInteractCooldownSeconds) return;
         try
@@ -820,7 +844,9 @@ public partial class MovementSystem
                     {
                         Log.Debug($"{pending.Agent} ghost door {door.Id} swung open (BSG animation settled)");
                         _ghostPendingDoors.RemoveAt(i);
+#if SPT5
                         QueueGhostDoorCarveCheck(pending.Agent, door);
+#endif
                     }
                     else if (Mathf.Abs(Mathf.DeltaAngle(door.CurrentAngle, pending.StartAngle)) > GhostSwingAngleEpsilon)
                     {
@@ -831,7 +857,9 @@ public partial class MovementSystem
                             Log.Debug($"{pending.Agent} ghost open on door {door.Id}: swing started but state still {state} after {GhostOpenTimeoutSeconds + GhostSwingTimeoutSeconds:F0}s, snapping open");
                             SnapDoorOpen(door);
                             _ghostPendingDoors.RemoveAt(i);
+#if SPT5
                             QueueGhostDoorCarveCheck(pending.Agent, door);
+#endif
                         }
                     }
                     else if (now > pending.Deadline)
@@ -840,7 +868,9 @@ public partial class MovementSystem
                         Log.Debug($"{pending.Agent} ghost open on door {door.Id}: swing never started, state {state} after {GhostOpenTimeoutSeconds:F0}s, snapping open");
                         SnapDoorOpen(door);
                         _ghostPendingDoors.RemoveAt(i);
+#if SPT5
                         QueueGhostDoorCarveCheck(pending.Agent, door);
+#endif
                     }
                     break;
             }
@@ -917,10 +947,18 @@ public partial class MovementSystem
             {
                 cornerReached = true;
             }
+#if SPT5
             else if (moveVectorSqrMag < 1f && !movement.IsHeldCorner(movement.CurrentCorner))
+#else
+            else if (moveVectorSqrMag < 1f)
+#endif
             {
                 var nextCorner = movement.Path[nextCornerIndex];
+#if SPT5
                 if (!NavMeshCompat.Raycast(agent.Position, nextCorner, out _, NavMesh.AllAreas))
+#else
+                if (!NavMesh.Raycast(agent.Position, nextCorner, out _, NavMesh.AllAreas))
+#endif
                     cornerReached = true;
             }
 
@@ -1267,12 +1305,14 @@ public partial class MovementSystem
             // inventory inside BSG's ExecuteInteraction.
             if (door.DoorState == EDoorState.Locked)
             {
+#if SPT5
                 // SPT 5.0 port: padlocked doors are Pathing Fixes' (unlocked when a bot reaches the padlock side).
                 if (PadlockBridge.IsPadlocked(door))
                 {
                     LogDoorSkip(agent, door, "padlocked");
                     continue;
                 }
+#endif
                 var role = agent.Bot?.Profile?.Info?.Settings?.Role;
                 if (!role.HasValue || !role.Value.IsPMC())
                 {
@@ -1361,6 +1401,7 @@ public partial class MovementSystem
         var action = RailGate.Approach(agent.Position, agent.Movement.Path, agent.Movement.CurrentCorner,
             Time.time, ref step);
         if (action == RailGateAction.Walk) return false;
+#if SPT5
         if (action == RailGateAction.Steer)
         {
             var corners = RailGate.SteerCorners;
@@ -1368,6 +1409,7 @@ public partial class MovementSystem
             Log.Info($"RAIL GATE STEER: {agent} through the middle via {corners[corners.Length > 2 ? 1 : 0]} {corners[corners.Length > 3 ? 2 : 1]}");
             return true;
         }
+#endif
         StopAwakeInput(agent, "old-gas-rail-gate");
         if (action == RailGateAction.Detour) MoveRetry(agent, agent.Movement.Target);
         else
@@ -1744,18 +1786,28 @@ public partial class MovementSystem
         if (invalidatePending) agent.Movement.PathRevision++;
         // Explicitly DON'T reset the target — it hasn't changed. Only the path is supposed to be deleted.
         agent.Movement.Path = null;
+#if SPT5
         agent.Movement.HeldCorners = 0;
+#endif
         agent.Movement.Status = status;
         agent.Movement.CurrentCorner = 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#if SPT5
     private static void AssignPath(Movement movement, NavJob job, Agent agent)
+#else
+    private static void AssignPath(Movement movement, NavJob job)
+#endif
     {
         movement.SprintControl.Stutter.Reset();
         movement.Target = job.Target;
+#if SPT5
         // Narrow open doorways: route through the middle of the clear gap on held corners (DoorwayCentring).
         movement.Path = DoorwayCentring.Apply(job.Path, agent?.ToString(), out movement.HeldCorners);
+#else
+        movement.Path = job.Path;
+#endif
         movement.Status = MovementStatus.Moving;
         movement.CurrentCorner = 0;
         movement.Travel = job.Travel?.Result == null ? null : new TravelMotion
@@ -1884,21 +1936,31 @@ public partial class MovementSystem
         // A failed dispatch only warrants a connectivity check. A missing objective
         // must never by itself trigger a relocation or reuse a previous escape plan.
         bool missing = objective?.Location == null;
+#if SPT5
         // SPT 5.0 [2026-12-17, Sandbox overnight raid]: a bot boxed in at its own avoided place (AVOID PINNED) has every
         // new objective refused and cleared at once, so it mostly shows no objective while its squad's dispatches still
         // succeed. The gates below then wiped the armed intent every cycle and the rescue never ran (a PMC stood 4+ min
         // at a Ground Zero stair top). A recent pin at this same spot keeps the intent alive.
         bool pinned = stuck.AvoidPinnedAt >= 0f && Time.time - stuck.AvoidPinnedAt < 20f
             && stuck.IdleRescueSince >= 0f && (agent.Position - stuck.IdleRescueAnchor).sqrMagnitude <= IdleRescueNoMoveRadiusSqr;
+#endif
         if (objective?.Status is ObjectiveStatus.Finished or ObjectiveStatus.Looting or ObjectiveStatus.Extracting
+#if SPT5
             || missing && !pinned && !(agent.Squad?.ConsecutiveDispatchFailures >= 3))
+#else
+            || missing && !(agent.Squad?.ConsecutiveDispatchFailures >= 3))
+#endif
         {
             stuck.IdleRescueSince = -1f;
             stuck.IdleRescueIntent = false;
             stuck.LocalEscape.Reset();
             return;
         }
+#if SPT5
         if (missing && !pinned && stuck.IdleRescueIntent)
+#else
+        if (missing && stuck.IdleRescueIntent)
+#endif
         {
             stuck.IdleRescueIntent = false;
             stuck.IdleRescueSince = -1f;
@@ -1907,7 +1969,11 @@ public partial class MovementSystem
         // The spawn watchdog has already exhausted the same targetless local search.
         if (missing && Time.time < stuck.SpawnIslandNextProbeAt) return;
         if (!missing && objective.Status == ObjectiveStatus.Moving) stuck.IdleRescueIntent = true;
+#if SPT5
         if (!missing && !stuck.IdleRescueIntent && !pinned) return;
+#else
+        if (!missing && !stuck.IdleRescueIntent) return;
+#endif
         var pos = agent.Position;
         if (stuck.IdleRescueSince < 0f || (pos - stuck.IdleRescueAnchor).sqrMagnitude > IdleRescueNoMoveRadiusSqr)
         {
@@ -1920,6 +1986,7 @@ public partial class MovementSystem
         if (Time.time - stuck.IdleRescueSince < threshold || !stuck.Recovery.ProbeDue(pos)) return;
 
         Vector3? target = missing ? null : KeyedExfilAccess.Destination(objective.Location);
+#if SPT5
         // SPT 5.0 [2026-12-09, Interchange raid 36]: a squad that has simply run out of objectives also sets the intent
         // (dispatch failures), and was hopped 2 m five times for nothing. A body whose spot already reaches a waypoint
         // 40-150 m away is not stranded: a hop cannot help it. Wait for the next probe instead.
@@ -1930,11 +1997,14 @@ public partial class MovementSystem
             stuck.LocalEscape.Reset();
             return;
         }
+#endif
         var nearby = TryNearbyEscape(agent, target, out var landing);
         if (nearby == EscapeResult.Pending) return;
         if (nearby == EscapeResult.Found)
         {
+#if SPT5
             LogStuckProbe(agent, "idle-island");
+#endif
             CompleteNearbyEscape(agent, landing);
             return;
         }
@@ -1952,7 +2022,9 @@ public partial class MovementSystem
             || (point - agent.Position).sqrMagnitude > 45f * 45f
             || Mathf.Abs(point.y - agent.Position.y) > 2f
             || agent.Stuck.Recovery.RecentlyRescuedAt(point)
+#if SPT5
             || HopCrossesWall(agent.Position, point)
+#endif
             || !BotLandingGuard.Accepts(agent.Bot, point)) return false;
         // A hidden source does not guarantee a hidden destination, especially across a wall.
         return IsRescueDestinationHidden(point);
@@ -2008,11 +2080,13 @@ public partial class MovementSystem
         agent.Stuck.IdleRescueLastObservedAt = -1f;
         agent.Stuck.IdleRescueIntent = false;
         agent.Stuck.LocalEscape.Reset();
+#if SPT5
         // SPT 5.0 [2026-12-09]: route verdicts taken from the old spot must not outlive the hop (see
         // MemberWaypointRejections.ClearAfterRescue). A leader's spot also decides the squad's reachability verdicts.
         var cleared = agent.AccessRejectedPoiIds.ClearAfterRescue();
         if (cleared > 0) Log.Info($"{agent} RESCUE ROUTES: cleared {cleared} route block(s) taken from the old spot");
         if (resume && agent.Squad?.Leader == agent) _waypointSystem?.ClearSquadUnreachability(agent.Squad);
+#endif
         if (resume) ResumeAfterRescue(agent);
     }
 
@@ -2184,8 +2258,13 @@ public partial class MovementSystem
                 if (!NavMesh.SamplePosition(candidate, out var hit, 2f, NavMesh.AllAreas)) continue;
                 if (!TryLocalRescuePoint(agent, hit.position, out var point)) continue;
                 // Require a point CONNECTED to the objective; SamplePosition alone could snap back onto the island.
+#if SPT5
                 // Connected means by a route the body can walk: not through a place this bot already failed at.
                 if (!IsPathCompleteForAgent(agent, point, objectivePos)) continue;
+#else
+                if (!NavMesh.CalculatePath(point, objectivePos, NavMesh.AllAreas, _rescuePath)) continue;
+                if (_rescuePath.status != NavMeshPathStatus.PathComplete) continue;
+#endif
 
                 if (!CompleteLocalRescue(agent, point)) continue;
                 var dest = agent.Position;
@@ -2325,6 +2404,7 @@ public partial class MovementSystem
             stuck.SpawnIslandNextProbeAt = Time.time + 3f;
             return;
         }
+#if SPT5
         // SPT 5.0 [2026-12-09, Interchange raid 37]: the far reference is another bot, which can itself stand on a cut-off
         // patch (or past a door that just shut): a leader whose own spot reached a waypoint 41 m away was hopped and then
         // failed its rescue check. A spot that reaches a waypoint 40-150 m away is not an island.
@@ -2334,6 +2414,7 @@ public partial class MovementSystem
             stuck.SpawnIslandDisconnectedSince = -1f;
             return;
         }
+#endif
 
         if (!TeleportSafe(agent, _humanPlayers))
         {
@@ -2358,7 +2439,11 @@ public partial class MovementSystem
         if (nearby == EscapeResult.Exhausted) return false;
         var stuck = agent.Stuck;
         if (nearby == EscapeResult.Pending) stuck.SpawnIslandNextProbeAt = Time.time + .25f;
+#if SPT5
         else if (LogStuckProbe(agent, "spawn-island") && CompleteNearbyEscape(agent, localDest, resume: false))
+#else
+        else if (CompleteNearbyEscape(agent, localDest, resume: false))
+#endif
         {
             stuck.SpawnIslandRescued = true;
             RefreshSquadAfterIslandRescue(agent, localDest);
@@ -2457,6 +2542,7 @@ public partial class MovementSystem
     private bool IsPathComplete(Vector3 from, Vector3 to)
         => NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _rescuePath)
            && _rescuePath.status == NavMeshPathStatus.PathComplete;
+#if SPT5
 
     // SPT 5.0 [2026-12-06, Customs raid]: a bot went through swamp into a ditch pocket on the patched navmesh at
     // (-50, -16, 84). The only NavMesh way out crossed an edge it could not walk through. Every rescue landing
@@ -2465,6 +2551,7 @@ public partial class MovementSystem
     // places (an abandoned edge, a refused ledge) is not a way out.
     private bool IsPathCompleteForAgent(Agent agent, Vector3 from, Vector3 to)
         => IsPathComplete(from, to) && !agent.Stuck.Recovery.Avoid.Touches(_rescuePath.corners, out _);
+#endif
 
     private bool IsClearOfPlayersAndBots(Vector3 dest, Agent self, List<Agent> liveAgents)
     {
@@ -2711,7 +2798,11 @@ public partial class MovementSystem
             Vector3? target = objLoc == null ? null : KeyedExfilAccess.Destination(objLoc);
             var nearby = movementSystem.TryNearbyEscape(agent, target, out var localDest);
             if (nearby == EscapeResult.Pending) return;
+#if SPT5
             if (nearby == EscapeResult.Found) { movementSystem.LogStuckProbe(agent, "hard-stuck"); movementSystem.CompleteNearbyEscape(agent, localDest); return; }
+#else
+            if (nearby == EscapeResult.Found) { movementSystem.CompleteNearbyEscape(agent, localDest); return; }
+#endif
 
             // Escalate on re-stick: teleporting again from ~the same spot means the bot re-wedged, so jump to a
             // farther rescue ring instead of dropping it a few metres away to re-stick.

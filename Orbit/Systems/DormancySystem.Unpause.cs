@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using EFT;
 
@@ -33,3 +34,4 @@ public partial class DormancySystem
         }
     }
 }
+#endif

@@ -45,20 +45,31 @@ public partial class DormancySystem
     private bool SniperHostile(BotOwner observer, BotOwner target)
     {
         var a = observer?.BotsGroup; var b = target?.BotsGroup;
+#if SPT5
         if (a == null || b == null || Orbit.Helpers.Same.Ref(a, b)) return false;
         var pa = Il2Cpp.AliveBridge(_gameWorld, observer.ProfileId)?.iPlayer;
         var pb = Il2Cpp.AliveBridge(_gameWorld, target.ProfileId)?.iPlayer;
+#else
+        if (a == null || b == null || ReferenceEquals(a, b)) return false;
+        var pa = _gameWorld.GetAlivePlayerBridgeByProfileID(observer.ProfileId)?.iPlayer;
+        var pb = _gameWorld.GetAlivePlayerBridgeByProfileID(target.ProfileId)?.iPlayer;
+#endif
         if (pa == null || pb == null) return false;
         if (a.IsEnemy(pb) || b.IsEnemy(pa)) return true;
         var key = string.CompareOrdinal(observer.ProfileId, target.ProfileId) < 0
             ? observer.ProfileId + "|" + target.ProfileId : target.ProfileId + "|" + observer.ProfileId;
         // Share the existing raid cache: never reroll a chanced hostility every frame.
         if (_hostilityCache.TryGetValue(key, out var hostile)) return hostile;
+#if SPT5
         // SPT 5.0: read the game's own verdict (BotGroupHostility); not judged yet means not hostile for now.
         var aJudged = Il2Cpp.GroupHostile(a, pb);
         var bJudged = Il2Cpp.GroupHostile(b, pa);
         hostile = aJudged == true || bJudged == true;
         if (aJudged != null || bJudged != null) _hostilityCache[key] = hostile;
+#else
+        hostile = a.IsPlayerEnemy(pb) || b.IsPlayerEnemy(pa);
+        _hostilityCache[key] = hostile;
+#endif
         return hostile;
     }
 
@@ -185,7 +196,11 @@ public partial class DormancySystem
             Log.Info($"GHOST SNIPER AWAKE: {agent} state=cancelled target={target.ProfileId} reason=existing-immediate-threat");
             return;
         }
+#if SPT5
         var person = Il2Cpp.AliveBridge(_gameWorld, target.ProfileId)?.iPlayer;
+#else
+        var person = _gameWorld.GetAlivePlayerBridgeByProfileID(target.ProfileId)?.iPlayer;
+#endif
         if (person == null)
         {
             Log.Warning($"GHOST SNIPER AWAKE: {agent} state=handoff-failed target={target.ProfileId} reason=player-bridge-unavailable");
@@ -194,7 +209,11 @@ public partial class DormancySystem
         var bot = agent.Bot;
         if (!bot.EnemiesController.EnemyInfos.TryGetValue(person, out var enemy))
         {
+#if SPT5
             bot.BotsGroup.ReportAboutEnemy(person, EEnemyPartVisibleType.Sence, bot); // 4.1: AddEnemy(person, checkAddTODO)
+#else
+            bot.BotsGroup.AddEnemy(person, EBotEnemyCause.checkAddTODO);
+#endif
             if (!bot.EnemiesController.EnemyInfos.TryGetValue(person, out enemy))
             {
                 Log.Warning($"GHOST SNIPER AWAKE: {agent} state=handoff-failed target={target.ProfileId} reason=native-enemy-unavailable");

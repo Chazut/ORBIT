@@ -1,0 +1,68 @@
+<Project>
+  <!-- The plugin and its private Fika transport must use the same runtime and game assemblies. -->
+  <PropertyGroup>
+    <TargetFramework Condition="'$(SPTVersion)' == '4.1'">netstandard2.1</TargetFramework>
+    <TargetFramework Condition="'$(SPTVersion)' == '5.0'">net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <SptRoot Condition="'$(SptRoot)' == ''">$(SPTPath)</SptRoot>
+    <BepInEx>$(SptRoot)\BepInEx</BepInEx>
+    <Managed Condition="'$(SPTVersion)' == '4.1'">$(SptRoot)\EscapeFromTarkov_Data\Managed</Managed>
+    <Managed Condition="'$(SPTVersion)' == '5.0'">$(BepInEx)\interop</Managed>
+    <FikaRef Condition="'$(FikaRef)' == '' And Exists('$(BepInEx)\plugins\Fika\Fika.Core.dll')">$(BepInEx)\plugins\Fika\Fika.Core.dll</FikaRef>
+    <FikaRef Condition="'$(FikaRef)' == '' And '$(SPTVersion)' == '4.1'">$(MSBuildThisFileDirectory)..\Fika-Plugin\Fika.Core\bin\Release\netstandard2.1\Fika.Core.dll</FikaRef>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(BepInEx)\core\0Harmony.dll" Private="false" />
+    <Reference Include="$(BepInEx)\plugins\DrakiaXYZ-BigBrain.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SPTVersion)' == '4.1'">
+    <Reference Include="$(BepInEx)\core\BepInEx.dll" Private="false" />
+    <Reference Include="$(BepInEx)\plugins\spt\spt-common.dll" Private="false" />
+    <Reference Include="$(BepInEx)\plugins\spt\spt-core.dll" Private="false" />
+    <Reference Include="$(BepInEx)\plugins\spt\spt-reflection.dll" Private="false" />
+    <Reference Include="$(Managed)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(Managed)\Comfort.dll" Private="false" />
+    <Reference Include="$(Managed)\ItemComponent.Types.dll" Private="false" />
+    <Reference Include="$(Managed)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(Managed)\websocket-sharp.dll" Private="false" />
+    <Reference Include="$(Managed)\Sirenix.Serialization.dll" Private="false" />
+    <Reference Include="$(Managed)\Unity.Postprocessing.Runtime.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.AssetBundleModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.ParticleSystemModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.TerrainModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.TerrainPhysicsModule.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.TextRenderingModule.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SPTVersion)' == '5.0'">
+    <Reference Include="$(BepInEx)\core\BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(BepInEx)\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(BepInEx)\core\BepInEx.Unity.Common.dll" Private="false" />
+    <Reference Include="$(BepInEx)\core\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(BepInEx)\core\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(BepInEx)\core\SemanticVersioning.dll" Private="false" />
+    <Reference Include="$(BepInEx)\plugins\sptushonka\SPTushonka.Common.dll" Private="false" />
+    <Reference Include="$(BepInEx)\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
+    <!-- The IL2CPP copy of Newtonsoft.Json is incompatible with the managed plugin. -->
+    <Reference Include="$(Managed)\*.dll" Exclude="$(Managed)\Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="ValidateClientReferences" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(Managed)\Assembly-CSharp.dll')"
+           Text="Missing SPT $(SPTVersion) client references in $(Managed). Set -p:SPTPath to your SPT folder." />
+    <Error Condition="'$(FikaRef)' != '' And !Exists('$(FikaRef)')"
+           Text="Missing Fika.Core.dll for SPT $(SPTVersion). Install the matching Fika plugin or set -p:FikaRef to its DLL." />
+  </Target>
+</Project>

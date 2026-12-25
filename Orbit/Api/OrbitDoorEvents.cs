@@ -11,7 +11,11 @@ public static class OrbitDoorEvents
 
     public static event Action<Door, Operation> Changed;
     private sealed class Generation { internal ulong Value; }
+#if SPT5
     private static readonly Orbit.Helpers.GameTable<Door, Generation> Generations = new();
+#else
+    private static readonly ConditionalWeakTable<Door, Generation> Generations = new();
+#endif
 
     /// <summary>A newer external interaction supersedes deferred ORBIT finalization of this door.</summary>
     public static void NotifyExternalInteraction(Door door)

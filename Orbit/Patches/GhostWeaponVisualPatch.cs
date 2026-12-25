@@ -1,7 +1,11 @@
 using System.Reflection;
 using EFT;
 using Orbit.Systems;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 

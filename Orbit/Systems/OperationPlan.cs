@@ -46,8 +46,10 @@ internal sealed class OperationPlan : IObjectiveWork
     private bool _persistent, _searchingRecorded;
     private bool _saferoomAccessGranted;
     private float _stepActiveElapsed;
+#if SPT5
     private bool _closerTried; // This step's awake operator already planned one route closer than AwakeReach
     private const float AwakeReach = 1.5f;
+#endif
     private readonly HashSet<Door> _triedAccessDoors = new();
     private Door _accessDoor;
     private float _accessDoorAt;
@@ -203,9 +205,11 @@ internal sealed class OperationPlan : IObjectiveWork
             if (TryNearbyInteraction(squad, waypoints, "local reach")) return true;
             OperationRouteSearch.Remember(_approachHistory, _actor.Position, step.Kind == OperationStepKind.Switch ? 2f : 5f);
             var final = false;
+#if SPT5
             // Only this step's awake operator, after its one closer attempt, filters standing points by AwakeReach.
             // Set per search from the current actor: a ghost or a replacement operator must not inherit it.
             step.MaxFlatReach = _closerTried && !_actor.IsDormant ? AwakeReach : 0f;
+#endif
             var found = !_searchingRecorded && waypoints.TryOperationPoint(_actor, step, _route, out _anchor, out final, _retries, _approachHistory);
             if (_searchingRecorded)
             {
@@ -408,6 +412,7 @@ internal sealed class OperationPlan : IObjectiveWork
             Log.Info($"MULTISTEP LOCAL RECOVERY: {squad} operation={Definition.Id} step={Current.Label} range=5m same-floor=True");
         }
         else _hermeticRecovery.Reset();
+#if SPT5
         // SPT 5.0 [2026-12-08]: an awake operator could start an unlock from up to ~4 m away (KIBA outer door: 2.76 m
         // while walking past), which a watching player reads as a remote unlock. While walking, an awake operator
         // waits until it is within 1.5 m (flat) of the interaction surface; once stopped, it first plans one route to
@@ -423,6 +428,7 @@ internal sealed class OperationPlan : IObjectiveWork
                 if (!_closerTried) { _closerTried = true; return false; }
             }
         }
+#endif
         // Use the native interaction, including linked power, gate and extraction callbacks.
         // Assigning DoorState directly would show an open lever without powering its circuit.
         ReleaseOrders(squad, waypoints);
@@ -603,8 +609,10 @@ internal sealed class OperationPlan : IObjectiveWork
         _progress.Reset(); _accessDoor = null; _triedAccessDoors.Clear();
         _searchingRecorded = false; _recorded.Reset();
         _nextReachCheck = 0;
+#if SPT5
         _closerTried = false;
         Current.MaxFlatReach = 0f;
+#endif
         _attemptedLoot.Clear();
         Status = "approach";
         if (Main != null) { Main.Position = Current.Position; Main.CellCoords = waypoints.WorldToCell(Current.Position); }

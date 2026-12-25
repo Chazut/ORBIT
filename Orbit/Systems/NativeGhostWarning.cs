@@ -1,8 +1,10 @@
-using Orbit.Helpers;
 using System;
 using Comfort.Common;
 using EFT;
 using UnityEngine;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -25,8 +27,13 @@ internal static class NativeGhostWarning
             || bot.BotsGroup?.BotGroupWarnData == null || other.BotsGroup == null
             || bot.BotsGroup == other.BotsGroup) return false;
         var world = Singleton<GameWorld>.Instance;
+#if SPT5
         var ownPlayer = Il2Cpp.AliveBridge(world, bot.GetPlayer.ProfileId)?.iPlayer;
         var otherPlayer = Il2Cpp.AliveBridge(world, target.ProfileId)?.iPlayer;
+#else
+        var ownPlayer = world?.GetAlivePlayerBridgeByProfileID(bot.GetPlayer.ProfileId)?.iPlayer;
+        var otherPlayer = world?.GetAlivePlayerBridgeByProfileID(target.ProfileId)?.iPlayer;
+#endif
         if (ownPlayer == null || otherPlayer == null || bot.BotsGroup.IsEnemy(otherPlayer)
             || other.BotsGroup.IsEnemy(ownPlayer)) return false;
         // Never cancel a warning shot which is already being performed while awake.

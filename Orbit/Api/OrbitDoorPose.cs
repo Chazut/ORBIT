@@ -6,8 +6,17 @@ namespace Orbit.Api;
 
 public static class OrbitDoorPose
 {
+#if !SPT5
+    private static readonly FieldInfo InteractionField = typeof(WorldInteractiveObject).GetField("_interaction",
+        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+#endif
     internal static WorldInteractiveObject.InteractionState Interaction(Door door)
+#if SPT5
         => door?._interaction; // SPT 5.0: an interop property (4.1 read the private field by reflection)
+#else
+        => InteractionField?.GetValue(door) as WorldInteractiveObject.InteractionState;
+#endif
 
     internal static float TargetAngle(Door door)
     {

@@ -3,9 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
+using UnityEngine;
+#if SPT5
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using UnityEngine;
+#else
+using Newtonsoft.Json;
+#endif
 
 namespace Orbit.Helpers;
 
@@ -42,29 +46,60 @@ internal static class PerformanceJournal
         public bool UpdateMatched;
         public double? OrbitUpdateMs, ExternalActivationMs, DiagnosticBookkeepingMs, UnattributedMs;
         // Only attach the breakdown when diagnostics themselves exceed the frame budget.
+#if SPT5
         [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DiagnosticBeginMs;
         [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DiagnosticCaptureMs;
         [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DiagnosticJournalTickMs;
+#else
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? DiagnosticBeginMs;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? DiagnosticCaptureMs;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? DiagnosticJournalTickMs;
+#endif
         // Reuse raw counters on the game thread; JSON expansion happens only in the writer.
+#if SPT5
         [JsonInclude, JsonPropertyName("Phases"), JsonConverter(typeof(PhaseTimingsConverter))]
+#else
+        [JsonProperty("Phases"), JsonConverter(typeof(PhaseTimingsConverter))]
+#endif
         internal readonly Timing[] Timings = new Timing[(int)TransitionPhase.Count];
         internal PhaseWork[] Phases => Snapshot(Timings);
     }
+#if SPT5
     // SPT 5.0 port: System.Text.Json converter (was Newtonsoft); write-only, as before.
     private sealed class PhaseTimingsConverter : JsonConverter<Timing[]>
     {
         public override Timing[] Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+#else
+    private sealed class PhaseTimingsConverter : JsonConverter
+    {
+        public override bool CanRead => false;
+        public override bool CanConvert(Type type) => type == typeof(Timing[]);
+        public override object ReadJson(JsonReader reader, Type type, object existing, JsonSerializer serializer)
+#endif
             => throw new NotSupportedException();
+#if SPT5
         public override void Write(Utf8JsonWriter writer, Timing[] timings, JsonSerializerOptions options)
+#else
+        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+#endif
         {
             writer.WriteStartArray();
+#if !SPT5
+            var timings = (Timing[])value;
+#endif
             for (var i = 0; i < timings.Length; i++)
             {
                 if (timings[i].Calls == 0) continue;
                 writer.WriteStartObject();
+#if SPT5
                 writer.WriteString("Phase", PhaseNames[i]);
                 writer.WriteNumber("Calls", timings[i].Calls);
                 writer.WriteNumber("TotalMs", Milliseconds(timings[i].Ticks));
+#else
+                writer.WritePropertyName("Phase"); writer.WriteValue(PhaseNames[i]);
+                writer.WritePropertyName("Calls"); writer.WriteValue(timings[i].Calls);
+                writer.WritePropertyName("TotalMs"); writer.WriteValue(Milliseconds(timings[i].Ticks));
+#endif
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -79,7 +114,11 @@ internal static class PerformanceJournal
         public double? DurationMs;
         public PhaseWork[] Phases;
         public int? AwakeBots, GhostBots, AwakeWithinWakeDistance;
+#if SPT5
         [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+#else
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+#endif
         public GhostDeathTrace.Death DeathDetails;
     }
     private static readonly FrameWork[] Frames = { new(), new(), new(), new() };
@@ -362,8 +401,14 @@ internal static class PerformanceJournal
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 using (var stream = File.AppendText(path))
+#if SPT5
                 {
                     stream.Write(OrbitJson.Serialize(packet));
+#else
+                using (var json = new JsonTextWriter(stream))
+                {
+                    JsonSerializer.CreateDefault().Serialize(json, packet);
+#endif
                     stream.WriteLine();
                 }
                 var result = "PERF JOURNAL saved: " + path + (final ? " (final)" : "");

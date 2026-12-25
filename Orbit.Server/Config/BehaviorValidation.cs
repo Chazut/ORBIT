@@ -48,8 +48,13 @@ public static class BehaviorValidation
             if (!ZoneStoreService.MapIds.Contains(pair.Key) || pair.Value == null)
                 throw new InvalidDataException($"Unknown or empty map override: {pair.Key}");
             pair.Value.Validate();
+#if SPT5
             // Validate the combined values too: a map can override only one side of a pair.
             MapBehaviorOverride.Resolve(c.MapOverrides, pair.Key, Global(c)).Validate();
+#else
+            // Validate inherited pairs too, including changes to a base map used by a variant.
+            MapBehaviorOverride.Resolve(c.MapOverrides, ZoneStoreService.BaseMapId(pair.Key), pair.Key, Global(c)).Validate();
+#endif
         }
     }
 }

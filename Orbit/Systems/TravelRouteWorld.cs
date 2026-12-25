@@ -75,7 +75,11 @@ internal sealed class TravelRouteWorld(WaypointSystem waypoints) : ITravelWorld
     }
 
     public bool Connects(Vector3 origin, Vector3 target)
+#if SPT5
         => !NavMeshCompat.Raycast(origin, target, out _, NavMesh.AllAreas);
+#else
+        => !NavMesh.Raycast(origin, target, out _, NavMesh.AllAreas);
+#endif
 }
 
 public partial class WaypointSystem

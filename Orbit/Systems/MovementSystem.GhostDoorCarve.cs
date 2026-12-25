@@ -1,3 +1,4 @@
+#if SPT5
 using System.Collections.Generic;
 using EFT.Interactive;
 using Orbit.Entities;
@@ -188,3 +189,4 @@ public partial class MovementSystem
         if (second != null && into.Count < max && NavMesh.SamplePosition(second.Position, out var h2, 2f, NavMesh.AllAreas)) into.Add(h2.position);
     }
 }
+#endif

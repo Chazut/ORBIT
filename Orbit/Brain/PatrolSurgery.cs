@@ -80,7 +80,11 @@ internal sealed class PatrolSurgery
         var origin = agent.Position;
         target = default;
         float best = float.PositiveInfinity;
+#if SPT5
         var waypoints = OrbitSingleton<OrbitManager>.Instance?.WaypointSystem;
+#else
+        var waypoints = Singleton<OrbitManager>.Instance?.WaypointSystem;
+#endif
         Covers.Clear();
         waypoints?.CollectTravelCover(origin, Covers);
         for (int i = 0; i < Covers.Count; i++)
@@ -100,8 +104,12 @@ internal sealed class PatrolSurgery
             || _rejected.HasValue && (point - _rejected.Value).sqrMagnitude < 2.25f
             || !NavMesh.SamplePosition(point, out var stand, .75f, NavMesh.AllAreas)
             || !Sheltered(agent, stand.position, 1.05f, now)) return;
+#if SPT5
         // SPT 5.0: NavMesh.Raycast ends in an icall this build may not resolve; the port uses NavMeshCompat everywhere.
         if (Orbit.Helpers.NavMeshCompat.Raycast(origin, stand.position, out _, NavMesh.AllAreas))
+#else
+        if (NavMesh.Raycast(origin, stand.position, out _, NavMesh.AllAreas))
+#endif
         {
             _path ??= new NavMeshPath();
             if (!NavMesh.CalculatePath(origin, stand.position, NavMesh.AllAreas, _path)

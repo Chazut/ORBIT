@@ -1,9 +1,11 @@
 using System.Reflection;
 using System.Text.Json;
-using Orbit.Server.Config;
 using Orbit.Settings;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
+#if SPT5
+using Orbit.Server.Config;
+#endif
 
 namespace Orbit.Server.Zones;
 
@@ -20,19 +22,33 @@ public partial class ZoneStoreService(ISptLogger<ZoneStoreService> logger)
     // ORBIT map ids (BSG location ids as the client sees them).
     public static readonly string[] MapIds =
     [
+#if SPT5
         "bigmap", "factory4_day", "factory4_night", "Interchange", "laboratory", "Labyrinth",
         "Lighthouse", "RezervBase", "Sandbox", "Sandbox_high", "Shoreline", "TarkovStreets", "Woods",
+#else
+        "bigmap", CustomsBackport.Key, "factory4_day", "factory4_night", "Interchange", "Interchange@rework", "laboratory", "Labyrinth",
+        "Lighthouse", "Lighthouse@rework", "RezervBase", "Sandbox", "Sandbox_high", "Shoreline", "TarkovStreets", "Woods",
+#endif
     ];
 
     public static readonly Dictionary<string, string> MapLabels = new()
     {
         ["bigmap"] = "Customs",
+#if !SPT5
+        [CustomsBackport.Key] = "Customs 1.3 (Fums)",
+#endif
         ["factory4_day"] = "Factory (day)",
         ["factory4_night"] = "Factory (night)",
         ["Interchange"] = "Interchange",
+#if !SPT5
+        ["Interchange@rework"] = "Interchange (1.0 rework)",
+#endif
         ["laboratory"] = "The Lab",
         ["Labyrinth"] = "Labyrinth",
         ["Lighthouse"] = "Lighthouse",
+#if !SPT5
+        ["Lighthouse@rework"] = "Lighthouse (1.0 rework)",
+#endif
         ["RezervBase"] = "Reserve",
         ["Sandbox"] = "Ground Zero",
         ["Sandbox_high"] = "Ground Zero (21+)",
@@ -40,6 +56,17 @@ public partial class ZoneStoreService(ISptLogger<ZoneStoreService> logger)
         ["TarkovStreets"] = "Streets of Tarkov",
         ["Woods"] = "Woods",
     };
+#if !SPT5
+
+    /// <summary>"Interchange@rework" -> "Interchange": map reworks that keep BSG's location id are keyed
+    /// "{id}@{variant}" (detected per raid by the client); the base id serves display-only data such as
+    /// the baked BotZone positions.</summary>
+    public static string BaseMapId(string mapId)
+    {
+        var at = mapId.IndexOf('@');
+        return at < 0 ? mapId : mapId[..at];
+    }
+#endif
 
     // Client-contract serialization: exact member names (see ZoneModels.cs).
     private static readonly JsonSerializerOptions _json = new()
@@ -72,7 +99,11 @@ public partial class ZoneStoreService(ISptLogger<ZoneStoreService> logger)
             var path = PathFor(mapId);
             if (!File.Exists(path))
             {
+#if SPT5
                 var seed = ReadEmbeddedDefault(mapId);
+#else
+                var seed = mapId == CustomsBackport.Key ? GetZonesLocked(CustomsBackport.BaseId) : ReadEmbeddedDefault(mapId);
+#endif
                 NormalizeNativeFloors(mapId, seed);
                 Directory.CreateDirectory(ZonesDir);
                 File.WriteAllText(path, JsonSerializer.Serialize(seed, _json));
@@ -219,11 +250,25 @@ public partial class ZoneStoreService(ISptLogger<ZoneStoreService> logger)
     // ── Sibling maps (same layout, separate zone file) ─────────────────
 
     /// <summary>Maps that share a layout with another one and are tuned in a separate file: Ground Zero and
+#if SPT5
     /// its 21+ twin.</summary>
+#else
+    /// its 21+ twin, a vanilla map and its 1.0 rework. Both directions.</summary>
+#endif
     private static readonly Dictionary<string, string> _siblings = new()
     {
+#if !SPT5
+        [CustomsBackport.BaseId] = CustomsBackport.Key,
+        [CustomsBackport.Key] = CustomsBackport.BaseId,
+#endif
         ["Sandbox"] = "Sandbox_high",
         ["Sandbox_high"] = "Sandbox",
+#if !SPT5
+        ["Interchange"] = "Interchange@rework",
+        ["Interchange@rework"] = "Interchange",
+        ["Lighthouse"] = "Lighthouse@rework",
+        ["Lighthouse@rework"] = "Lighthouse",
+#endif
     };
 
     public static string? SiblingOf(string mapId) => _siblings.TryGetValue(mapId, out var sibling) ? sibling : null;
@@ -319,8 +364,10 @@ public partial class ZoneStoreService(ISptLogger<ZoneStoreService> logger)
             throw new InvalidDataException("Not a zone pack (no maps inside)");
         if (!string.IsNullOrEmpty(pack.Format) && !pack.Format.StartsWith("orbit-zones/"))
             throw new InvalidDataException($"Unknown pack format '{pack.Format}'");
+#if SPT5
         pack.Maps = LegacyMaps.UpgradeZones(pack.Maps, null, this);
         LegacyMaps.UpgradeRush(pack);
+#endif
         pack.ValidateRushPoints();
         if (pack.RushPoints is { Count: > 0 } && rush == null)
             throw new InvalidDataException("This pack contains rush points; import it with the current rush settings.");
@@ -378,15 +425,21 @@ public partial class ZoneStoreService(ISptLogger<ZoneStoreService> logger)
         }
     }
 
+#if SPT5
     public bool IsDefault(string mapId, MapZoneModel model)
         => JsonSerializer.Serialize(model, _json) == JsonSerializer.Serialize(ReadEmbeddedDefault(mapId), _json);
 
+#endif
     private MapZoneModel ReadEmbeddedDefault(string mapId)
     {
         try
         {
             var asm = Assembly.GetExecutingAssembly();
+#if SPT5
             using var stream = asm.GetManifestResourceStream($"Orbit.Server.Resources.Zones.{mapId}.json");
+#else
+            using var stream = asm.GetManifestResourceStream($"Orbit.Server.Resources.Zones.{CustomsBackport.ReferenceMap(mapId)}.json");
+#endif
             if (stream != null)
             {
                 using var reader = new StreamReader(stream);

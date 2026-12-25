@@ -6,11 +6,15 @@ namespace Orbit.Looting.WeaponSwap;
 /// <summary>
 /// Score body armor and helmets for the swap decision. Armor class dominates the result (1-6 BSG classes scale
 /// to 100 points each), durability ratio contributes a smaller bonus, handbook price acts as a tie-breaker.
+#if SPT5
 /// Items with no ArmorComponent anywhere (cosmetic-only hats, balaclavas, etc.) return 0.
 /// SPT 5.0 [2026-12-08]: since game 0.14 the class and durability sit on the plates and soft inserts in the
 /// item's slots; the carrier or helmet shell itself reports class 0 (6B23, Zhuk-6a, Altyn on 1.3.5), so every
 /// armour scored about the same and swaps came down to price. The class and durability now come from the
 /// best-class part (<see cref="EffectiveClass"/>).
+#else
+/// Items with no ArmorComponent (cosmetic-only hats, balaclavas, etc.) return 0.
+#endif
 /// </summary>
 public static class ArmorScorer
 {
@@ -21,10 +25,24 @@ public static class ArmorScorer
     public static float Score(Item item, string logTag = null)
     {
         if (item == null) return 0f;
+#if SPT5
         var armorClass = EffectiveClass(item, out var durabilityRatio, out var anyArmor);
         if (!anyArmor) return 0f;
 
+#else
+        var armor = item.GetItemComponent<ArmorComponent>();
+        if (armor == null) return 0f;
+
+        var armorClass = armor.ArmorClass;
+#endif
         var classScore = armorClass * ArmorClassWeight;
+#if !SPT5
+
+        var repairable = item.GetItemComponent<RepairableComponent>();
+        var durabilityRatio = 1f;
+        if (repairable != null && repairable.MaxDurability > 0f)
+            durabilityRatio = UnityEngine.Mathf.Clamp01(repairable.Durability / repairable.MaxDurability);
+#endif
         var durabilityScore = durabilityRatio * DurabilityWeight;
 
         var price = ItemPriceLookup.GetPrice(item);
@@ -37,6 +55,7 @@ public static class ArmorScorer
 
         return total;
     }
+#if SPT5
 
     /// <summary>
     /// Best armor class among the item and the items in its slots (plates, soft inserts, helmet parts).
@@ -73,3 +92,6 @@ public static class ArmorScorer
                 Visit(slot?.ContainedItem, ref best, ref durabilityRatio, ref anyArmor, depth + 1);
     }
 }
+#else
+}
+#endif

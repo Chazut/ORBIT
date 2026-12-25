@@ -38,9 +38,20 @@ internal static class NativeExtractionDiagnostics
 
     internal static void Enable()
     {
+#if SPT5
         // SPT 5.0: not installed. It was a transpiler on BotLeaveData.RemoveFromMap, a game method whose interop body
         // is a stub (the real calls are native), and RemoveFromMap has no native caller on 1.3.5 (CallerCount(0)).
         Log.Info("Native extraction call timing is not available on SPT 5.0");
+#else
+        try
+        {
+            var method = AccessTools.Method(typeof(BotLeaveData), nameof(BotLeaveData.RemoveFromMap));
+            RuntimeCodePreparation.Include(method);
+            new Harmony("orbit.extract.diagnostics").Patch(method,
+                transpiler: new HarmonyMethod(typeof(NativeExtractionDiagnostics), nameof(Calls)));
+        }
+        catch (Exception e) { Log.Warning($"Native extraction details unavailable: {e.Message}"); }
+#endif
     }
 
     private static IEnumerable<CodeInstruction> Calls(IEnumerable<CodeInstruction> instructions)

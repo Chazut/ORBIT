@@ -74,14 +74,22 @@ public static partial class WeaponSwapper
                                 || (primary2Slot != null && primary2Slot.CheckCompatibility(candidate));
         if (!candidateFitsPrimary && !candidateFitsHolster) return WouldSwapResult.No;
 
+#if SPT5
         var mapId = OrbitSingleton<OrbitManager>.Instance?.MapId;
+#else
+        var mapId = Singleton<OrbitManager>.Instance?.MapId;
+#endif
         var weights = MapWeaponWeights.Resolve(mapId);
         // Candidate ammo pool = what the bot will really own after the swap, see BuildCandidatePool.
         var inventoryItems = CollectBotInventoryAmmoPool(bot);
         var candidatePool = BuildCandidatePool(bot, candidate, rootSource, inventoryItems, lootedIds, dormant);
         var candidateScore = WeaponScorer.Score(candidate, candidatePool, weights);
 
+#if SPT5
         var isBotScav = Orbit.Helpers.BotTypeUtils.IsBotScav(profile); // SPT 5.0: PMCs report Side Savage
+#else
+        var isBotScav = profile.Side == EPlayerSide.Savage && !profile.WillBeAPlayerScav();
+#endif
         if (isBotScav)
         {
             // Scavs only equip into empty slots. Iterate primary1 → primary2 → holster, return true on first
@@ -103,15 +111,24 @@ public static partial class WeaponSwapper
 
         if (!candidateFitsPrimary && candidateFitsHolster)
         {
+#if SPT5
             var current = holsterSlot.ContainedItem?.TryCast<Weapon>();
+#else
+            var current = holsterSlot.ContainedItem as Weapon;
+#endif
             if (current == null) return new WouldSwapResult(true, candidateScore);
             var currentScore = WeaponScorer.Score(current, inventoryItems, weights);
             var wouldSwap = candidateScore > currentScore * margin;
             return new WouldSwapResult(wouldSwap, candidateScore, wouldSwap ? current : null);
         }
 
+#if SPT5
         var current1 = primary1Slot?.ContainedItem?.TryCast<Weapon>();
         var current2 = primary2Slot?.ContainedItem?.TryCast<Weapon>();
+#else
+        var current1 = primary1Slot?.ContainedItem as Weapon;
+        var current2 = primary2Slot?.ContainedItem as Weapon;
+#endif
         if (current1 == null) return new WouldSwapResult(true, candidateScore); // primary1 empty → equip, no displacement
         var score1 = WeaponScorer.Score(current1, inventoryItems, weights);
         if (current2 == null)
@@ -144,7 +161,11 @@ public static partial class WeaponSwapper
         if (profile == null) return Outcome.NotApplicable;
 
         var nick = profile.Nickname ?? "(no-nick)";
+#if SPT5
         var isBotScav = Orbit.Helpers.BotTypeUtils.IsBotScav(profile); // SPT 5.0: PMCs report Side Savage
+#else
+        var isBotScav = profile.Side == EPlayerSide.Savage && !profile.WillBeAPlayerScav();
+#endif
 
         var outcome = isBotScav
             ? await TryEquipIntoFirstEmptySlotAsync(bot, candidate, nick, ct)
@@ -167,24 +188,40 @@ public static partial class WeaponSwapper
 
     public static bool IsInHands(BotOwner bot, Item item)
     {
+#if SPT5
         try { return item != null && Orbit.Helpers.Same.Ref(bot?.GetPlayer?.HandsController?.Item, item); }
+#else
+        try { return item != null && ReferenceEquals(bot?.GetPlayer?.HandsController?.Item, item); }
+#endif
         catch { return false; }
     }
 
     private static void RegisterDormantEquip(BotOwner bot, Weapon candidate, string nick)
     {
+#if SPT5
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+#endif
         if (agent == null) return;
         agent.GhostHandsResync = true;
         // First primary was empty: the candidate IS the main weapon from now on.
         var primary1 = bot.GetPlayer?.Inventory?.Equipment?.GetSlot(EquipmentSlot.FirstPrimaryWeapon)?.ContainedItem;
+#if SPT5
         if (Orbit.Helpers.Same.Ref(primary1, candidate)) agent.GhostBestWeapon = candidate;
+#else
+        if (ReferenceEquals(primary1, candidate)) agent.GhostBestWeapon = candidate;
+#endif
         Log.Info($"WeaponSwap({nick}): ghost equipped {candidate.LocalizedName()} without drawing it, hands resync queued for the wake");
     }
 
     private static void RegisterPendingPromotion(BotOwner bot, Weapon candidate, string nick)
     {
+#if SPT5
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+#endif
         if (agent == null) return;
         agent.GhostPendingPromotion = candidate;
         agent.GhostBestWeapon = candidate;
@@ -220,9 +257,14 @@ public static partial class WeaponSwapper
     public static async Task PromotePendingAsync(BotOwner bot, CancellationToken ct)
     {
         LootActorGuard.RequireOrbitOwned(bot, ct);
+#if SPT5
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+#endif
         var candidate = agent?.GhostPendingPromotion;
         if (candidate == null || agent.IsDormant) return;
+#if SPT5
         var nick = bot.Profile?.Nickname ?? "(no-nick)";
         // Not while the wake is still settling: the note stays for a later awake session. Server headless Customs raid
         // (2026-12-08): a loot restarted 0.5 s after a wake promoted at once, before the wake redraw had run; the
@@ -233,22 +275,36 @@ public static partial class WeaponSwapper
             Log.Debug($"WeaponSwap({nick}): promotion of {candidate.LocalizedName()} deferred, {wait}");
             return;
         }
+#endif
         agent.GhostPendingPromotion = null;
         agent.GhostBestWeapon = null;
+#if !SPT5
+        var nick = bot.Profile?.Nickname ?? "(no-nick)";
+#endif
         try
         {
             var equipment = bot.GetPlayer?.Inventory?.Equipment;
+#if SPT5
             var current1 = equipment?.GetSlot(EquipmentSlot.FirstPrimaryWeapon)?.ContainedItem?.TryCast<Weapon>();
             var current2 = equipment?.GetSlot(EquipmentSlot.SecondPrimaryWeapon)?.ContainedItem?.TryCast<Weapon>();
             if (current1 == null || !Orbit.Helpers.Same.Ref(current2, candidate))
+#else
+            var current1 = equipment?.GetSlot(EquipmentSlot.FirstPrimaryWeapon)?.ContainedItem as Weapon;
+            var current2 = equipment?.GetSlot(EquipmentSlot.SecondPrimaryWeapon)?.ContainedItem as Weapon;
+            if (current1 == null || !ReferenceEquals(current2, candidate))
+#endif
             {
                 Log.Debug($"WeaponSwap({nick}): pending promotion dropped, {candidate.LocalizedName()} is no longer parked in primary2");
                 return;
             }
             Log.Info($"WeaponSwap({nick}): promoting {candidate.LocalizedName()} to primary1 (parked there while asleep), demoting {current1.LocalizedName()}");
+#if SPT5
             LogPromotionState(bot, candidate, nick, "parked-while-asleep");
             // Finalize either way: a refused swap may have left the pistol drawn (ClearHandsForSwapAsync).
             await SwapInPlaceAsync(bot, candidate, current1, nick, ct);
+#else
+            if (await SwapInPlaceAsync(bot, candidate, current1, nick, ct))
+#endif
             await FinalizeWeaponSwapAsync(bot, nick, ct);
         }
         catch (System.OperationCanceledException) { throw; }
@@ -256,6 +312,7 @@ public static partial class WeaponSwapper
         {
             Log.Warning($"WeaponSwap({nick}): pending promotion threw: {e.Message}");
         }
+#if SPT5
     }
 
     private static readonly bool WakeRedrawWired = (AskWakeRedraw = b =>
@@ -298,6 +355,7 @@ public static partial class WeaponSwapper
             : InventoryEvents.Any(player.InventoryController) ? "inventory operation running"
             : null;
         return wait == null;
+#endif
     }
 
     private static readonly EquipmentSlot[] WeaponSlotsPrimaryFirst =
@@ -354,7 +412,11 @@ public static partial class WeaponSwapper
         var primary2Slot = equipment.GetSlot(EquipmentSlot.SecondPrimaryWeapon);
         var holsterSlot = equipment.GetSlot(EquipmentSlot.Holster);
 
+#if SPT5
         var mapId = OrbitSingleton<OrbitManager>.Instance?.MapId;
+#else
+        var mapId = Singleton<OrbitManager>.Instance?.MapId;
+#endif
         var weights = MapWeaponWeights.Resolve(mapId);
         const float margin = LootConfig.SwapMargin;
         Log.Debug($"WeaponSwap({nick}): map={mapId ?? "?"} weights=ergo×{weights.Ergo:F2} recoil×{weights.Recoil:F2} dist×{weights.EffectiveDist:F2} ammoQ×{weights.AmmoQuality:F2}, margin={margin:F2}");
@@ -391,7 +453,11 @@ public static partial class WeaponSwapper
         float candidateScore, Item rootSource, string nick, CancellationToken ct, bool dormant = false)
     {
         LootActorGuard.RequireOrbitOwned(bot, ct);
+#if SPT5
         var current = holsterSlot.ContainedItem?.TryCast<Weapon>();
+#else
+        var current = holsterSlot.ContainedItem as Weapon;
+#endif
         if (dormant && current != null && IsInHands(bot, current))
         {
             Log.Debug($"WeaponSwap({nick}): ghost keeps its holster weapon, it is the one in hands and a sleeper's hands cannot be touched");
@@ -428,8 +494,13 @@ public static partial class WeaponSwapper
         float candidateScore, Item rootSource, string nick, CancellationToken ct, bool dormant = false)
     {
         LootActorGuard.RequireOrbitOwned(bot, ct);
+#if SPT5
         var current1 = primary1Slot?.ContainedItem?.TryCast<Weapon>();
         var current2 = primary2Slot?.ContainedItem?.TryCast<Weapon>();
+#else
+        var current1 = primary1Slot?.ContainedItem as Weapon;
+        var current2 = primary2Slot?.ContainedItem as Weapon;
+#endif
         // Ghost: every branch below only ever displaces primary2 (primary1 is promoted through a slot swap), so
         // the single hands-affecting case to refuse is a sleeper holding its SECOND primary.
         if (dormant && current2 != null && IsInHands(bot, current2))
@@ -464,7 +535,9 @@ public static partial class WeaponSwapper
                     RegisterPendingPromotion(bot, candidate, nick);
                     return Outcome.Swapped;
                 }
+#if SPT5
                 LogPromotionState(bot, candidate, nick, "awake");
+#endif
                 if (!await SwapInPlaceAsync(bot, candidate, current1, nick, ct))
                 {
                     Log.Info($"WeaponSwap({nick}): atomic swap fallback — candidate stays as secondary, primary1 unchanged");
@@ -539,7 +612,11 @@ public static partial class WeaponSwapper
         where T : IOperationResult
     {
         LootActorGuard.RequireOrbitOwned(bot, ct);
+#if SPT5
         var handler = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler;
+#else
+        var handler = Singleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler;
+#endif
         // Non-loot callers also use this helper; only the owning session records its outcome.
         handler?.CheckInventoryForSession(ct);
         if (PackNStrapCompat.TakesProtectedItem(op.Value)) return false;
@@ -550,6 +627,7 @@ public static partial class WeaponSwapper
         using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         try
         {
+#if SPT5
             var swap = op.Value as SwapResult;
             if (swap != null) CorpseSwapPatch.Track(swap, ic);
             Task<IResult> transaction;
@@ -565,6 +643,9 @@ public static partial class WeaponSwapper
             if (swap != null)
                 _ = transaction.ContinueWith(_ => CorpseSwapPatch.Finished(swap), CancellationToken.None,
                     TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+#else
+            var transaction = LootActorGuard.TrackTransaction(bot, ic.TryRunNetworkTransaction(op, null));
+#endif
             var result = await LootActorGuard.AwaitTransaction(transaction, waitCts.Token);
             LootActorGuard.RequireOrbitOwned(bot, ct);
             if (!result.Succeed)
@@ -577,7 +658,11 @@ public static partial class WeaponSwapper
                 return false;
             }
             Log.Debug($"WeaponSwap.{label}({nick}): tx DONE (succeeded), settling {PostTransactionSettleMs}ms");
+#if SPT5
             OrbitSingleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
+#else
+            Singleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
+#endif
             await Task.Delay(PostTransactionSettleMs, ct);
             LootActorGuard.RequireOrbitOwned(bot, ct);
             return true;
@@ -589,8 +674,10 @@ public static partial class WeaponSwapper
             handler?.ReportInventoryFailure(ct, true);
             try { bot.GetPlayer.FastForwardCurrentOperations(); }
             catch (System.Exception ffEx) { Log.Warning($"WeaponSwap.{label}({nick}): FastForward THREW {ffEx.Message}"); }
+#if SPT5
             try { Log.Info($"WeaponSwap.{label}({nick}): after fast-forward hands={bot.GetPlayer.HandsController?.GetType().Name ?? "none"} item={bot.GetPlayer.HandsController?.Item?.LocalizedName() ?? "none"}"); }
             catch { }
+#endif
             return false;
         }
         catch (LootInventoryBusyException) { throw; }
@@ -653,6 +740,7 @@ public static partial class WeaponSwapper
             Log.Warning($"WeaponSwap.Swap({nick}, {itemA.LocalizedName()} ↔ {itemB.LocalizedName()}): missing CurrentAddress on one of the items — aborting");
             return false;
         }
+#if SPT5
         // SPT 5.0 [2026-12-09]: the slot 1 / slot 2 exchange was skipped for a while, because drawing the moved gun
         // afterwards hung for good (RemoveFromHandsEventArgs stuck at Begin). Every such hang (forced swap probe, raids
         // 19-27 and 38) was on a bot whose body ORBIT had put to sleep: an inactive body's animator never finishes the
@@ -662,6 +750,7 @@ public static partial class WeaponSwapper
         addrA = itemA.CurrentAddress;
         addrB = itemB.CurrentAddress;
         if (addrA == null || addrB == null) return false;
+#endif
         var descA = DescribeAddress(addrA, bot);
         var descB = DescribeAddress(addrB, bot);
         var op = ItemManipulator.Swap(itemA, addrB, itemB, addrA, ic, true);
@@ -672,11 +761,20 @@ public static partial class WeaponSwapper
         }
         // Whatever the transaction reports (done, refused after the transaction began, or timed out and fast-forwarded), the weapon slots may now hold other weapons than the game's
         // per-slot BotWeaponInfo was built for: bring those entries in line with what the slots hold now.
+#if SPT5
         if (itemA?.TryCast<Weapon>() != null || itemB?.TryCast<Weapon>() != null)
             Orbit.Systems.LootHandsRecovery.Queue(OrbitSingleton<BotRoster>.Instance?.GetAgent(bot));
         var weaponSlots = itemA?.TryCast<Weapon>() != null || itemB?.TryCast<Weapon>() != null ? WeaponSlotsOf(bot, addrA, addrB) : null;
+#else
+        if (itemA is Weapon || itemB is Weapon)
+            Orbit.Systems.LootHandsRecovery.Queue(Singleton<BotRoster>.Instance?.GetAgent(bot));
+        var weaponSlots = itemA is Weapon || itemB is Weapon ? WeaponSlotsOf(bot, addrA, addrB) : null;
+#endif
         try
         {
+#if !SPT5
+            CorpseSwapPatch.Track(op.Value, ic);
+#endif
             return await RunGuardedTransactionAsync(bot, op, $"Swap({itemA.LocalizedName()}@{descA} ↔ {itemB.LocalizedName()}@{descB})", nick, ct);
         }
         finally
@@ -698,10 +796,18 @@ public static partial class WeaponSwapper
     {
         try
         {
+#if SPT5
             var slot = address?.Container?.TryCast<Slot>();
+#else
+            var slot = address?.Container as Slot;
+#endif
             if (slot == null) return;
             var owner = address.GetOwnerOrNull();
+#if SPT5
             if (owner == null || !Orbit.Helpers.Same.Ref(owner, bot.GetPlayer?.InventoryController)) return;
+#else
+            if (owner == null || !ReferenceEquals(owner, bot.GetPlayer?.InventoryController)) return;
+#endif
             if (!System.Enum.TryParse(slot.ID, out EquipmentSlot kind)) return;
             if (kind != EquipmentSlot.FirstPrimaryWeapon && kind != EquipmentSlot.SecondPrimaryWeapon && kind != EquipmentSlot.Holster) return;
             slots ??= new List<EquipmentSlot>(2);
@@ -731,16 +837,29 @@ public static partial class WeaponSwapper
             foreach (var slot in slots)
             {
                 info.TryGetValue(slot, out var old);
+#if SPT5
                 var held = equipment.GetSlot(slot)?.ContainedItem?.TryCast<Weapon>();
+#else
+                var held = equipment.GetSlot(slot)?.ContainedItem as Weapon;
+#endif
                 if (held == null)
                 {
                     if (old != null && info.Remove(slot)) Log.Debug($"WeaponSwap.Swap({nick}): {slot} is empty, dropped its weapon info");
                     continue;
                 }
+#if SPT5
                 if (old != null && Orbit.Helpers.Same.Ref(old.weapon, held)) continue;
                 var fresh = new BotWeaponInfo(bot, held, slot, NativeChangeAction(manager));
+#else
+                if (old != null && ReferenceEquals(old.weapon, held)) continue;
+                var fresh = new BotWeaponInfo(bot, held, slot, manager.ChangeToMode);
+#endif
                 info[slot] = fresh;
+#if SPT5
                 if (old != null && Orbit.Helpers.Same.Ref(manager._currentWeaponInfo, old)) manager._currentWeaponInfo = fresh;
+#else
+                if (old != null && ReferenceEquals(manager._currentWeaponInfo, old)) manager._currentWeaponInfo = fresh;
+#endif
                 Log.Debug($"WeaponSwap.Swap({nick}): rebuilt the weapon info of {slot} for {held.LocalizedName()}");
             }
         }
@@ -809,18 +928,34 @@ public static partial class WeaponSwapper
             var sb = new System.Text.StringBuilder();
             sb.Append(operation?.GetType().Name ?? "?");
             IItemOwner sourceOwner = null;
+#if SPT5
             if ((operation as Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase)?.TryCast<MoveResult>() is { } move && move.Item != null)
             {
                 var to = move.To;
                 sb.Append($" {move.Item.LocalizedName()} {DescribeAddress(move.Item.CurrentAddress, bot)} -> {DescribeAddress(to, bot)} in {to?.Container?.ParentItem?.LocalizedName() ?? "?"} [{to}]");
                 var check = move.Item.CheckAction(to);
+#else
+            if (operation is MoveResult move && move._item != null)
+            {
+                var to = move._to;
+                sb.Append($" {move._item.LocalizedName()} {DescribeAddress(move._item.CurrentAddress, bot)} -> {DescribeAddress(to, bot)} in {to?.Container?.ParentItem?.LocalizedName() ?? "?"} [{to}]");
+                var check = move._item.CheckAction(to);
+#endif
                 sb.Append(check.Failed ? $", CheckAction: {check.Error?.GetType().Name} {check.Error}" : ", CheckAction passes now");
+#if SPT5
                 sourceOwner = move.Item.Parent?.GetOwner();
+#else
+                sourceOwner = move._item.Parent?.GetOwner();
+#endif
             }
             sb.Append($", inventory blocked: {ic.IsInventoryBlocked()}");
             sb.Append($", hands: {bot.GetPlayer.HandsController?.GetType().Name ?? "none"} holding {bot.GetPlayer.HandsController?.Item?.LocalizedName() ?? "nothing"}");
             AppendActiveEvents(sb, "bot", ic, bot);
+#if SPT5
             if (sourceOwner != null && !Orbit.Helpers.Same.Ref(sourceOwner, ic)) AppendActiveEvents(sb, "source", sourceOwner, bot);
+#else
+            if (sourceOwner != null && !ReferenceEquals(sourceOwner, ic)) AppendActiveEvents(sb, "source", sourceOwner, bot);
+#endif
             return sb.ToString();
         }
         catch (System.Exception e)
@@ -859,8 +994,13 @@ public static partial class WeaponSwapper
             Log.Warning($"WeaponSwap.Move({nick}, {item.LocalizedName()} from {fromDesc} → {destSlotId}): build FAILED — {op.Error}");
             return false;
         }
+#if SPT5
         if (item?.TryCast<Weapon>() != null)
             Orbit.Systems.LootHandsRecovery.Queue(OrbitSingleton<BotRoster>.Instance?.GetAgent(bot));
+#else
+        if (item is Weapon)
+            Orbit.Systems.LootHandsRecovery.Queue(Singleton<BotRoster>.Instance?.GetAgent(bot));
+#endif
         return await RunGuardedTransactionAsync(bot, op, $"Move({item.LocalizedName()}: {fromDesc}→{destSlotId})", nick, ct);
     }
 
@@ -871,7 +1011,11 @@ public static partial class WeaponSwapper
         {
             var container = address.Container;
             if (container == null) return "(no-container)";
+#if SPT5
             var containerKind = container?.TryCast<Slot>() is { } s ? $"slot:{s.ID}" : "grid";
+#else
+            var containerKind = container is Slot s ? $"slot:{s.ID}" : "grid";
+#endif
             var ownerLabel = ResolveOwnerLabel(address, bot);
             return $"{containerKind}@{ownerLabel}";
         }
@@ -888,7 +1032,11 @@ public static partial class WeaponSwapper
         {
             var addressOwner = address?.GetOwnerOrNull();
             var botOwner = bot?.GetPlayer?.InventoryController;
+#if SPT5
             if (addressOwner != null && botOwner != null && Orbit.Helpers.Same.Ref(addressOwner, botOwner))
+#else
+            if (addressOwner != null && botOwner != null && ReferenceEquals(addressOwner, botOwner))
+#endif
                 return "bot";
             return "corpse/external";
         }
@@ -916,7 +1064,11 @@ public static partial class WeaponSwapper
         foreach (var slotKind in new[] { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster })
         {
             var slot = equipment.GetSlot(slotKind);
+#if SPT5
             if (slot?.ContainedItem?.TryCast<Weapon>() is not { } w) continue;
+#else
+            if (slot?.ContainedItem is not Weapon w) continue;
+#endif
             var ammo = WeaponScorer.CollectUsableAmmo(w, inventoryItems);
             if (ammo.BestPenetration >= 20) return true;
         }
@@ -937,7 +1089,11 @@ public static partial class WeaponSwapper
         var ic = bot.GetPlayer?.InventoryController;
         if (ic == null) return;
         // Reuse the bot's mini-loot threshold: a mod worth picking off the floor is worth saving off a discard.
+#if SPT5
         var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+#endif
         var resolved = agent != null
             ? Orbit.Tasks.Actions.LootContainerAction.GetOrResolveAgentMiniLootThreshold(agent)
             : OrbitLootHandler.DefaultMinPickupPrice;
@@ -964,11 +1120,19 @@ public static partial class WeaponSwapper
             if (mod == null) continue;
             // Non-raid-moddable parts (barrel, receiver) can't be detached in-raid; moving one via a raw tx
             // desyncs FIKA, so skip them.
+#if SPT5
             if (mod?.TryCast<Mod>() is { } nonRaidMod && !nonRaidMod.RaidModdable) continue;
+#else
+            if (mod is Mod nonRaidMod && !nonRaidMod.RaidModdable) continue;
+#endif
             var pricePerSlot = ItemPriceLookup.GetPricePerSlot(mod);
             string reason = null;
             if (pricePerSlot >= threshold) reason = $"price/slot={pricePerSlot:N0}₽ ≥ {threshold:N0}₽";
+#if SPT5
             else if (mod?.TryCast<Magazine>() is { } mag && postSwapMagSlots.Count > 0)
+#else
+            else if (mod is Magazine mag && postSwapMagSlots.Count > 0)
+#endif
             {
                 foreach (var pms in postSwapMagSlots)
                 {
@@ -1025,7 +1189,11 @@ public static partial class WeaponSwapper
         foreach (var sk in new[] { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster })
         {
             if (sk == equippingSlot) continue; // the slot being filled by the candidate
+#if SPT5
             if (equipment.GetSlot(sk)?.ContainedItem?.TryCast<Weapon>() is { } w) list.Add(w);
+#else
+            if (equipment.GetSlot(sk)?.ContainedItem is Weapon w) list.Add(w);
+#endif
         }
         return list;
     }
@@ -1061,6 +1229,7 @@ public static partial class WeaponSwapper
             if (item != null) list.Add(item);
         return list;
     }
+#if SPT5
 
     // SPT 5.0: BotWeaponInfo wants an IL2CPP Func. Giving the game a C# callback it calls for a return value
     // crashes, so reuse the one the game bound natively to ChangeToMode.
@@ -1075,3 +1244,6 @@ public static partial class WeaponSwapper
         throw new System.InvalidOperationException("No native fire-mode delegate to reuse; weapon info not rebuilt.");
     }
 }
+#else
+}
+#endif

@@ -1,7 +1,11 @@
 using System.Runtime.CompilerServices;
+using UnityEngine;
+#if SPT5
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using UnityEngine;
+#else
+using Newtonsoft.Json;
+#endif
 
 namespace Orbit.Config;
 

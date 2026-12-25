@@ -4,8 +4,12 @@ using EFT;
 using Orbit.Core;
 using Orbit.Entities;
 using Orbit.Navigation;
-using SPTushonka.Reflection.Patching;
 using UnityEngine;
+#if SPT5
+using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -35,7 +39,11 @@ public class RescueInterceptPatch : ModulePatch
     [PatchPrefix]
     public static void Prefix(BotMover __instance, Vector3 posiblePos)
     {
+#if SPT5
         var manager = OrbitSingleton<OrbitManager>.Instance;
+#else
+        var manager = Singleton<OrbitManager>.Instance;
+#endif
         if (manager?.WaypointSystem == null || manager.AgentData == null) return;
 
         Agent matchedAgent = null;

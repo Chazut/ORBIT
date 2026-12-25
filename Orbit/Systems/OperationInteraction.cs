@@ -43,7 +43,11 @@ internal sealed class OperationInteraction
     internal string Detail { get; private set; }
     internal bool RecoveryFailed => _cleanupFailed;
 
+#if SPT5
     private bool Owns => _target != null && Orbit.Helpers.Same.Ref(_target.InteractingPlayer, _actor)
+#else
+    private bool Owns => _target != null && ReferenceEquals(_target.InteractingPlayer, _actor)
+#endif
         && (_target is not Door door || OrbitDoorEvents.Revision(door) == _revision);
 
     // Poll independently of reach: a displaced operator must still release its native context.
@@ -189,7 +193,11 @@ internal sealed class OperationInteraction
         }
         finally
         {
+#if SPT5
             if (!Orbit.Helpers.Same.Ref(target, null)) OwnedDoorIds.Remove(target.GetInstanceID());
+#else
+            if (!ReferenceEquals(target, null)) OwnedDoorIds.Remove(target.GetInstanceID());
+#endif
             try { if (Owns) target.SetUser(null); }
             catch (Exception error)
             {

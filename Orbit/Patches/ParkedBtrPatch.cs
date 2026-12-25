@@ -2,8 +2,13 @@ using System.Reflection;
 using EFT.Vehicle;
 using HarmonyLib;
 using Orbit.Systems;
-using SPTushonka.Reflection.Patching;
 using UnityEngine;
+#if SPT5
+using SPTushonka.Reflection.Patching;
+#else
+using System.Runtime.CompilerServices;
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -11,8 +16,12 @@ namespace Orbit.Patches;
 // and its native continuation query sees exactly the same BTR decision.
 public sealed class ParkedBtrPatch : ModulePatch
 {
+#if SPT5
     // SPT 5.0: ConditionalWeakTable on a game key misses (a new wrapper per read): GameTable keys by the native object.
     private static readonly Orbit.Helpers.GameTable<BTRVehicle, BtrStopWatch> Stops = new();
+#else
+    private static readonly ConditionalWeakTable<BTRVehicle, BtrStopWatch> Stops = new();
+#endif
 
     protected override MethodBase GetTargetMethod()
         => AccessTools.Method(typeof(BotBewareBTR), nameof(BotBewareBTR.ShallRunAway));

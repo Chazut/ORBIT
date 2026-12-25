@@ -1,4 +1,3 @@
-using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -8,6 +7,9 @@ using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using UnityEngine;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -23,7 +25,11 @@ internal static class NativeGhostLoot
     private static readonly Func<PatrolLootPointsData, int> Index = Reader<int>("_moveItemIndex");
     private static readonly Func<PatrolLootPointsData, List<Item>> Equipment = Reader<List<Item>>("_allItemsToLootCache");
     private static readonly Func<PatrolLootPointsData, List<Item>> Storage = Reader<List<Item>>("_notEquipableItemsToLoot");
+#if SPT5
     private static readonly Orbit.Helpers.GameTable<PatrolLootPointsData, Transfer> Transfers = new();
+#else
+    private static readonly ConditionalWeakTable<PatrolLootPointsData, Transfer> Transfers = new();
+#endif
 
     private sealed class Transfer
     {
@@ -34,6 +40,7 @@ internal static class NativeGhostLoot
         internal readonly HashSet<ItemEventArgs> Events = new();
     }
 
+#if SPT5
     // SPT 5.0 [2026-12-09]: a native bot looting while asleep on 1.3.5. The game's async StartLooting runs on the
     // sleeping body when nothing at the point would be equipped (an equip needs a hands change, which never finishes
     // on an inactive body). A session still running after AsleepTimeout wakes the bot, which finishes it awake.
@@ -107,6 +114,7 @@ internal static class NativeGhostLoot
     }
     private static readonly Orbit.Helpers.GameTable<PatrolLootPointsData, AsleepLoot> Asleep = new();
 
+#endif
     private static bool Ready => Looting != null && MoveTask != null && State != null
         && Index != null && Equipment != null && Storage != null;
 
@@ -114,13 +122,22 @@ internal static class NativeGhostLoot
     {
         try
         {
+#if SPT5
             // SPT 5.0: 1.3.5 rewrote native looting (no _lootState/_lootingNow/_moveItemTask), so these stay null,
             // Ready is false and a natively looting bot keeps the awake path ("native-loot-contract").
             var field = GameField.Find(typeof(PatrolLootPointsData), name);
             if (field == null || !typeof(T).IsAssignableFrom(GameField.TypeOf(field))) return null;
+#else
+            var field = AccessTools.Field(typeof(PatrolLootPointsData), name);
+            if (field == null || !typeof(T).IsAssignableFrom(field.FieldType)) return null;
+#endif
             var data = Expression.Parameter(typeof(PatrolLootPointsData), "data");
             return Expression.Lambda<Func<PatrolLootPointsData, T>>(
+#if SPT5
                 Expression.Convert(GameField.Access(data, field), typeof(T)), data).Compile();
+#else
+                Expression.Convert(Expression.Field(data, field), typeof(T)), data).Compile();
+#endif
         }
         catch { return null; }
     }
@@ -129,14 +146,26 @@ internal static class NativeGhostLoot
     {
         try
         {
+#if SPT5
             var field = GameField.Find(typeof(PatrolLootPointsData), "_lootState");
             if (field == null || !GameField.TypeOf(field).IsEnum
                 || Enum.GetName(GameField.TypeOf(field), 0) != "AssembleAllItemsToLoot"
                 || Enum.GetName(GameField.TypeOf(field), EquipItems) != "EquipItems"
                 || Enum.GetName(GameField.TypeOf(field), LootItems) != "LootItems") return null;
+#else
+            var field = AccessTools.Field(typeof(PatrolLootPointsData), "_lootState");
+            if (field == null || !field.FieldType.IsEnum
+                || Enum.GetName(field.FieldType, 0) != "AssembleAllItemsToLoot"
+                || Enum.GetName(field.FieldType, EquipItems) != "EquipItems"
+                || Enum.GetName(field.FieldType, LootItems) != "LootItems") return null;
+#endif
             var data = Expression.Parameter(typeof(PatrolLootPointsData), "data");
             return Expression.Lambda<Func<PatrolLootPointsData, int>>(
+#if SPT5
                 Expression.Convert(GameField.Access(data, field), typeof(int)), data).Compile();
+#else
+                Expression.Convert(Expression.Field(data, field), typeof(int)), data).Compile();
+#endif
         }
         catch { return null; }
     }
@@ -144,10 +173,15 @@ internal static class NativeGhostLoot
     // SPT 5.0 [2026-12-08]: on 1.3.5 (not Ready) a bot may sleep on its way to a loot point; it wakes on arrival
     // (Defer) and loots awake through the game's own StartLooting.
     internal static bool Supports(BotOwner bot, BotLogicDecision decision)
+#if SPT5
         => decision == BotLogicDecision.goToLootPointNode
             && bot?.PatrollingData?.LootData?.CachedLootPoint != null
             && (Ready || !Running(bot, bot.PatrollingData.LootData)
                 || Asleep.TryGetValue(bot.PatrollingData.LootData, out _));
+#else
+        => decision == BotLogicDecision.goToLootPointNode && Ready
+            && bot?.PatrollingData?.LootData?.CachedLootPoint != null;
+#endif
 
     internal static bool HasPendingTransfer(BotOwner bot)
         => Ready && bot?.PatrollingData?.LootData is { } data && MoveTask(data) != null;
@@ -178,10 +212,14 @@ internal static class NativeGhostLoot
     {
         var data = bot?.PatrollingData?.LootData;
         if (data == null || !RealLoot(bot)) return null;
+#if SPT5
         // SPT 5.0 [2026-12-08]: 1.3.5 loots through the async StartLooting (no _lootState/_moveItemTask). Only a bot
         // whose loot is running needs its body; any other bot with real looting may sleep. Before this every scav
         // with real looting was refused sleep ("native-loot-contract", the top refusal on Customs and Interchange).
         if (!Ready) return AsleepReason(bot, data);
+#else
+        if (!Ready) return "native-loot-contract";
+#endif
         var task = MoveTask(data);
         if (task != null)
         {
@@ -209,19 +247,29 @@ internal static class NativeGhostLoot
         if (index >= items.Count) return null;
         var item = items[index];
         if (item == null) return "native-loot-item-missing";
+#if SPT5
         // 1.3.5 added the loot source, canEquipPistol and the player id (4.1: item, withoutPrimaryWeaponSlot: true).
         return inventory.FindEquipmentSlotToReplaceWithBetterItem(EBotLootSource.LootPointContainer, item, false, true, bot.GetPlayer.PlayerId, out _) is { Succeeded: true } slot && slot.Value != null
+#else
+        return inventory.FindEquipmentSlotToReplaceWithBetterItem(item, true, out _) != null
+#endif
             ? "native-loot-equipment" : null;
     }
 
     internal static bool OwnsEvent(BotOwner bot, ItemEventArgs operation)
     {
         var data = bot?.PatrollingData?.LootData;
+#if SPT5
         if (data != null && !Ready)
             return Asleep.TryGetValue(data, out _) && NativeGhostSystem.RetainsNativeState(bot);
+#endif
         return data != null && Ready && NativeGhostSystem.RetainsNativeState(bot)
             && Transfers.TryGetValue(data, out var transfer) && transfer.Task == MoveTask(data)
+#if SPT5
             && transfer.Task != null && Orbit.Helpers.Same.Ref(operation.Item, transfer.Item)
+#else
+            && transfer.Task != null && ReferenceEquals(operation.Item, transfer.Item)
+#endif
             && transfer.Events.Contains(operation);
     }
 
@@ -231,6 +279,7 @@ internal static class NativeGhostLoot
     private static bool Defer(BotOwner bot)
     {
         if (!NativeGhostSystem.RetainsNativeState(bot)) return false;
+#if SPT5
         // SPT 5.0 [2026-12-08]: 1.3.5's StartLooting needs the body. A sleeper reaching its loot point wakes to loot.
         if (!Ready)
         {
@@ -245,6 +294,7 @@ internal static class NativeGhostLoot
             if (!quiet) Log.Info($"NATIVE GHOST LOOT: {bot.Profile.Nickname} ({bot.Profile.Info.Settings.Role}) loots asleep at point {data.CachedLootPoint.Id} {data.CachedLootPoint._pos} container={data.CachedLootPoint.LootableContainer?.Id} door={data.CachedLootPoint.LootableContainer?.DoorState}");
             return false;
         }
+#endif
         if (!NativeGhostSystem.OwnsInactiveMovement(bot)) return true;
         return NativeGhostSystem.DeferUnsafeLoot(bot);
     }
@@ -266,7 +316,11 @@ internal static class NativeGhostLoot
         Transfers.Remove(data);
         var transfer = new Transfer { Task = task, Item = items[index], Point = data.CachedLootPoint, Started = Time.time };
         foreach (var operation in bot.GetPlayer.InventoryController.SelectEvents<ItemEventArgs>())
+#if SPT5
             if (Orbit.Helpers.Same.Ref(operation.Item, transfer.Item)) transfer.Events.Add(operation);
+#else
+            if (ReferenceEquals(operation.Item, transfer.Item)) transfer.Events.Add(operation);
+#endif
         Transfers.Add(data, transfer);
         Log.Debug($"NATIVE GHOST LOOT: {bot.Profile.Nickname} storage transfer started; item={transfer.Item?.Id}");
     }
@@ -274,6 +328,7 @@ internal static class NativeGhostLoot
     internal static void Forget(BotOwner bot)
     {
         var data = bot?.PatrollingData?.LootData;
+#if SPT5
         if (data == null) return;
         Transfers.Remove(data);
         if (Asleep.TryGetValue(data, out var session)) End(bot, data, session, "woke");
@@ -355,5 +410,8 @@ internal static class NativeGhostLoot
             return count;
         }
         catch { return -1; }
+#else
+        if (data != null) Transfers.Remove(data);
+#endif
     }
 }

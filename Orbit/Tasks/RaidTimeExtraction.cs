@@ -13,7 +13,11 @@ internal static class RaidTimeExtraction
     {
         if (squad == null || float.IsNaN(squad.TimeExtractThresholdSeconds)) return null;
         var timer = Singleton<AbstractGame>.Instance?.GameTimer;
+#if SPT5
         if (timer?.SessionTime is not { HasValue: true } || timer.SessionTime.Value.TotalSeconds <= 0) return null;
+#else
+        if (timer?.SessionTime == null || timer.SessionTime.Value.TotalSeconds <= 0) return null;
+#endif
         return System.Math.Max(0f, (float)(timer.SessionTime.Value.TotalSeconds - timer.PastTime.TotalSeconds)
             - squad.TimeExtractThresholdSeconds);
     }
@@ -31,7 +35,11 @@ internal static class RaidTimeExtraction
         if (!(isPlayerScav ? (allowed & ExtractFaction.PlayerScav) != 0 : allowed.IsBotEnabled(role))) return;
 
         var gameTimer = Singleton<AbstractGame>.Instance?.GameTimer;
+#if SPT5
         if (gameTimer?.SessionTime is not { HasValue: true } || gameTimer.SessionTime.Value.TotalSeconds <= 0) return;
+#else
+        if (gameTimer?.SessionTime == null || gameTimer.SessionTime.Value.TotalSeconds <= 0) return;
+#endif
 
         // Lazy-roll the threshold the first time we evaluate this squad.
         if (float.IsNaN(squad.TimeExtractThresholdSeconds))
@@ -57,7 +65,11 @@ internal static class RaidTimeExtraction
     {
         var isPlayerScav = leaderBot?.Profile != null && leaderBot.Profile.WillBeAPlayerScav();
         var windowPct = isPlayerScav ? ServerConfig.PlayerScav.TimeExtractWindow : ServerConfig.MainObjectives.TimeExtractWindow;
+#if SPT5
         var totalRaidSeconds = (float)(Singleton<AbstractGame>.Instance?.GameTimer?.SessionTime is { HasValue: true } session ? session.Value.TotalSeconds : 0d);
+#else
+        var totalRaidSeconds = (float)(Singleton<AbstractGame>.Instance?.GameTimer?.SessionTime?.TotalSeconds ?? 0d);
+#endif
         if (totalRaidSeconds <= 0f) return 0f;
         return totalRaidSeconds * Random.Range(windowPct.x, windowPct.y) / 100f;
     }

@@ -47,9 +47,11 @@ public partial class DormancySystem
 
     private static string GhostType(WildSpawnType role)
     {
+#if SPT5
         // The native squad leaders on SPT 5 can also match boss or follower rules.
         if (role.IsBlackDivision()) return "BlackDivision";
         if (role.IsRuaf()) return "RUAF";
+#endif
         if (role.IsPMC()) return "PMC";
         if (role == WildSpawnType.marksman) return "SniperScav";
         if (role.IsGoon()) return "Goons";

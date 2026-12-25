@@ -1,5 +1,6 @@
 // Floor/render metadata from tarkov.dev, matched to the supported SPT layouts.
 // Source: https://github.com/the-hideout/tarkov-dev/blob/main/src/data/maps.json
+// Keep vanilla and rework entries separate when updating the catalogue.
 #nullable disable
 using System.Collections.Generic;
 
@@ -8,7 +9,11 @@ namespace Orbit.Zones;
 public static class FloorCatalog
 {
     // Increment only maps whose floor membership changes, so old scene reports cannot mask an update.
+#if SPT5
     public static int RevisionFor(string mapId) => mapId is "bigmap" or "RezervBase" ? 1 : 0;
+#else
+    public static int RevisionFor(string mapId) => Orbit.Settings.CustomsBackport.ReferenceMap(mapId) is "bigmap" or "RezervBase" ? 1 : 0;
+#endif
 
     public static readonly Dictionary<string, FloorMap> Maps = new Dictionary<string, FloorMap>
     {
@@ -183,6 +188,48 @@ public static class FloorCatalog
         ["Interchange"] = new FloorMap
         {
             Rotation = 180.0f,
+#if !SPT5
+            Bounds = new float[] { 530.0f, -439.0f, -364.0f, 452.0f },
+            Transform = new float[] { 0.265f, 150.6f, 0.265f, 134.6f },
+            TileSize = 256, TileZoom = 3,
+            Floors = new MapFloor[]
+            {
+                new MapFloor
+                {
+                    Id = "base", Name = "Base",
+                    Svg = "https://assets.tarkov.dev/maps/svg/Interchange-Ground_Level.svg", TilePath = "https://assets.tarkov.dev/maps/interchange/main/{z}/{x}/{y}.png",
+                    HideLayers = null, ImageBounds = new float[] { 530.0f, -439.0f, -364.0f, 452.0f },
+                    Extents = new FloorExtent[]
+                    {
+                        new FloorExtent(-10000.0f, 10000.0f),
+                    },
+                },
+                new MapFloor
+                {
+                    Id = "2nd-floor", Name = "2nd Floor",
+                    Svg = "https://assets.tarkov.dev/maps/svg/Interchange-First_Floor.svg", TilePath = null,
+                    HideLayers = null, ImageBounds = new float[] { 530.0f, -439.0f, -364.0f, 452.0f },
+                    Extents = new FloorExtent[]
+                    {
+                        new FloorExtent(25.0f, 34.0f, new float[] { 120.0f, 218.0f, -222.0f, -327.0f }),
+                    },
+                },
+                new MapFloor
+                {
+                    Id = "3rd-floor", Name = "3rd Floor",
+                    Svg = "https://assets.tarkov.dev/maps/svg/Interchange-Second_Floor.svg", TilePath = null,
+                    HideLayers = null, ImageBounds = new float[] { 530.0f, -439.0f, -364.0f, 452.0f },
+                    Extents = new FloorExtent[]
+                    {
+                        new FloorExtent(34.0f, 1000.0f, new float[] { 120.0f, 218.0f, -222.0f, -327.0f }),
+                    },
+                },
+            },
+        },
+        ["Interchange@rework"] = new FloorMap
+        {
+            Rotation = 180.0f,
+#endif
             Bounds = new float[] { 598.0f, -442.0f, -433.0f, 426.0f },
             Transform = new float[] { 0.265f, 150.6f, 0.265f, 134.6f },
             TileSize = 256, TileZoom = 3,
@@ -281,6 +328,28 @@ public static class FloorCatalog
             },
         },
         ["Lighthouse"] = new FloorMap
+#if !SPT5
+        {
+            Rotation = 180.0f,
+            Bounds = new float[] { 515.0f, -998.0f, -545.0f, 725.0f },
+            Transform = new float[] { 0.2f, 0.0f, 0.2f, 0.0f },
+            TileSize = 256, TileZoom = 3,
+            Floors = new MapFloor[]
+            {
+                new MapFloor
+                {
+                    Id = "base", Name = "Base",
+                    Svg = "https://assets.tarkov.dev/maps/svg/Lighthouse.svg", TilePath = null,
+                    HideLayers = null, ImageBounds = new float[] { 515.0f, -998.0f, -545.0f, 725.0f },
+                    Extents = new FloorExtent[]
+                    {
+                        new FloorExtent(-10000.0f, 10000.0f),
+                    },
+                },
+            },
+        },
+        ["Lighthouse@rework"] = new FloorMap
+#endif
         {
             Rotation = 180.0f,
             Bounds = new float[] { 515.0f, -998.0f, -545.0f, 725.0f },
@@ -635,7 +704,11 @@ public static class FloorCatalog
     };
 
     public static FloorMap For(string mapId)
+#if SPT5
         => Maps.TryGetValue(mapId, out var map) ? map : null;
+#else
+        => Maps.TryGetValue(Orbit.Settings.CustomsBackport.ReferenceMap(mapId), out var map) ? map : null;
+#endif
 
     public static bool Matches(string mapId, string floorId, float x, float y, float z)
         => string.IsNullOrEmpty(floorId) || (For(mapId)?.Matches(floorId, x, y, z) ?? false);

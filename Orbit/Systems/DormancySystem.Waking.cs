@@ -55,7 +55,11 @@ public partial class DormancySystem
     {
         var view = new WakeHuman { Player = player, Position = player.Position };
         foreach (var previous in _previousWakeHumans)
+#if SPT5
             if (Orbit.Helpers.Same.Ref(previous.Player, player)) { view.Motion = view.Position - previous.Position; break; }
+#else
+            if (ReferenceEquals(previous.Player, player)) { view.Motion = view.Position - previous.Position; break; }
+#endif
         _wakeHumans.Add(view);
     }
 
@@ -257,7 +261,11 @@ public partial class DormancySystem
         _wakingGroups.Remove(key);
         _stagedWakes.Remove(pending);
         foreach (var bot in pending.Bots)
+#if SPT5
             if (_wakingBots.TryGetValue(bot, out var owner) && Orbit.Helpers.Same.Ref(owner, pending)) _wakingBots.Remove(bot);
+#else
+            if (_wakingBots.TryGetValue(bot, out var owner) && ReferenceEquals(owner, pending)) _wakingBots.Remove(bot);
+#endif
     }
 
     private void ForgetStagedBot(BotOwner bot)
@@ -285,7 +293,11 @@ public partial class DormancySystem
             if (pending.Squad.Members.Count != pending.Agents.Count)
                 return new(GhostWakeCause.GroupChanged, "membership changed during staged wake");
             for (var i = 0; i < pending.Agents.Count; i++)
+#if SPT5
                 if (!Orbit.Helpers.Same.Ref(pending.Agents[i].Squad, pending.Squad)
+#else
+                if (!ReferenceEquals(pending.Agents[i].Squad, pending.Squad)
+#endif
                     || !pending.Squad.Members.Contains(pending.Agents[i]))
                     return new(GhostWakeCause.GroupChanged, "ownership changed during staged wake");
             var reason = WakeReason(pending.Squad, proximity: false);
@@ -303,7 +315,11 @@ public partial class DormancySystem
             if (bot == null || bot.IsDead || bot.GetPlayer?.HealthController is not { IsAlive: true })
                 return new(GhostWakeCause.GroupChanged, "member removed during staged wake");
             if (pending.Squad == null && (_botRoster.GetAgent(bot) != null
+#if SPT5
                 || !Orbit.Helpers.Same.Ref((object)bot.BotsGroup ?? bot, pending.Key)))
+#else
+                || !ReferenceEquals((object)bot.BotsGroup ?? bot, pending.Key)))
+#endif
                 return new(GhostWakeCause.GroupChanged, "native ownership changed during staged wake");
             if (bot.Memory?.GoalEnemy != null || bot.Memory?.IsUnderFire == true)
                 return new(GhostWakeCause.RealFight, "combat during staged wake");
@@ -321,7 +337,11 @@ public partial class DormancySystem
             var owner = player.AIData.BotOwner;
             if (owner == null || pending.Bots.Contains(owner) || !IsActivatedNeighbour(player)) continue;
             foreach (var bot in pending.Bots)
+#if SPT5
                 if (Orbit.Helpers.Same.Ref(owner.Memory?.GoalEnemy?.Person, bot.GetPlayer))
+#else
+                if (ReferenceEquals(owner.Memory?.GoalEnemy?.Person, bot.GetPlayer))
+#endif
                     return new(GhostWakeCause.Targeted, "live targeting during staged wake");
         }
         return null;
@@ -364,7 +384,11 @@ public partial class DormancySystem
             _activatingBot = null; _activatingGroup = null;
             _wakeFrameBudget.Complete(Stopwatch.GetTimestamp(), _cfg.WakeIntervalMs);
             if (completed.Next == completed.Bots.Count && _wakingGroups.TryGetValue(completed.Key, out var current)
+#if SPT5
                 && Orbit.Helpers.Same.Ref(current, completed)) FinishStagedWake(completed, completed.Reason, forced: false);
+#else
+                && ReferenceEquals(current, completed)) FinishStagedWake(completed, completed.Reason, forced: false);
+#endif
         }
         if (_stagedWakes.Count == 0) return;
         var selected = -1;
@@ -433,7 +457,11 @@ public partial class DormancySystem
     private void WakeStagedMember(PendingWake pending, int index, GhostWakeReason reason)
     {
         var bot = pending.Bots[index];
+#if SPT5
         if (bot == null || !_wakingBots.TryGetValue(bot, out var owner) || !Orbit.Helpers.Same.Ref(owner, pending)) return;
+#else
+        if (bot == null || !_wakingBots.TryGetValue(bot, out var owner) || !ReferenceEquals(owner, pending)) return;
+#endif
         using var timing = TransitionPerformance.Measure(TransitionPhase.WakeGroup);
         try
         {
@@ -476,7 +504,11 @@ public partial class DormancySystem
                     else WakeAgentWithReason(agent, reason);
                 }
             foreach (var agent in pending.Agents)
+#if SPT5
                 if (agent.Squad != null && !Orbit.Helpers.Same.Ref(agent.Squad, pending.Squad))
+#else
+                if (agent.Squad != null && !ReferenceEquals(agent.Squad, pending.Squad))
+#endif
                     WakeSquad(agent.Squad, new(GhostWakeCause.GroupChanged, "member transferred during staged wake"));
         }
         else
@@ -493,14 +525,22 @@ public partial class DormancySystem
             {
                 if (_botRoster.GetAgent(bot)?.Squad is { } squad)
                     WakeSquad(squad, new(GhostWakeCause.GroupChanged, "native member transferred during staged wake"));
+#if SPT5
                 else if (!Orbit.Helpers.Same.Ref((object)bot.BotsGroup ?? bot, pending.Key))
+#else
+                else if (!ReferenceEquals((object)bot.BotsGroup ?? bot, pending.Key))
+#endif
                 {
                     var key = (object)bot.BotsGroup ?? bot;
                     if (_vanillaGroups.TryGetValue(key, out var group))
                         WakeVanillaGroup(key, group, new(GhostWakeCause.GroupChanged, "native membership transferred during staged wake"));
                     else if (bot.BotsGroup != null)
                         for (var i = 0; i < bot.BotsGroup.MembersCount; i++)
+#if SPT5
                             WakeVanillaBotWithReason(Il2Cpp.Member(bot.BotsGroup, i), reason);
+#else
+                            WakeVanillaBotWithReason(bot.BotsGroup.Member(i), reason);
+#endif
                 }
             }
         }

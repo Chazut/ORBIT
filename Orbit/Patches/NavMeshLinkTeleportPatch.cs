@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using System.Reflection;
 using Orbit.Core;
@@ -74,3 +75,4 @@ public class NavMeshLinkTeleportPatch : ModulePatch
         return false;
     }
 }
+#endif

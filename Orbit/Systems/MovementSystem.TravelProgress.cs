@@ -19,7 +19,11 @@ public partial class MovementSystem
         Log.Always($"MOVEMENT PROGRESS: {agent} action={(action == 1 ? "repath" : "failed-route")} "
             + $"assists={watch.Assists} position={agent.Position} target={agent.Movement.Target} "
             + $"revision={agent.Movement.PathRevision} objective={agent.Objective?.Location}");
+#if SPT5
         if (action == 1) { LogStuckProbe(agent); if (!TryAvoidClimb(agent) && !TryOpenBlockingDoor(agent) && !TryLeafDetour(agent) && !TryAvoidBlocker(agent)) MoveRetry(agent, agent.Movement.Target); }
+#else
+        if (action == 1) MoveRetry(agent, agent.Movement.Target);
+#endif
         else
         {
             agent.Movement.Failures.FailedRoute(agent.Position);

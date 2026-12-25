@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -105,3 +106,4 @@ internal sealed class UnityStructConverter<T>(string[] names, Func<T, float[]> s
         writer.WriteEndObject();
     }
 }
+#endif

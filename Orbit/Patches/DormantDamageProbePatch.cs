@@ -6,7 +6,11 @@ using EFT.HealthSystem;
 using HarmonyLib;
 using Orbit.Navigation;
 using Orbit.Systems;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -21,6 +25,9 @@ public class DormantDamageProbePatch : ModulePatch
 {
     private const int MaxStackTraces = 40;
     private static int _stackTracesLogged;
+#if !SPT5
+    private static AccessTools.FieldRef<ActiveHealthController, Player> _playerField;
+#endif
     private static bool _playerFieldFailed;
 
     protected override MethodBase GetTargetMethod()
@@ -42,7 +49,11 @@ public class DormantDamageProbePatch : ModulePatch
             try
             {
                 var bridge = damageInfo.Player;
+#if SPT5
                 var iPlayer = bridge?.iPlayer;
+#else
+                var iPlayer = bridge == null ? null : Traverse.Create(bridge).Property("iPlayer").GetValue<IPlayer>();
+#endif
                 attacker = iPlayer?.Profile?.Nickname ?? bridge?.ToString() ?? "-";
             }
             catch { }
@@ -68,7 +79,12 @@ public class DormantDamageProbePatch : ModulePatch
         {
             try
             {
+#if SPT5
                 var owner = controller.Player; // SPT 5.0: an interop property
+#else
+                _playerField ??= AccessTools.FieldRefAccess<ActiveHealthController, Player>("Player");
+                var owner = _playerField(controller);
+#endif
                 if (owner != null) return owner;
             }
             catch

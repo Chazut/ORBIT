@@ -105,7 +105,11 @@ public static class SainPersonality
         // keyed by last raid's profileIds → every current bot reads as (none) → Average → timeout. Tie
         // the cache to the GameWorld it came from and drop it the moment the raid changes. (raid-review
         // re-resolves from a fresh GameWorld every call, which is why it never hit this.)
+#if SPT5
         if (!Orbit.Helpers.Same.Ref(gameWorld, _cachedBotManagerWorld))
+#else
+        if (!ReferenceEquals(gameWorld, _cachedBotManagerWorld))
+#endif
         {
             _cachedBotManager = null;
             _cachedBotManagerWorld = gameWorld;

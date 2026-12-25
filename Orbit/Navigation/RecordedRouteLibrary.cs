@@ -21,7 +21,11 @@ internal static class RecordedRouteLibrary
 
     internal static string Sniper(string map, string id) => id switch
     {
+#if SPT5
         "ccd9c3c805594f2494b46a7ee91414cc" when Same(map, "interchange") => "interchange-roof",
+#else
+        "ccd9c3c805594f2494b46a7ee91414cc" when Same(map, "interchange@rework") => "interchange-roof",
+#endif
         "1455da6c776640439384c1d5aaee4f86" when Same(map, "rezervbase") => "dome",
         "73fd948d52b149b8a0dad648ae5f5b23" when Same(map, "shoreline") => "west",
         "3bc9877f14434b6b9d504c463a4dc0d0" when Same(map, "shoreline") => "east",
@@ -33,8 +37,13 @@ internal static class RecordedRouteLibrary
     // Standing positions verified against the player's corresponding native switch event.
     internal static Vector3? Interaction(string map, string id) => id switch
     {
+#if SPT5
         "Shopping_Mall_DesignStuff_00058" when Same(map, "interchange") => new(-47.587f, 36.570f, -54.480f),
         "Shopping_Mall_DesignStuff_00064" when Same(map, "interchange") => new(-51.269f, 36.620f, -124.153f),
+#else
+        "Shopping_Mall_DesignStuff_00058" when Same(map, "interchange@rework") => new(-47.587f, 36.570f, -54.480f),
+        "Shopping_Mall_DesignStuff_00064" when Same(map, "interchange@rework") => new(-51.269f, 36.620f, -124.153f),
+#endif
         "autoId_00000_D2_LEVER" when Same(map, "rezervbase") => new(-117.733f, -14.486f, 21.860f),
         "00453" when Same(map, "rezervbase") => new(-117.158f, -18.294f, 169.513f),
         "autoId_00632_EXFIL" when Same(map, "rezervbase") => new(-61.331f, -6.984f, 77.600f),

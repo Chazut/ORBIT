@@ -5,16 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Orbit.Server</AssemblyName>
-    <Version>1.0.1-dev.1</Version>
+    <Version Condition="'$(SPTVersion)' == '4.1'">3.6.0</Version>
+    <Version Condition="'$(SPTVersion)' == '5.0'">1.0.1-dev.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <SPT_DIR Condition=" '$(SPT_DIR)' == '' And '$(SPTPath)' != '' ">$(SPTPath)\SPT_Runtime</SPT_DIR>
+    <SPT_DIR Condition="'$(SPT_DIR)' == ''">$(SPTPath)\SPT_Runtime</SPT_DIR>
     <RootNamespace>Orbit.Server</RootNamespace>
-    <!-- No PDB and no build paths in the shipped DLL. -->
-    <DebugType>none</DebugType>
-    <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
-    <!-- SPT 5.0 server root (DLL references + deploy target): the SPT folder from spt-path.txt at the repository
-         root (gitignored) + \SPT_Runtime, or -p:SPT_DIR=... -->
-    <SPT_DIR Condition=" '$(SPT_DIR)' == '' And Exists('$(MSBuildThisFileDirectory)..\spt-path.txt')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\spt-path.txt').Trim())\SPT_Runtime</SPT_DIR>
+    <!-- Explicit logical names allow Lighthouse to serve two map IDs on SPT 4.1. -->
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +21,14 @@
   <ItemGroup>
     <!-- Per-map zone defaults, seeded from the client's compiled-in defaults (Config/Maps/Zones). -->
     <EmbeddedResource Include="Resources\Zones\*.json" LogicalName="Orbit.Server.Resources.Zones.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SPTVersion)' == '4.1'">
+    <Content Remove="Web\Pages\Updates.razor" />
+    <RazorComponent Remove="Web\Pages\Updates.razor" />
+    <!-- The 4.1 reworks use the same layouts as the standard maps on 5.0. -->
+    <EmbeddedResource Update="Resources\Zones\Interchange.json" LogicalName="Orbit.Server.Resources.Zones.Interchange@rework.json" />
+    <EmbeddedResource Include="Resources\Zones\4.1\Interchange.json" LogicalName="Orbit.Server.Resources.Zones.Interchange.json" />
+    <EmbeddedResource Include="Resources\Zones\Lighthouse.json" LogicalName="Orbit.Server.Resources.Zones.Lighthouse@rework.json" />
   </ItemGroup>
 
   <ItemGroup>
@@ -40,17 +45,17 @@
     <Compile Include="..\Shared\*.cs" Link="Zones\%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <Target Name="EnsureSptDir" BeforeTargets="Build">
-    <Error Condition="!Exists('$(SPT_DIR)\SPTarkov.Server.Core.dll')" Text="SPT_DIR does not point at a valid SPT 5.0 server (SPTarkov.Server.Core.dll not found)." />
+  <Target Name="EnsureSptDir" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(SPT_DIR)\SPTarkov.Server.Core.dll')" Text="Missing SPT $(SPTVersion) server in $(SPT_DIR). Set -p:SPTPath to your SPT folder." />
+    <GetAssemblyIdentity AssemblyFiles="$(SPT_DIR)\SPTarkov.Server.Core.dll">
+      <Output TaskParameter="Assemblies" ItemName="ServerIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="!$([System.String]::Copy('%(ServerIdentity.Version)').StartsWith('$(SPTVersion).'))"
+           Text="SPT $(SPTVersion) requested, but $(SPT_DIR) contains server version %(ServerIdentity.Version)." />
   </Target>
 
-  <PropertyGroup>
-    <ModDeployDir>$(SPT_DIR)\user\mods\ORBIT</ModDeployDir>
-  </PropertyGroup>
-
-  <Target Name="DeployMod" AfterTargets="Build" Condition="'$(DeployOnBuild)' == 'true' and Exists('$(ModDeployDir)')">
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDeployDir)" SkipUnchangedFiles="true" />
-    <Message Importance="high" Text="[Orbit.Server] Deployed DLL to $(ModDeployDir)" />
+  <Target Name="StageServer" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(OrbitPackageRoot)\SPT_Runtime\user\mods\ORBIT" />
   </Target>
 
 </Project>

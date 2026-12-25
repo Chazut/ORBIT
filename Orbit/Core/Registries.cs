@@ -225,14 +225,22 @@ public class SquadRegistry(SquadData squadData, StrategyManager strategyManager,
             squad.SainResolveDeadline = UnityEngine.Time.time + SainResolveTimeoutSeconds;
             return;
         }
+#if SPT5
         // SAIN-OPTIONAL: without SAIN there is nothing to wait for.
         var timedOut = !Plugin.SainLoaded || UnityEngine.Time.time >= squad.SainResolveDeadline;
+#else
+        var timedOut = UnityEngine.Time.time >= squad.SainResolveDeadline;
+#endif
         if (!resolved && !timedOut) return; // still waiting for SAIN
 
         squad.Archetype = SainPersonality.MapBrainToArchetype(brainName);
         squad.Personality = PersonalityProfile.Roll(squad.Archetype);
         squad.SainResolutionPending = false;
+#if SPT5
         var reason = resolved ? "SAIN resolved" : Plugin.SainLoaded ? "timeout, lock to Average" : "no SAIN, lock to Average"; // SAIN-OPTIONAL
+#else
+        var reason = resolved ? "SAIN resolved" : "timeout, lock to Average";
+#endif
         Log.Info($"{squad} PMC personality locked: brain='{brainName ?? "(none)"}' → {squad.Archetype} ({reason}) | extract={squad.Personality.ExtractLootThreshold:N0}₽ coverage={squad.Personality.LootCoverage:P0} mains={squad.Personality.MainCount} sprint={squad.Personality.SprintPropensity:F1}");
 
         // Now that the archetype is known, generate the main objectives using the locked mix weights.

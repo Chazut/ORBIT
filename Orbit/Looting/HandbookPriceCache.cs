@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+#if SPT5
 using System.Text.Json.Nodes;
 using Orbit.Helpers;
 using SPTushonka.Common.Http;
+#else
+using Newtonsoft.Json.Linq;
+using SPT.Common.Http;
+#endif
 
 namespace Orbit.Looting;
 
@@ -76,17 +81,26 @@ public static class HandbookPriceCache
     private static Dictionary<string, float> LoadFromHttp()
     {
         var body = RequestHandler.GetJson("/client/handbook/templates");
+#if SPT5
         return string.IsNullOrEmpty(body) ? null : ParseHandbook(JsonNode.Parse(body, documentOptions: OrbitJson.Document));
+#else
+        return string.IsNullOrEmpty(body) ? null : ParseHandbook(JToken.Parse(body));
+#endif
     }
 
     private static Dictionary<string, float> LoadFromDisk()
     {
         // SPT 4.0 nests the server data under an extra SPT/ segment: <GameRoot>/SPT/SPT_Data/database/templates.
+#if SPT5
         // SPT 5.0 port: the server data lives under <GameRoot>/SPT_Runtime/SPT_Data.
         var path = Path.Combine(BepInEx.Paths.GameRootPath, "SPT_Runtime", "SPT_Data", "database", "templates", "handbook.json");
         if (!File.Exists(path))
             path = Path.Combine(BepInEx.Paths.GameRootPath, "SPT", "SPT_Data", "database", "templates", "handbook.json");
         return File.Exists(path) ? ParseHandbook(JsonNode.Parse(File.ReadAllText(path), documentOptions: OrbitJson.Document)) : null;
+#else
+        var path = Path.Combine(BepInEx.Paths.GameRootPath, "SPT", "SPT_Data", "database", "templates", "handbook.json");
+        return File.Exists(path) ? ParseHandbook(JToken.Parse(File.ReadAllText(path))) : null;
+#endif
     }
 
     /// <summary>
@@ -94,6 +108,7 @@ public static class HandbookPriceCache
     /// envelope (and a double-encoded string data payload), all case-insensitively — so we never bind to
     /// an empty/zeroed cache just because the server response cased a key differently than the on-disk file.
     /// </summary>
+#if SPT5
     // SPT 5.0 port: System.Text.Json nodes (was Newtonsoft JToken).
     private static Dictionary<string, float> ParseHandbook(JsonNode root)
     {
@@ -104,16 +119,37 @@ public static class HandbookPriceCache
         if (data is not JsonObject dataObject) return null;
 
         if ((dataObject["Items"] ?? dataObject["items"]) is not JsonArray items) return null;
+#else
+    private static Dictionary<string, float> ParseHandbook(JToken root)
+    {
+        if (root == null) return null;
+        var data = root["data"] ?? root["Data"] ?? root;
+        if (data.Type == JTokenType.String)
+            data = JToken.Parse(data.Value<string>());
+
+        if ((data["Items"] ?? data["items"]) is not JArray items) return null;
+#endif
 
         var dict = new Dictionary<string, float>(items.Count);
+#if SPT5
         foreach (var node in items)
         {
             if (node is not JsonObject it) continue;
             var id = OrbitJson.Text(it["Id"] ?? it["id"] ?? it["_id"]);
+#else
+        foreach (var it in items)
+        {
+            var id = (it["Id"] ?? it["id"] ?? it["_id"])?.Value<string>();
+#endif
             var price = it["Price"] ?? it["price"];
+#if SPT5
             if (string.IsNullOrEmpty(id) || price is not JsonValue priceValue) continue;
             if (priceValue.TryGetValue(out double number)) dict[id] = (float)number;
             else if (priceValue.TryGetValue(out string priceText) && float.TryParse(priceText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)) dict[id] = parsed;
+#else
+            if (string.IsNullOrEmpty(id) || price == null) continue;
+            dict[id] = price.Value<float>();
+#endif
         }
         return dict;
     }

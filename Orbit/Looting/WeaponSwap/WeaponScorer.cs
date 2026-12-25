@@ -116,7 +116,11 @@ public static class WeaponScorer
         //   - parent is the weapon's chamber → counted as loaded, always count.
         foreach (var item in items)
         {
+#if SPT5
             if (item?.TryCast<Ammo>() is not { } ammo) continue;
+#else
+            if (item is not Ammo ammo) continue;
+#endif
             if (!string.Equals(ammo.Caliber, caliber, System.StringComparison.OrdinalIgnoreCase)) continue;
             if (!IsAmmoUsableByWeapon(ammo, magSlot)) continue;
             totalRounds += ammo.StackObjectsCount;
@@ -133,7 +137,11 @@ public static class WeaponScorer
         // pool's max-pen/max-dmg only when the mag is empty.
         var loadedPen = 0;
         var loadedDmg = 0;
+#if SPT5
         var loadedAmmo = weapon.GetCurrentMagazine()?.FirstRealAmmo()?.TryCast<Ammo>();
+#else
+        var loadedAmmo = weapon.GetCurrentMagazine()?.FirstRealAmmo() as Ammo;
+#endif
         if (loadedAmmo != null && string.Equals(loadedAmmo.Caliber, caliber, System.StringComparison.OrdinalIgnoreCase))
             ConsiderAmmoQuality(loadedAmmo, ref loadedPen, ref loadedDmg);
         var bestPen = loadedPen > 0 ? loadedPen : fallbackPen;
@@ -152,7 +160,11 @@ public static class WeaponScorer
     private static bool IsAmmoUsableByWeapon(Ammo ammo, Slot weaponMagSlot)
     {
         var parent = ammo?.Parent?.Container?.ParentItem;
+#if SPT5
         if (parent?.TryCast<Magazine>() is not { } mag) return true; // loose ammo (grid / chamber / etc.) — usable
+#else
+        if (parent is not Magazine mag) return true; // loose ammo (grid / chamber / etc.) — usable
+#endif
         if (weaponMagSlot == null) return false;
         try { return weaponMagSlot.CheckCompatibility(mag); }
         catch { return false; }
@@ -207,12 +219,20 @@ public static class WeaponScorer
         {
             var item = stack.Pop();
             yield return item;
+#if SPT5
             if (item?.TryCast<CompoundItem>() is { } compound)
+#else
+            if (item is CompoundItem compound)
+#endif
             {
                 if (compound.Slots != null)
                     foreach (var slot in compound.Slots)
                     {
+#if SPT5
                         if (slot?.ContainedItem == null || Orbit.Helpers.Same.Ref(slot.ContainedItem, protectedBelt)) continue;
+#else
+                        if (slot?.ContainedItem == null || ReferenceEquals(slot.ContainedItem, protectedBelt)) continue;
+#endif
                         if (IsSecuredContainerSlot(slot)) continue;
                         stack.Push(slot.ContainedItem);
                     }
@@ -228,7 +248,11 @@ public static class WeaponScorer
             // carry was invisible to candidate scoring even though the loose rounds would be perfectly
             // usable post-strip. BSG's own Equipment.GetAllItems() descends into cartridges; matching that
             // behaviour here closes the CAND-vs-PRI asymmetry on cross-platform calibers.
+#if SPT5
             if (item?.TryCast<Magazine>() is { } mag && mag.Cartridges?.Items != null)
+#else
+            if (item is Magazine mag && mag.Cartridges?.Items != null)
+#endif
                 foreach (var round in mag.Cartridges.Items)
                     if (round != null) stack.Push(round);
         }

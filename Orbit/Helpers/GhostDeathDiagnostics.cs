@@ -42,9 +42,18 @@ internal static class GhostDeathDiagnostics
         Bind(harmony, typeof(Player), "CreateCorpse", TransitionPhase.GhostCorpse, calls: true);
         Bind(harmony, typeof(Player), "ApplyCorpseImpulse", TransitionPhase.GhostCorpseImpulse);
         Bind(harmony, typeof(Player), "PlayDeathSound", TransitionPhase.GhostDeathSound);
+#if SPT5
         // SPT 5.0: the per-call timing transpilers are not installed. A game method's interop body is a stub that
         // calls il2cpp_runtime_invoke; the real calls are native, so a transpiler would only time the stub.
         // The outer timings above still work.
+#else
+        // Install every outer timing hook before preparing wrappers that call those methods.
+        foreach (var target in CallTargets)
+        {
+            try { harmony.Patch(target, transpiler: new HarmonyMethod(typeof(GhostDeathDiagnostics), nameof(Calls))); }
+            catch (Exception e) { Log.Warning($"Ghost death call details unavailable for {target.DeclaringType?.Name}.{target.Name}: {e.Message}"); }
+        }
+#endif
     }
 
     private static void Bind(Harmony harmony, Type type, string name, TransitionPhase phase, bool calls = false)
@@ -54,9 +63,11 @@ internal static class GhostDeathDiagnostics
             var method = type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                 .Single(m => m.Name == name && !m.IsGenericMethod);
             Phases[method] = phase;
+#if SPT5
             // SPT 5.0: never detour a folded body (PlayDeathSound is the game's shared empty function on 1.3.5).
             var shared = NativeShare.SharedWith(method);
             if (shared != 0) { Log.Warning($"Ghost death timing skipped for {type.Name}.{name}: shares native code ({shared})"); return; }
+#endif
             RuntimeCodePreparation.Include(method as MethodInfo);
             harmony.Patch(method,
                 prefix: new HarmonyMethod(typeof(GhostDeathDiagnostics), nameof(Prefix)) { priority = Priority.First },
@@ -75,7 +86,11 @@ internal static class GhostDeathDiagnostics
             PerformanceJournal.Event("death", player.ProfileId);
         }
         if (_victim == null || Plugin.PerfLogging is not { Value: true }) return;
+#if SPT5
         if (Orbit.Helpers.Same.Ref(__instance, _victim) || Orbit.Helpers.Same.Ref(__instance, _victim.ActiveHealthController))
+#else
+        if (ReferenceEquals(__instance, _victim) || ReferenceEquals(__instance, _victim.ActiveHealthController))
+#endif
             __state = TransitionPerformance.Measure(Phases[__originalMethod]);
     }
 

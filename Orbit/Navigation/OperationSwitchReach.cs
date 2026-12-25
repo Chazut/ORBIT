@@ -129,6 +129,7 @@ internal static class OperationSwitchReach
             || !reader && hit.collider.GetComponentInParent<WorldInteractiveObject>() == target
             || reader && hit.collider.GetComponentInParent<InteractiveProxy>()?.Link == target))
             return new(true, "target-collider", point, surface: collider);
+#if SPT5
         // SPT 5.0 [2026-12-08, Interchange KIBA outer door]: the grill door's bars ("Metal", HighPoly layer) are not
         // under its Door component, so the ray to the grill surface hit the door's own bars and every standing spot
         // read "obstructed". For a plain door, a blocker overlapping the door surface's bounds (grown by 0.5 m each
@@ -146,5 +147,8 @@ internal static class OperationSwitchReach
                 return new(true, "door-own-geometry", point, hit.collider, collider);
         }
         return new(false, $"obstructed hitGap={(hit.point - point).magnitude:F2}m", point, hit.collider, collider);
+#else
+        return new(false, "obstructed", point, hit.collider, collider);
+#endif
     }
 }

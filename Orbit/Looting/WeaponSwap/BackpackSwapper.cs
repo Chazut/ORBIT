@@ -81,7 +81,11 @@ public static class BackpackSwapper
         var profile = bot.Profile;
         if (profile == null) return Outcome.NotApplicable;
         var nick = profile.Nickname ?? "(no-nick)";
+#if SPT5
         var isBotScav = Orbit.Helpers.BotTypeUtils.IsBotScav(profile); // SPT 5.0: PMCs report Side Savage
+#else
+        var isBotScav = profile.Side == EPlayerSide.Savage && !profile.WillBeAPlayerScav();
+#endif
         if (isBotScav) return await TryEquipOnlyAsync(bot, candidate, ct);
 
         var equipment = bot.GetPlayer?.Inventory?.Equipment;
@@ -147,10 +151,18 @@ public static class BackpackSwapper
     /// </summary>
     private static async Task<bool> TransferBackpackContentsAsync(BotOwner bot, Item oldBag, Item newBag, string nick, CancellationToken ct)
     {
+#if SPT5
         if (oldBag?.TryCast<CompoundItem>() is not { } oldCompound || oldCompound.Grids == null) return true;
+#else
+        if (oldBag is not CompoundItem oldCompound || oldCompound.Grids == null) return true;
+#endif
         var ic = bot.GetPlayer?.InventoryController;
         if (ic == null) return false;
+#if SPT5
         var newGrids = newBag?.TryCast<CompoundItem>() is { } newCompound ? new List<CompoundItem> { newCompound } : null;
+#else
+        var newGrids = newBag is CompoundItem newCompound ? new List<CompoundItem> { newCompound } : null;
+#endif
         if (newGrids == null) return false;
 
         var itemsToMove = new List<Item>();
@@ -168,7 +180,11 @@ public static class BackpackSwapper
         {
             ct.ThrowIfCancellationRequested();
             var place = ItemManipulator.QuickFindAppropriatePlace(
+#if SPT5
                 item, ic, Il2Cpp.Compounds(newGrids),
+#else
+                item, ic, newGrids,
+#endif
                 ItemManipulator.EMoveItemOrder.Apply, true);
             if (!place.Succeeded)
             {

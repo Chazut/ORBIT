@@ -128,8 +128,12 @@ internal sealed class WorldSyncBridge : IDisposable
         }
     }
 
+#if SPT5
     // SPT 5.0 port: Singleton<T> needs an IL2CPP T, and IFikaGame is managed; Fika 3 keeps the game in FikaGlobals.
     private static float RaidTime => global::Fika.Core.Main.Utils.FikaGlobals.FikaGame?.GameController?.GameInstance?.PastTime ?? 0f;
+#else
+    private static float RaidTime => Singleton<IFikaGame>.Instance?.GameController?.GameInstance?.PastTime ?? 0f;
+#endif
 
     private OrbitWorldPacket Packet(WorldMessage kind, string id = null)
         => new() { Protocol = OrbitWorldPacket.Version, Kind = kind, Id = id, Session = _session, Revision = ++_revision };
@@ -258,7 +262,11 @@ internal sealed class WorldSyncBridge : IDisposable
     private static void BeforeSendDeath(FikaPlayer __instance)
     {
         var bridge = _active;
+#if SPT5
         if (bridge?._host != true || bridge._session == null || bridge._peers.Count == 0 || __instance.TryCast<FikaBot>() == null) return;
+#else
+        if (bridge?._host != true || bridge._session == null || bridge._peers.Count == 0 || __instance is not FikaBot) return;
+#endif
         try
         {
             var packet = bridge.Packet(WorldMessage.DeathPose, __instance.ProfileId);

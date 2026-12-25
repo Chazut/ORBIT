@@ -26,11 +26,13 @@ public partial class WaypointSystem
     {
         if (!UsesDirectApproach(pick) || member.Objective.WallApproach != null
             || !member.Stuck.Recovery.WasRefusedAtEdge(member.Position, pick.Position)) return false;
+#if SPT5
         // SPT 5.0 [2026-12-08]: an airdrop approach leg is a Synthetic order too. Clearing it here made the approach
         // read "assignment changed", pause and rebuild with its failure count back at 0, then hand out the same leg
         // (Customs: one leg refused every ~3 s for over a minute). Let it fail as a leg so the approach's own retry
         // counts it and gives up after three.
         if (member.Squad?.Camp.Approach?.Owns(member) == true) return false;
+#endif
 
         member.AccessRejectedPoiIds.RejectEdge(pick.Id, member.Position, Time.time, pick.Position);
         ReleaseClaim(pick.Id, member.Id);

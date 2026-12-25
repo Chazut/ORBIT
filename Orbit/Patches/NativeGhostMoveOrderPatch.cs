@@ -3,9 +3,13 @@ using System.Reflection;
 using EFT;
 using HarmonyLib;
 using Orbit.Systems;
-using SPTushonka.Reflection.Patching;
 using UnityEngine;
 using UnityEngine.AI;
+#if SPT5
+using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit.Patches;
 
@@ -54,11 +58,17 @@ public class NativeGhostPointOrderPatch : ModulePatch
 public class NativeGhostWayOrderPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
+#if SPT5
         => AccessTools.Method(typeof(BotMover), nameof(BotMover.GoToByWay),
             new[] { typeof(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector3>), typeof(float) });
 
     // SPT 5.0: the way is an IL2CPP array; copy it for the guard.
+#else
+        => AccessTools.Method(typeof(BotMover), nameof(BotMover.GoToByWay), new[] { typeof(Vector3[]), typeof(float) });
+
+#endif
     [PatchPrefix]
+#if SPT5
     public static bool Prefix(BotMover __instance, Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector3> __0, float __1, out Vector3[] __state)
     {
         __state = Copy(__0);
@@ -66,7 +76,13 @@ public class NativeGhostWayOrderPatch : ModulePatch
     }
 
     // The prefix's managed copy rides in __state (a Vector3[] parameter here would not bind to the IL2CPP array).
+#else
+    public static bool Prefix(BotMover __instance, Vector3[] __0, float __1)
+        => NativeGhostSystem.AllowWayOrder(__instance, __0, __1);
+
+#endif
     [PatchPostfix]
+#if SPT5
     public static void Postfix(BotMover __instance, float __1, Vector3[] __state)
         => NativeGhostSystem.RetainWayOrder(__instance, __state, __1);
 
@@ -77,6 +93,10 @@ public class NativeGhostWayOrderPatch : ModulePatch
         for (var i = 0; i < copy.Length; i++) copy[i] = way[i];
         return copy;
     }
+#else
+    public static void Postfix(BotMover __instance, Vector3[] __0, float __1)
+        => NativeGhostSystem.RetainWayOrder(__instance, __0, __1);
+#endif
 }
 
 // The original goal is lost when native zigzag navigation hands the mover only its corners.

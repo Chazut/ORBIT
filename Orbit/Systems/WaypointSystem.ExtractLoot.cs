@@ -17,7 +17,11 @@ public partial class WaypointSystem
     internal Navigation.Waypoint FindNearbyExtractLoot(LootExtractSweep sweep)
     {
         var agent = sweep.Owner;
+#if SPT5
         var handler = OrbitLootHandler.On(agent.Player?.gameObject);
+#else
+        var handler = agent.Player?.gameObject?.GetComponent<OrbitLootHandler>();
+#endif
         if (handler == null) return null;
         var center = WorldToCell(sweep.Center);
         var minPerSlot = LootContainerAction.GetOrResolveAgentMiniLootThreshold(agent);
@@ -56,7 +60,11 @@ public partial class WaypointSystem
         if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _reachabilityScratchPath)
             || _reachabilityScratchPath.status != NavMeshPathStatus.PathComplete) return false;
         var corners = _reachabilityScratchPath.corners;
+#if SPT5
         var doors = OrbitSingleton<OrbitManager>.Instance?.DoorSystem;
+#else
+        var doors = Singleton<OrbitManager>.Instance?.DoorSystem;
+#endif
         if (doors == null) return false;
         doors.Nearby(from, LootExtractSweep.MaxPathLength, _extractLootDoors);
         var length = 0f;

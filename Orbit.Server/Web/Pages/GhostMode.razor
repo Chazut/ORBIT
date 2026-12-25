@@ -26,10 +26,19 @@
                      Tooltip="Distant squads can sleep while supported activities continue. Choose which bots may sleep under Allow Ghost Mode by bot type. The BTR always stays awake." />
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.WakeForSpectators" Label="Wake bots for spectating"
                      Tooltip="ON (default): wakes all sleeping bots and pauses Ghost Mode when the last human player dies or extracts. In co-op, waits until nobody is still playing; the headless host does not count. Ghost Mode resumes if a player returns. Saves apply from the next raid." />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostMovement" Label="Ghost movement"
-                     Tooltip="ON: sleeping bots advance along their planned routes. Native bots also need Vanilla bot movement below. OFF: sleepers hold position." />
-        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.NativeGhostMovement" Label="Vanilla bot movement"
-                     Tooltip="Keeps bots that ORBIT does not control moving while asleep: vanilla patrols and followers. Their original behaviour chooses where to go. Ordinary unlocked doors work in Ghost; unsupported actions and special door interactions require waking. Requires Ghost movement. OFF: those bots sleep in place." />
+        @{
+        #if SPT5
+            <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostMovement" Label="Ghost movement"
+                         Tooltip="ON: sleeping bots advance along their planned routes. Native bots also need Vanilla bot movement below. OFF: sleepers hold position." />
+            <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.NativeGhostMovement" Label="Vanilla bot movement"
+                         Tooltip="Keeps bots that ORBIT does not control moving while asleep: vanilla patrols and followers. Their original behaviour chooses where to go. Ordinary unlocked doors work in Ghost; unsupported actions and special door interactions require waking. Requires Ghost movement. OFF: those bots sleep in place." />
+        #else
+            <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostMovement" Label="Ghost movement"
+                         Tooltip="ON: sleeping bots advance along their planned routes. Native bots also need Vanilla / faction movement below. OFF: sleepers hold position." />
+            <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.NativeGhostMovement" Label="Vanilla / faction movement"
+                         Tooltip="Keeps supported bots moving without faction takeover: vanilla patrols and followers, plus MoreBotsAPI hunt, regroup and search. Their original behaviour chooses where to go. Ordinary unlocked doors work in Ghost; unsupported actions and special door interactions require waking. Requires Ghost movement. OFF: bots without takeover sleep in place." />
+        #endif
+        }
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostLooting" Label="Ghost looting"
                      Tooltip="ON (default): sleeping ORBIT squads keep looting containers, corpses and loose items along their routes, so the raid economy keeps evolving off-screen. OFF: sleepers walk past everything and the loot waits for you." />
         <MudSelect Disabled="GhostSettingsDisabled" T="string" @bind-Value="Cfg.GhostMode.GhostAwakeBehavior" Label="Ghost meets awake bot" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Style="max-width: 480px"
@@ -129,21 +138,30 @@
             <MudItem xs="12" sm="6">
                 <OrbitSwitch Disabled="@SleepDisabled("Bloodhound")" @bind-Value="Cfg.GhostMode.DormantBloodhounds" Label="Bloodhounds" />
             </MudItem>
-            <MudItem xs="12" sm="6">
-                <OrbitSwitch Disabled="@SleepDisabled("BlackDivision")" @bind-Value="Cfg.GhostMode.DormantBlackDivision" Label="Black Division" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <OrbitSwitch Disabled="@SleepDisabled("RUAF")" @bind-Value="Cfg.GhostMode.DormantRuaf" Label="RUAF" />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <OrbitSwitch Disabled="@SleepDisabled("UNTAR", "ISB", "Combine", "ArmyOfTwo", "Other")"
-                             @bind-Value="Cfg.GhostMode.DormantOthers" Label="Modded factions and other bots" />
-            </MudItem>
+            @{
+            #if SPT5
+                <MudItem xs="12" sm="6">
+                    <OrbitSwitch Disabled="@SleepDisabled("BlackDivision")" @bind-Value="Cfg.GhostMode.DormantBlackDivision" Label="Black Division" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <OrbitSwitch Disabled="@SleepDisabled("RUAF")" @bind-Value="Cfg.GhostMode.DormantRuaf" Label="RUAF" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <OrbitSwitch Disabled="@SleepDisabled("UNTAR", "ISB", "Combine", "ArmyOfTwo", "Other")"
+                                 @bind-Value="Cfg.GhostMode.DormantOthers" Label="Modded factions and other bots" />
+                </MudItem>
+            #else
+                <MudItem xs="12" sm="6">
+                    <OrbitSwitch Disabled="@SleepDisabled("UNTAR", "RUAF", "BlackDivision", "ISB", "Combine", "ArmyOfTwo", "Other")"
+                                 @bind-Value="Cfg.GhostMode.DormantOthers" Label="Modded factions and other bots" />
+                </MudItem>
+            #endif
+            }
         </MudGrid>
     </SettingsCard>
 
     <SettingsCard Title="Ghost hearing" OnReset="ResetHearing" ResetDisabled="GhostSettingsDisabled"
-                  Subtitle="Investigate real and simulated gunfire while in Ghost. Includes vanilla bots, Black Division and RUAF.">
+                  Subtitle="Investigate real and simulated gunfire while in Ghost. Includes vanilla bots and supported factions.">
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostHearing" Label="Investigate gunfire while in Ghost"
                      Tooltip="Hear real gunfire and simulated fights within the distances configured below. Eligible groups may leave their current route to investigate. Saves apply from the next raid." />
         @if (Cfg.GhostMode.GhostHearing)
@@ -166,7 +184,7 @@
                                          Adornment="Adornment.End" AdornmentText="m" />
                     </MudItem>
                     <MudItem xs="12" sm="4">
-                        <MudTooltip Text="Scavs, bosses and followers, Goons, Cultists, Raiders, Rogues, Bloodhounds, Black Division and RUAF.">
+                        <MudTooltip Text="Scavs, bosses and followers, Goons, Cultists, Raiders, Rogues and Bloodhounds, plus native factions where available.">
                             <MudText Typo="Typo.body2">Vanilla bots</MudText>
                         </MudTooltip>
                     </MudItem>
@@ -180,6 +198,25 @@
                                          Min="50f" Max="1000f" Step="10f" Format="0" Variant="Variant.Outlined" Margin="Margin.Dense"
                                          Adornment="Adornment.End" AdornmentText="m" />
                     </MudItem>
+                    @{
+                    #if !SPT5
+                        <MudItem xs="12" sm="4">
+                            <MudTooltip Text="UNTAR / RUAF hunters, Raiders vs Rogues, Rook and Tombstone, ISB and Black Division.">
+                                <MudText Typo="Typo.body2">Modded factions</MudText>
+                            </MudTooltip>
+                        </MudItem>
+                        <MudItem xs="6" sm="4">
+                            <MudNumericField Disabled="GhostSettingsDisabled" T="float" @bind-Value="Cfg.GhostMode.GhostHearingFactionsRange" Label="Unsuppressed"
+                                             Min="50f" Max="1000f" Step="10f" Format="0" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             Adornment="Adornment.End" AdornmentText="m" />
+                        </MudItem>
+                        <MudItem xs="6" sm="4">
+                            <MudNumericField Disabled="GhostSettingsDisabled" T="float" @bind-Value="Cfg.GhostMode.GhostHearingFactionsSuppressedRange" Label="Suppressed"
+                                             Min="50f" Max="1000f" Step="10f" Format="0" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             Adornment="Adornment.End" AdornmentText="m" />
+                        </MudItem>
+                    #endif
+                    }
                 </MudGrid>
             </details>
             <details class="mb-3">
@@ -253,12 +290,32 @@
                     <MudItem xs="12" sm="6">
                         <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingBloodhoundsPct" Label="Bloodhounds" Unit="%" Min="0" Max="100" Step="1" />
                     </MudItem>
-                    <MudItem xs="12" sm="6">
-                        <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingBlackDivisionPct" Label="Black Division" Unit="%" Min="0" Max="100" Step="1" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6">
-                        <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingRuafPct" Label="RUAF" Unit="%" Min="0" Max="100" Step="1" />
-                    </MudItem>
+                    @{
+                    #if SPT5
+                        <MudItem xs="12" sm="6">
+                            <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingBlackDivisionPct" Label="Black Division" Unit="%" Min="0" Max="100" Step="1" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingRuafPct" Label="RUAF" Unit="%" Min="0" Max="100" Step="1" />
+                        </MudItem>
+                    #else
+                        <MudItem xs="12" sm="6">
+                            <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingUntarRuafHuntersPct" Label="UNTAR / RUAF hunters" Unit="%" Min="0" Max="100" Step="1" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingRoguesVsRaidersPct" Label="Raiders vs Rogues" Unit="%" Min="0" Max="100" Step="1" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingArmyOfTwoPct" Label="Rook and Tombstone" Unit="%" Min="0" Max="100" Step="1" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingIsbPct" Label="ISB (including White Tusk)" Unit="%" Min="0" Max="100" Step="1" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingBlackDivisionPct" Label="Black Division" Unit="%" Min="0" Max="100" Step="1" />
+                        </MudItem>
+                    #endif
+                    }
                 </MudGrid>
             </details>
         }
@@ -341,6 +398,10 @@
         Cfg.GhostMode.GhostHearingPlayersSuppressedRange = d.GhostHearingPlayersSuppressedRange;
         Cfg.GhostMode.GhostHearingVanillaRange = d.GhostHearingVanillaRange;
         Cfg.GhostMode.GhostHearingVanillaSuppressedRange = d.GhostHearingVanillaSuppressedRange;
+#if !SPT5
+        Cfg.GhostMode.GhostHearingFactionsRange = d.GhostHearingFactionsRange;
+        Cfg.GhostMode.GhostHearingFactionsSuppressedRange = d.GhostHearingFactionsSuppressedRange;
+#endif
         Cfg.GhostMode.GhostHearingMinShots = d.GhostHearingMinShots;
         Cfg.GhostMode.GhostHearingCooldownSeconds = d.GhostHearingCooldownSeconds;
         Cfg.GhostMode.GhostHearingMemorySeconds = d.GhostHearingMemorySeconds;
@@ -358,8 +419,16 @@
         Cfg.GhostMode.GhostHearingRaidersPct = d.GhostHearingRaidersPct;
         Cfg.GhostMode.GhostHearingRoguesPct = d.GhostHearingRoguesPct;
         Cfg.GhostMode.GhostHearingBloodhoundsPct = d.GhostHearingBloodhoundsPct;
+#if !SPT5
+        Cfg.GhostMode.GhostHearingUntarRuafHuntersPct = d.GhostHearingUntarRuafHuntersPct;
+        Cfg.GhostMode.GhostHearingRoguesVsRaidersPct = d.GhostHearingRoguesVsRaidersPct;
+        Cfg.GhostMode.GhostHearingArmyOfTwoPct = d.GhostHearingArmyOfTwoPct;
+        Cfg.GhostMode.GhostHearingIsbPct = d.GhostHearingIsbPct;
+#endif
         Cfg.GhostMode.GhostHearingBlackDivisionPct = d.GhostHearingBlackDivisionPct;
+#if SPT5
         Cfg.GhostMode.GhostHearingRuafPct = d.GhostHearingRuafPct;
+#endif
     }
 
     private void ResetLimiter()
@@ -389,8 +458,10 @@
         Cfg.GhostMode.DormantCultists = d.DormantCultists;
         Cfg.GhostMode.DormantRaiders = d.DormantRaiders;
         Cfg.GhostMode.DormantBloodhounds = d.DormantBloodhounds;
+#if SPT5
         Cfg.GhostMode.DormantBlackDivision = d.DormantBlackDivision;
         Cfg.GhostMode.DormantRuaf = d.DormantRuaf;
+#endif
         Cfg.GhostMode.DormantOthers = d.DormantOthers;
     }
 

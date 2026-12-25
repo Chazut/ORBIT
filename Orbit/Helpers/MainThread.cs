@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -107,3 +108,4 @@ internal static class MainThread
         return source.Task;
     }
 }
+#endif

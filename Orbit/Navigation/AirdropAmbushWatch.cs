@@ -58,7 +58,11 @@ internal struct AirdropAmbushWatch
             if (agent.Look.Type != LookType.Direction || agent.Look.Target is not Vector3 previous
                 || (previous - bearing).sqrMagnitude > .0001f)
                 LookSystem.LookToDirection(agent, bearing, 90f);
+#if SPT5
             guard.WatchTimeout = Time.time + UnityEngine.Random.Range(3f, 8f);
+#else
+            guard.WatchTimeout = Time.time + Random.Range(3f, 8f);
+#endif
             _lane = (_lane + 1) % Lanes;
             return true;
         }

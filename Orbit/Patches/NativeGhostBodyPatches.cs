@@ -1,4 +1,3 @@
-using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +8,9 @@ using EFT;
 using EFT.Interactive;
 using HarmonyLib;
 using Orbit.Systems;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Patches;
 
@@ -40,6 +42,7 @@ internal static class NativeGhostBodyPatches
             Bind(harmony, typeof(BotSurgicalKit), "ApplyToCurrentPart");
             Bind(harmony, typeof(BotStimulators), "StartApplyToTarget", "TryApply");
             Bind(harmony, typeof(PatrollingData), "ComeToPoint");
+#if SPT5
             // SPT 5.0: 1.3.5 has no UpdateLootState (native looting became the async StartLooting). NativeGhostLoot is
             // not Ready on this build, so a bot that loots natively stays awake and never reaches StartLooting asleep.
             Bind(harmony, typeof(PatrolLootPointsData), "ComeToLootPoint");
@@ -53,6 +56,11 @@ internal static class NativeGhostBodyPatches
                 NativeGhostLoot.TracksStart = true;
             }
             else Log.Warning("NATIVE GHOST: PatrolLootPointsData StartLooting runs not tracked; loot state read from the decision");
+#else
+            Bind(harmony, typeof(PatrolLootPointsData), "ComeToLootPoint", "UpdateLootState");
+            harmony.Patch(AccessTools.Method(typeof(PatrolLootPointsData), "UpdateLootState", Type.EmptyTypes),
+                postfix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(LootUpdatePostfix)));
+#endif
             Bind(harmony, typeof(BotDeadBodyWork), "ManualUpdate");
             harmony.Patch(AccessTools.Method(typeof(BotDeadBodyWork), "ManualUpdate", Type.EmptyTypes),
                 postfix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(CorpseUpdatePostfix)));
@@ -60,6 +68,7 @@ internal static class NativeGhostBodyPatches
             // SPT 5.0: a transpiler on a game method only sees the interop stub. Scope the patrol update with a
             // prefix/finalizer and guard the reserve-way update it makes (every override) with a prefix instead.
             harmony.Patch(AccessTools.Method(typeof(PatrollingAlternative), "UpdateNodeByBrain"),
+#if SPT5
                 prefix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(PatrolScopePrefix)) { priority = Priority.Last },
                 finalizer: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(PatrolScopeFinalizer)));
             var reserveUpdates = typeof(AReserveWayAction).Assembly.GetTypes().Where(typeof(AReserveWayAction).IsAssignableFrom)
@@ -79,6 +88,9 @@ internal static class NativeGhostBodyPatches
                 }
                 harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(ReserveUpdatePrefix)));
             }
+#else
+                transpiler: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(GuardPatrolUpdate)));
+#endif
             Bind(harmony, typeof(PatrolTakeItemsNode), "UpdateNodeByBrain");
             Bind(harmony, typeof(PatrolDropItemsNode), "UpdateNodeByBrain");
             NativeGhostCorpse.Prepare();
@@ -95,12 +107,21 @@ internal static class NativeGhostBodyPatches
 
     private static void Bind(Harmony harmony, Type type, params string[] names)
     {
+#if SPT5
         // SPT 5.0: _owner is an interop property.
         var owner = GameField.Find(type, "_owner");
         if (GameField.TypeOf(owner) != typeof(BotOwner)) throw new MissingFieldException(type.FullName, "_owner");
+#else
+        var owner = AccessTools.Field(type, "_owner");
+        if (owner?.FieldType != typeof(BotOwner)) throw new MissingFieldException(type.FullName, "_owner");
+#endif
         var instance = Expression.Parameter(typeof(object), "instance");
         var getter = Expression.Lambda<Func<object, BotOwner>>(
+#if SPT5
             GameField.Access(Expression.Convert(instance, owner.DeclaringType), owner), instance).Compile();
+#else
+            Expression.Field(Expression.Convert(instance, owner.DeclaringType), owner), instance).Compile();
+#endif
         foreach (var name in names)
         {
             // Include engine overrides, so a specialized weapon selector cannot bypass the guard.
@@ -112,6 +133,7 @@ internal static class NativeGhostBodyPatches
             {
                 if (method.ReturnType != typeof(void) && method.ReturnType != typeof(bool))
                     throw new InvalidOperationException($"Unexpected body operation signature: {method}");
+#if SPT5
                 // SPT 5.0: a target folded with other native methods would detour them all, so leave it unguarded.
                 // Folded bodies are tiny (often an empty override), and the outer entry points stay guarded.
                 // (Throwing here turned all native sleep off over one empty BotReload override on 1.3.5.)
@@ -122,6 +144,7 @@ internal static class NativeGhostBodyPatches
                     Log.Warning($"NATIVE GHOST: {method.DeclaringType?.Name}.{name} left unguarded: shares native code with {shared} other methods");
                     continue;
                 }
+#endif
                 Owners[method] = getter;
                 harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeGhostBodyPatches),
                     method.ReturnType == typeof(bool) ? nameof(BoolPrefix) : nameof(VoidPrefix)));
@@ -149,6 +172,7 @@ internal static class NativeGhostBodyPatches
             __originalMethod.DeclaringType.Name + "." + __originalMethod.Name);
     }
 
+#if SPT5
     [ThreadStatic] private static BotOwner _patrolUpdate;
 
     // Runs after VoidPrefix: only an update that is going ahead is scoped.
@@ -176,14 +200,33 @@ internal static class NativeGhostBodyPatches
         if (guarded == null) return true;
         __result = guarded.Value;
         return false;
+#else
+    private static IEnumerable<CodeInstruction> GuardPatrolUpdate(IEnumerable<CodeInstruction> instructions)
+    {
+        var update = AccessTools.Method(typeof(AReserveWayAction), "ManualUpdate", new[] { typeof(BotOwner) });
+        var guarded = AccessTools.Method(typeof(NativeGhostPatrol), nameof(NativeGhostPatrol.ManualUpdate));
+        var result = instructions.ToList();
+        var replaced = 0;
+        foreach (var instruction in result)
+        {
+            if (!instruction.Calls(update)) continue;
+            instruction.opcode = OpCodes.Call;
+            instruction.operand = guarded;
+            replaced++;
+        }
+        if (replaced != 1) throw new InvalidOperationException("Native patrol update shape changed");
+        return result;
+#endif
     }
 
     private static bool DoorInteractPrefix(BotDoorOpener __instance, Door __0, EInteractionType __1)
         => !NativeGhostSystem.HasSleepers
             || !NativeGhostSystem.HandleDoorOperation(__instance, __0, __1 != EInteractionType.Open, out _);
+#if SPT5
 
     private static void LootStepPostfix(PatrolLootPointsData._StartLooting_d__47 __instance)
         => NativeGhostLoot.Stepped(__instance.__4__this, __instance.__1__state);
+#endif
 
     private static void LootUpdatePostfix(PatrolLootPointsData __instance, MethodBase __originalMethod)
     {

@@ -1,3 +1,4 @@
+#if SPT5
 using EFT;
 using UnityEngine;
 
@@ -44,3 +45,4 @@ internal static class LootLook
         else bot.Steering.LookToDirection(direction, TurnSpeed);
     }
 }
+#endif

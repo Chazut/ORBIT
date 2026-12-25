@@ -7,9 +7,6 @@ using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using BepInEx.Logging;
-using BepInEx.Unity.IL2CPP;
-using BepInEx.Unity.IL2CPP.Configuration;
-using Il2CppInterop.Runtime.Injection;
 using Comfort.Common;
 using DrakiaXYZ.BigBrain.Brains;
 using EFT;
@@ -20,8 +17,15 @@ using Orbit.Interop;
 using Orbit.Looting;
 using Orbit.Patches;
 using Orbit.Systems;
-using SPTushonka.Reflection.Patching;
 using UnityEngine;
+#if SPT5
+using BepInEx.Unity.IL2CPP;
+using BepInEx.Unity.IL2CPP.Configuration;
+using Il2CppInterop.Runtime.Injection;
+using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 
 namespace Orbit;
 
@@ -35,15 +39,25 @@ namespace Orbit;
 /// </summary>
 [BepInPlugin(PluginGuid, PluginName, OrbitVersion)]
 [BepInDependency("xyz.drakia.bigbrain")]
+#if SPT5
 [BepInDependency("com.fums.pathingfixes")] // Pathing Fixes (door links, padlocks, live-navmesh paths)
 // SAIN-OPTIONAL: soft on SPT 5.0 so ORBIT can ship before SAIN (4.1 requires it). How to undo: SAIN-OPTIONAL.md
 [BepInDependency(SainGuid, BepInDependency.DependencyFlags.SoftDependency)]
+#else
+[BepInDependency("xyz.drakia.waypoints")]
+[BepInDependency("me.sol.sain")]
+#endif
 [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)]
 [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
+#if SPT5
 public class Plugin : BasePlugin
+#else
+public class Plugin : BaseUnityPlugin
+#endif
 {
     public const string PluginGuid = "com.chazut.orbit";
     public const string PluginName = "ORBIT";
+#if SPT5
     public const string OrbitVersion = "1.0.1";
     public const string ReleaseVersion = "1.0.1-dev.1";
 
@@ -52,6 +66,11 @@ public class Plugin : BasePlugin
     /// <summary>SAIN-OPTIONAL. False: no SAIN, so awake bots fight with the game's own AI and every PMC squad is Average.</summary>
     internal static bool SainLoaded { get; private set; }
     /// <summary>Upstream merge 2026-12-17: who takes over awake patrols (COMET, or a SAIN that offers GetPatrolHandoffCapabilities; 5.0 SAIN doesn't yet).</summary>
+#else
+    public const string OrbitVersion = "3.6.0";
+    public const string ReleaseVersion = "3.6.0";
+
+#endif
     internal static PatrolHandoff TacticalHandoff { get; private set; } = new(false, null);
     public static ManualLogSource LogSource;
 
@@ -81,17 +100,26 @@ public class Plugin : BasePlugin
     private readonly EmbeddedFika _embeddedFika = new();
     private RaidDiagnostics.DiagnosticStorage _diagnosticStorage;
 
+#if SPT5
     // SPT 5.0 port: BasePlugin has no Unity messages; OrbitRunner (an injected MonoBehaviour) forwards them.
     internal void Tick()
+#else
+    private void Update()
+#endif
     {
         _diagnosticStorage?.Tick(Singleton<EFT.GameWorld>.Instantiated || DebugExport.Busy, Time.realtimeSinceStartup);
         _embeddedFika.Update();
+#if SPT5
         Orbit.Log.Refresh();
+#else
+        Log.Refresh();
+#endif
         PerformanceJournal.RefreshWriter();
         DebugExport.Refresh();
         DoorCaptureTool.Update();
     }
 
+#if SPT5
     // IMGUI is not usable on SPT 5.0 (its icalls are unresolved), so DoorCaptureTool.DrawStatus is not called.
     internal void Shutdown() { _diagnosticStorage?.Dispose(); _embeddedFika.Dispose(); DebugExport.Shutdown(); Orbit.Log.Shutdown(); }
 
@@ -108,16 +136,38 @@ public class Plugin : BasePlugin
     }
 
     internal void Started()
+#else
+    private void OnGUI() => DoorCaptureTool.DrawStatus();
+
+    private void OnApplicationQuit() { _diagnosticStorage?.Dispose(); _embeddedFika.Dispose(); DebugExport.Shutdown(); Log.Shutdown(); }
+    private void OnDestroy() { _diagnosticStorage?.Dispose(); _embeddedFika.Dispose(); DebugExport.Shutdown(); Log.Shutdown(); }
+
+    private void Awake()
+    {
+        LogSource = Logger;
+        Log.Initialize();
+        StartCoroutine(DelayedLoad());
+    }
+
+    private void Start()
+#endif
     {
         // Wait until the chainloader has also registered legacy addons depending
         // on ORBIT, so an upgrade cannot initialize two transports.
+#if SPT5
         CometLoaded = Chainloader.PluginInfos.ContainsKey("com.chazut.comet");
         SainLoaded = Chainloader.PluginInfos.ContainsKey(SainGuid); // SAIN-OPTIONAL
         Chainloader.PluginInfos.TryGetValue(SainGuid, out var sain);
         TacticalHandoff = PatrolHandoff.Bind(CometLoaded, sain?.Instance?.GetType().Assembly.GetType("SAIN.Interop.SAINExternal"));
+#else
+        Chainloader.PluginInfos.TryGetValue("me.sol.sain", out var sain);
+        TacticalHandoff = PatrolHandoff.Bind(Chainloader.PluginInfos.ContainsKey("com.chazut.comet"),
+            sain?.Instance?.GetType().Assembly.GetType("SAIN.Interop.SAINExternal"));
+#endif
         _embeddedFika.Start(Chainloader.PluginInfos.ContainsKey("com.fika.core"),
             Chainloader.PluginInfos.ContainsKey("com.chazut.orbit.fika"),
             () => EmbeddedFika.Load(typeof(Plugin).Assembly, "ORBIT.Fika.Integration.dll", "Orbit.Fika.OrbitFikaPlugin"),
+#if SPT5
             LogSource, message => LogSource.LogInfo(message), message => LogSource.LogError(message));
 
     }
@@ -127,31 +177,60 @@ public class Plugin : BasePlugin
     // install in Awake are otherwise too easy to lose.
     internal void DelayedLoad()
     {
+#else
+            Logger, message => Logger.LogInfo(message), message => Logger.LogError(message));
+
+    }
+
+    private IEnumerator DelayedLoad()
+    {
+        // Wait for the user's other 500 mods to settle before binding config and registering patches —
+        // early-boot races against handlers other mods install in Awake are otherwise too easy to lose.
+        yield return new WaitForSeconds(5);
+#endif
 
         try
         {
             SetupConfig();
             _diagnosticStorage = new RaidDiagnostics.DiagnosticStorage(Config,
                 System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ORBIT"), "ORBIT",
+#if SPT5
                 message => LogSource.LogInfo(message), message => LogSource.LogWarning(message));
             Orbit.Log.ReportSettings("startup");
             QuietLogging.SettingChanged += (_, _) => { Orbit.Log.ReportSettings("quiet-changed"); RefreshDiagnosticPatches(); };
             LogLevels.SettingChanged += (_, _) => { Orbit.Log.ReportSettings("levels-changed"); RefreshDiagnosticPatches(); };
             PerfLogging.SettingChanged += (_, _) => { Orbit.Log.ReportSettings("performance-changed"); RefreshDiagnosticPatches(); };
+#else
+                message => Logger.LogInfo(message), message => Logger.LogWarning(message));
+            Log.ReportSettings("startup");
+            QuietLogging.SettingChanged += (_, _) => Log.ReportSettings("quiet-changed");
+            LogLevels.SettingChanged += (_, _) => Log.ReportSettings("levels-changed");
+            PerfLogging.SettingChanged += (_, _) => Log.ReportSettings("performance-changed");
+#endif
         }
         catch (Exception ex)
         {
             // Config binding errors must not crash boot — they'd block the entire plugin from registering.
             // Log and continue with defaults.
+#if SPT5
             Orbit.Log.Error($"ORBIT config bind failed (sub-systems will degrade to defaults): {ex}");
+#else
+            Log.Error($"ORBIT config bind failed (sub-systems will degrade to defaults): {ex}");
+#endif
         }
 
         // Item pricing: ItemPriceLookup prefers EFT's Singleton<EFT.HandBook.Handbook> when present, else the
         // server-fetched price cache below. EFT.HandBook.Handbook is built by the main-menu/profile flow, which a
         // FIKA headless client skips, so we can't depend on it (issue #5).
+#if SPT5
         WaitForHandbook();
 
         Orbit.Log.Always($"ORBIT {ReleaseVersion} initialised");
+#else
+        StartCoroutine(WaitForHandbook());
+
+        Log.Always($"ORBIT {ReleaseVersion} initialised");
+#endif
         PipDisablerCompat.Initialize();
 
         // Patches — wrap each in EnableSafe so one bad patch (wrong Harmony parameter name, missing target
@@ -159,7 +238,11 @@ public class Plugin : BasePlugin
         // skips every subsequent .Enable() AND the BrainManager.AddCustomLayer call, leaving bots stranded on
         // BSG's vanilla brain.
         EnableSafe(new OrbitInitPatch());
+#if SPT5
         // SPT 5.0: OrbitTickPatch is driven by OrbitRunner.Update (see Patches/Lifecycle.cs).
+#else
+        EnableSafe(new OrbitTickPatch());
+#endif
         EnableSafe(new OrbitDisposePatch());
 
         EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.TriggerWithId), "Awake"));
@@ -168,19 +251,30 @@ public class Plugin : BasePlugin
         EnableSafe(new DoorCarverShrinkPatch());
         EnableSafe(new DoorUnlockTracePatch());
         EnableSafe(new DoorInteractionCollisionPatch());
+#if SPT5
         // SPT 5.0: DoorInteractionCollisionEndPatch removed (UnignoreCollision is inlined); see DoorInteractionCollisionPatch.
+#else
+        EnableSafe(new DoorInteractionCollisionEndPatch());
+#endif
 
         EnableSafe(new SoftTeleportTracePatch());
+#if SPT5
         // Rotation diagnostics and ghost activation timing: RefreshDiagnosticPatches (installed only when their output is on).
+#else
+        EnableSafe(new RotationRequestDiagnosticPatch());
+        EnableSafe(new RotationStateDiagnosticPatch());
+#endif
         EnableSafe(new OrbitMoverHandoffFallbackPatch());
         EnableSafe(new OrbitMoverHandoffLinkedPatch());
         EnableSafe(new HardTeleportTracePatch());
         EnableSafe(new MovementContextHumanizePatch());
         EnableSafe(new BotVaultingPatch());
         EnableSafe(new ManualFixedUpdateSkipPatch());
+#if SPT5
         EnableSafe(new NavMeshLinkScopePatch());
         EnableSafe(new NavMeshLinkTeleportPatch());
         EnableSafe(new EmptyMainWeaponPatch());
+#endif
         EnableSafe(new OrbitMoverMotionPatch());
 
         // Ghost Mode: awake bots must not raycast dormant (deactivated) ones. Inert while the limiter is
@@ -192,12 +286,21 @@ public class Plugin : BasePlugin
         EnableSafe(new GhostSpawnActivationPatch());
         EnableSafe(new GhostSpawnContactPatch());
         EnableSafe(new GhostSpawnFirstSightPatch());
+#if SPT5
         if (SainLoaded) EnableSafe(new GhostSpawnSainContactPatch()); // SAIN-OPTIONAL
         if (DormantBrainThrottleDirectPatch.BigBrainPatchesAgentUpdate) EnableSafe(new DormantBrainThrottlePatch());
         else EnableSafe(new DormantBrainThrottleDirectPatch()); // official BigBrain 2.x
+#else
+        EnableSafe(new GhostSpawnSainContactPatch());
+        EnableSafe(new DormantBrainThrottlePatch());
+#endif
         EnableSafe(new NativeGhostDecisionPatch());
+#if SPT5
         if (SainLoaded) EnableSafe(new NativeGhostSainCleanupPatch()); // SAIN-OPTIONAL
         else NativeGhostSystem.SainCleanupScopeReady = true; // SAIN-OPTIONAL: no SAIN cleanup to guard against
+#else
+        EnableSafe(new NativeGhostSainCleanupPatch());
+#endif
         EnableSafe(new NativeGhostSainStopPatch());
         EnableSafe(new NativeGhostMoveOrderPatch());
         EnableSafe(new NativeGhostPointOrderPatch());
@@ -210,14 +313,22 @@ public class Plugin : BasePlugin
         NativeGhostBodyPatches.Enable();
         BotHealingFixesCompat.Enable();
         SanitarPatrolMedicinePatch.Enable();
+#if SPT5
         if (SainLoaded) SniperSainDecisionPatch.Enable(); // SAIN-OPTIONAL
+#else
+        SniperSainDecisionPatch.Enable();
+#endif
         EnableSafe(new SniperContactRangePatch());
         LootPatrolResumePatch.Enable();
         EnableSafe(new DormantDamageProbePatch());
         EnableSafe(new DormantGroundCollisionPatch());
         EnableSafe(new DormantAvoidDangerBypassPatch());
+#if SPT5
         // SPT 5.0: BoarAvoidDangerLayer inherits ShallUseNow on 1.3.5, so DormantAvoidDangerBypassPatch covers it
         // (HarmonyX refuses the inherited target). DormantBoarAvoidDangerBypassPatch is kept for reference only.
+#else
+        EnableSafe(new DormantBoarAvoidDangerBypassPatch());
+#endif
         EnableSafe(new ParkedBtrPatch());
 
         // Inventory subsystem patches
@@ -227,22 +338,32 @@ public class Plugin : BasePlugin
         EnableSafe(new CorpseSwapPatch());
         EnableSafe(new LootItemKilledPatch());
         EnableSafe(new CorpseRegistrationPatch());
+#if SPT5
         EnableSafe(new DespawnedPlayerCleanupPatch());
+#endif
         GhostDeathDiagnostics.Enable();
         new SpawnDeathPatch().Enable();
         NativeExtractionDiagnostics.Enable();
+#if SPT5
         RefreshDiagnosticPatches();
+#else
+        GhostWakeActivationDiagnostics.Enable();
+#endif
         EnableSafe(new RescueInterceptPatch());
 
         // BSG layer bypasses
         EnableSafe(new AssaultEnemyFarBypassPatch());  // takes over scavs at long range
         EnableSafe(new ExfilLayerBypassPatch());       // high-priority layer (79) that strands bots near exfils
+#if SPT5
         EnableSafe(new LootPatrolBypassPatch());       // renamed on 1.3.5, so the RemoveLayer("LootPatrol") below misses it
         if (TacticalHandoff.Installed)
         {
             try { ManagedLayerSelectionPatch.Enable(); }
             catch (Exception ex) { LogSource.LogError($"Patch ManagedLayerSelectionPatch failed to enable: {ex.Message} — ORBIT will continue without it"); }
         }
+#else
+        if (TacticalHandoff.Installed) EnableSafe(new ManagedLayerSelectionPatch());
+#endif
         EnableSafe(new PtrlBirdEyeBypassPatch());      // splits Bird Eye away from the Goons
 
         // Faction behaviour now lives server-side (ORBIT server mod, web UI at /orbit) so it applies
@@ -271,6 +392,7 @@ public class Plugin : BasePlugin
         OrbitBrainLayer.SetVanillaRaiderExclusion(ServerConfig.Factions.VanillaRaiders);
         OrbitBrainLayer.SetVanillaRogueExclusion(ServerConfig.Factions.VanillaRogues);
         OrbitBrainLayer.SetVanillaBloodhoundExclusion(ServerConfig.Factions.VanillaBloodhounds);
+#if SPT5
         OrbitBrainLayer.SetVanillaBlackDivisionExclusion(ServerConfig.Factions.VanillaBlackDivision);
         OrbitBrainLayer.SetVanillaRuafExclusion(ServerConfig.Factions.VanillaRuaf);
         LogSource.LogInfo($"FACTION CONTROL: black division={(ServerConfig.Factions.VanillaBlackDivision ? "native" : "ORBIT")} ruaf={(ServerConfig.Factions.VanillaRuaf ? "native" : "ORBIT")}");
@@ -279,6 +401,13 @@ public class Plugin : BasePlugin
         if (ServerConfig.Factions.VanillaCultists) LogSource.LogInfo("Disable ORBIT on cultists ON — Cultists (Priest / Warriors / cursed scavs) running on BSG's vanilla brain.");
         LogSource.LogInfo($"FACTION CONTROL: raiders={(ServerConfig.Factions.VanillaRaiders ? "native" : "ORBIT")} rogues={(ServerConfig.Factions.VanillaRogues ? "native" : "ORBIT")}");
         if (ServerConfig.Factions.VanillaBloodhounds) LogSource.LogInfo("Disable ORBIT on bloodhounds ON — Bloodhounds (Smugglers / arena spawns) running on BSG's vanilla brain.");
+#else
+        if (ServerConfig.Factions.VanillaScavs) Logger.LogInfo("Disable ORBIT on scavs ON — bot scavs running on BSG's vanilla brain (PlayerScavs unaffected).");
+        if (ServerConfig.Factions.VanillaGoons) Logger.LogInfo("Disable ORBIT on goons ON — Goons (Knight / Big Pipe / Bird Eye) running on BSG's vanilla brain.");
+        if (ServerConfig.Factions.VanillaCultists) Logger.LogInfo("Disable ORBIT on cultists ON — Cultists (Priest / Warriors / cursed scavs) running on BSG's vanilla brain.");
+        Logger.LogInfo($"FACTION CONTROL: raiders={(ServerConfig.Factions.VanillaRaiders ? "native" : "ORBIT")} rogues={(ServerConfig.Factions.VanillaRogues ? "native" : "ORBIT")}");
+        if (ServerConfig.Factions.VanillaBloodhounds) Logger.LogInfo("Disable ORBIT on bloodhounds ON — Bloodhounds (Smugglers / arena spawns) running on BSG's vanilla brain.");
+#endif
 
         var brains = new List<string>
         {
@@ -292,6 +421,7 @@ public class Plugin : BasePlugin
             nameof(BsgBrain.SectantPriest),
             nameof(BsgBrain.SectantWarrior)
         };
+#if SPT5
         // SPT 5.0: the game's own Black Division and RUAF have brains of their own (names from the game's ShortName(),
         // proven 2026-12-06). With their Vanilla switch ON ORBIT doesn't join those brains at all; vsRFSniper's sniper
         // brain (VSRFSnipe) is never joined, like scav snipers.
@@ -304,6 +434,7 @@ public class Plugin : BasePlugin
             brains.Add("FollowerBullyBlackDiv");
         }
         if (!ServerConfig.Factions.VanillaRuaf) brains.Add("VSRF");
+#endif
 
         // BSG's native LootPatrol layer (priority 3) steals control from OrbitBrainLayer whenever we briefly go
         // inactive post-combat, stranding bots in vanilla loot wandering. Strip it only for the brains ORBIT
@@ -318,11 +449,16 @@ public class Plugin : BasePlugin
         brains.Add(nameof(BsgBrain.ExUsec));
         brains.Add(nameof(BsgBrain.BossGluhar));
         brains.Add(nameof(BsgBrain.FollowerGluharScout));
+#if SPT5
         // SAIN-OPTIONAL: scavs' native "go and check that sound" layer is priority 20. SAIN removes it; without SAIN it took
         // sleeping scavs, whose bodies can't move, so ORBIT goes just above it (the native fight layers start at 47).
         BrainManager.AddCustomLayer(typeof(OrbitBrainLayer), brains, SainLoaded ? 19 : 21);
+#else
+        BrainManager.AddCustomLayer(typeof(OrbitBrainLayer), brains, 19);
+#endif
         if (TacticalHandoff.Installed) BrainManager.AddCustomLayer(typeof(OrbitTreatmentLayer), brains, 0);
 
+#if SPT5
         if (!SainLoaded) Orbit.Log.Always( // SAIN-OPTIONAL
             "SAIN not installed: awake bots fight with the game's own AI, PMC squads use the Average personality");
         Orbit.Log.Always($"ORBIT {ReleaseVersion} fully loaded, BrainManager wired");
@@ -331,6 +467,12 @@ public class Plugin : BasePlugin
     }
 
     private static void WaitForHandbook()
+#else
+        Log.Always($"ORBIT {ReleaseVersion} fully loaded, BrainManager wired");
+    }
+
+    private IEnumerator WaitForHandbook()
+#endif
     {
         // Populate the server-backed price cache up front so headless clients (where EFT.HandBook.Handbook never
         // appears) still have loot values. The SPT HTTP backend is up well before any raid; if the fetch
@@ -340,6 +482,7 @@ public class Plugin : BasePlugin
         // Normal clients also get Singleton<EFT.HandBook.Handbook> once the menu builds it; ItemPriceLookup uses it
         // directly when present. This is just a log — pricing already works via the cache either way, so we
         // don't block on it forever like before (headless would never satisfy the old loop).
+#if SPT5
         OrbitRunner.HandbookChecks = 0;
     }
 
@@ -347,6 +490,15 @@ public class Plugin : BasePlugin
     internal static void HandbookChecked(int attempts)
     {
         Orbit.Log.Info(Singleton<EFT.HandBook.Handbook>.Instance != null
+#else
+        var attempts = 0;
+        while (Singleton<EFT.HandBook.Handbook>.Instance == null && attempts < 60)
+        {
+            attempts++;
+            yield return new WaitForSeconds(1f);
+        }
+        Log.Info(Singleton<EFT.HandBook.Handbook>.Instance != null
+#endif
             ? $"EFT.HandBook.Handbook ready after {attempts}s — ItemPriceLookup using it directly"
             : "EFT.HandBook.Handbook absent (headless client?) — ItemPriceLookup using the server price cache");
     }
@@ -386,6 +538,7 @@ public class Plugin : BasePlugin
         }
     }
 
+#if SPT5
     private static bool _rotationDiagnostics, _activationTiming;
 
     /// <summary>
@@ -413,10 +566,12 @@ public class Plugin : BasePlugin
         catch (Exception ex) { LogSource.LogWarning("Diagnostic hooks unavailable: " + ex.Message); }
     }
 
+#endif
     private static void EnableSafe(ModulePatch patch)
     {
         try
         {
+#if SPT5
             // SPT 5.0: never detour a target whose native code is folded with other methods (crash risk), and
             // skip all game-method patches if that can't be checked.
             var shared = Orbit.Helpers.NativeShare.SharedWith(patch);
@@ -426,9 +581,14 @@ public class Plugin : BasePlugin
                     ? "shared-code check unavailable" : $"its target shares native code with {shared} other methods"));
                 return;
             }
+#endif
             patch.Enable();
             if (patch is NativeGhostDecisionPatch) NativeGhostSystem.DecisionGuardReady = true;
+#if SPT5
             if (patch is DormantBrainThrottlePatch or DormantBrainThrottleDirectPatch) NativeGhostSystem.BrainBridgeReady = true;
+#else
+            if (patch is DormantBrainThrottlePatch) NativeGhostSystem.BrainBridgeReady = true;
+#endif
             if (patch is NativeGhostSainCleanupPatch) NativeGhostSystem.SainCleanupScopeReady = true;
             if (patch is NativeGhostSainStopPatch) NativeGhostSystem.SainStopGuardReady = true;
             if (patch is NativeGhostMoveOrderPatch) NativeGhostSystem.MoveOrderReady = true;
@@ -518,8 +678,13 @@ public class Plugin : BasePlugin
         var host = "https://127.0.0.1:6969";
         try
         {
+#if SPT5
             if (!string.IsNullOrEmpty(SPTushonka.Common.Http.RequestHandler.Host))
                 host = SPTushonka.Common.Http.RequestHandler.Host;
+#else
+            if (!string.IsNullOrEmpty(SPT.Common.Http.RequestHandler.Host))
+                host = SPT.Common.Http.RequestHandler.Host;
+#endif
         }
         catch
         {
@@ -529,6 +694,7 @@ public class Plugin : BasePlugin
     }
 
 }
+#if SPT5
 
 // SPT 5.0 port: the Unity side of the plugin. BasePlugin isn't a MonoBehaviour, so this injected component
 // forwards Update/OnDestroy/OnApplicationQuit and replaces the 4.1 coroutines with frame checks.
@@ -578,3 +744,4 @@ public sealed class OrbitRunner : MonoBehaviour
 
     private void OnDestroy() => Owner?.Shutdown();
 }
+#endif

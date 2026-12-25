@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using System.Reflection;
 using EFT.Interactive;
@@ -58,3 +59,4 @@ internal static class PadlockBridge
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if SPT5
 using System.Collections.Generic;
 using Orbit.Helpers;
 using UnityEngine;
@@ -59,3 +60,4 @@ internal sealed partial class OldGasRailGate
         return list;
     }
 }
+#endif

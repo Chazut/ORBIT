@@ -24,7 +24,11 @@ internal static class NativeReloadRecovery
     internal static void Clear() => Observations.Clear();
     internal static void Forget(BotOwner bot)
     {
+#if SPT5
         if (!Orbit.Helpers.Same.Ref(bot, null)) Observations.Remove(bot);
+#else
+        if (!ReferenceEquals(bot, null)) Observations.Remove(bot);
+#endif
     }
 
     internal static void BeforeSleep(BotOwner bot)
@@ -52,8 +56,13 @@ internal static class NativeReloadRecovery
             var inventory = bot.GetPlayer.InventoryController;
             var pendingInventory = inventory == null || InventoryEvents.Any(inventory);
             var reason = hands == null || hands.Destroyed || operation == null || weapon == null ? "hands-unavailable"
+#if SPT5
                 : !Orbit.Helpers.Same.Ref(weapon, reload._weapon) || !Orbit.Helpers.Same.Ref(weapon, bot.WeaponManager.CurrentWeapon)
                     || !Orbit.Helpers.Same.Ref(hands, bot.WeaponManager.ShootController) ? "weapon-changed"
+#else
+                : !ReferenceEquals(weapon, reload._weapon) || !ReferenceEquals(weapon, bot.WeaponManager.CurrentWeapon)
+                    || !ReferenceEquals(hands, bot.WeaponManager.ShootController) ? "weapon-changed"
+#endif
                 : inReload == true ? "active-reload"
                 : operation is not Player.FirearmController.Idling || !operation.CanStartReload()
                     || hands.IsInLauncherMode() ? "hands-operation"
@@ -64,9 +73,15 @@ internal static class NativeReloadRecovery
                 : float.IsNaN(age) || float.IsInfinity(age) || age < MinimumAge ? "recent-reload"
                 : null;
             var state = operation == null ? -1 : (int)operation.State;
+#if SPT5
             var changed = !Orbit.Helpers.Same.Ref(observation.Reload, reload) || !Orbit.Helpers.Same.Ref(observation.Hands, hands)
                 || !Orbit.Helpers.Same.Ref(observation.Operation, operation) || !Orbit.Helpers.Same.Ref(observation.Weapon, weapon)
                 || !Orbit.Helpers.Same.Ref(observation.Magazine, magazine) || observation.Ammo != ammo
+#else
+            var changed = !ReferenceEquals(observation.Reload, reload) || !ReferenceEquals(observation.Hands, hands)
+                || !ReferenceEquals(observation.Operation, operation) || !ReferenceEquals(observation.Weapon, weapon)
+                || !ReferenceEquals(observation.Magazine, magazine) || observation.Ammo != ammo
+#endif
                 || observation.OperationState != state || observation.ReloadStarted != reload._reloadStartTime;
             if (changed || reason != null || !observation.Safe || now - observation.LastPoll > MaximumPollGap)
                 observation.StableSince = now;

@@ -1,6 +1,8 @@
-using Orbit.Helpers;
 using EFT;
 using UnityEngine;
+#if SPT5
+using Orbit.Helpers;
+#endif
 
 namespace Orbit.Systems;
 
@@ -68,14 +70,22 @@ internal static class NativeGhostPartisan
         if (!navigation.PersistentlyInvalid || !IsPartisan(bot)
             || !NativeGhostSystem.OwnsInactiveMovement(bot) || NativeGhostSystem.MovementPinned(bot)
             || bot.IsDead || bot.BotState != EBotState.Active
+#if SPT5
             || Il2Cpp.Decision(bot) != BotLogicDecision.goToCoverPointTactical
+#else
+            || bot.Brain.LastDecision != BotLogicDecision.goToCoverPointTactical
+#endif
             || bot.Brain.BaseBrain?.CurLayerInfo is not PartisanPlantingTargetManyLayer layer
             || bot.Mover.Pause && bot.Mover.RemainPause > 0f
             || bot.Mover.ActualPathController.HavePath || bot.Memory.IsInCover || bot.Memory.IsUnderFire
             || bot.Memory.GoalEnemy != null && !IsDistantMemory(bot) || BodyReason(bot) != null)
             return false;
         var cover = bot.Memory.CurCustomCoverPoint;
+#if SPT5
         if (cover == null || !Orbit.Helpers.Same.Ref(layer._cachePoint, cover)
+#else
+        if (cover == null || !ReferenceEquals(layer._cachePoint, cover)
+#endif
             || layer._cachePoints == null || !layer._cachePoints.Contains(cover)
             || !navigation.Target.HasValue || (navigation.Target.Value - cover.Position).sqrMagnitude > 0.01f
             || !navigation.ConfirmInvalidPath()) return false;

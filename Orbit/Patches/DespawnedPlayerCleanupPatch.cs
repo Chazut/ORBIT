@@ -1,3 +1,4 @@
+#if SPT5
 using System;
 using System.Reflection;
 using Comfort.Common;
@@ -61,3 +62,4 @@ public class DespawnedPlayerCleanupPatch : ModulePatch
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if SPT5
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
@@ -118,3 +119,4 @@ internal static class PathStitch
 
     private static bool Near(Vector3 a, Vector3 b) => (a - b).sqrMagnitude <= EndTolerance * EndTolerance;
 }
+#endif

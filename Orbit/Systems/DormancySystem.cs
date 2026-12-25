@@ -383,8 +383,10 @@ public partial class DormancySystem
         if (r.IsCultist()) return _cfg.DormantCultists;
         if (r.IsRaider()) return _cfg.DormantRaiders;
         if (r.IsBloodhound()) return _cfg.DormantBloodhounds;
+#if SPT5
         if (r.IsBlackDivision()) return _cfg.DormantBlackDivision;
         if (r.IsRuaf()) return _cfg.DormantRuaf;
+#endif
         if (BotTypeUtils.IsBoss(r) || r.ToString().StartsWith("follower")) return _cfg.DormantBosses;
         return _cfg.DormantOthers; // modded factions and anything unrecognised
     }
@@ -624,6 +626,7 @@ public partial class DormancySystem
             {
                 // Despawning/extracting player with disposed components — skip it, never kill the scan.
             }
+#if SPT5
         }
         AddFreecamViewer();
         // Dev hook for self-test raids (RaidTest sets it by reflection; nothing in ORBIT does): extra viewer points,
@@ -696,6 +699,7 @@ public partial class DormancySystem
             catch { headless = false; }
             _fikaHeadlessHost = headless;
             return headless;
+#endif
         }
     }
 
@@ -1005,7 +1009,11 @@ public partial class DormancySystem
     private static bool IsMemberBot(Squad squad, BotOwner owner)
     {
         for (var i = 0; i < squad.Members.Count; i++)
+#if SPT5
             if (Orbit.Helpers.Same.Ref(squad.Members[i].Bot, owner)) return true;
+#else
+            if (ReferenceEquals(squad.Members[i].Bot, owner)) return true;
+#endif
         return false;
     }
 
@@ -1200,11 +1208,17 @@ public partial class DormancySystem
                 bot.gameObject.SetActive(true);
             if (agent.LootHandler != null) agent.LootHandler.NeedsAwakeInventory = false;
             wakePose.RestoreIfMoved("body activation");
+#if SPT5
             UnpausePatrol(bot);
+#else
+            bot.PatrollingData.Unpause();
+#endif
             wakePose.RestoreIfMoved("patrol resume");
             bot.PostActivate();
             wakePose.RestoreIfMoved("post activation");
+#if SPT5
             wakePose.SyncSteering(bot);
+#endif
             // Ground and fall bookkeeping were frozen while dormant (DormantGroundCollisionPatch): restart
             // them from the current height so a ghost that walked downhill does not "land" from its
             // sleep altitude on the first live tick.
@@ -1316,7 +1330,11 @@ public partial class DormancySystem
                 if (mainCamera != null)
                 {
                     var opticManager = cameraManager.OpticCameraManager;
+#if SPT5
                     var scoped = opticManager != null && opticManager.CurrentOpticSight != null /* 4.1 IsAnyOpticCameraRendering */;
+#else
+                    var scoped = opticManager != null && opticManager.IsAnyOpticCameraRendering;
+#endif
                     if (OrbitScopeViews.TryReadLocal(_gameWorld.MainPlayer, out var pipView))
                     {
                         // Do not cache PiP's zoomed main-camera FOV as an unscoped reference.
@@ -1569,11 +1587,20 @@ public partial class DormancySystem
             var groupA = botA.BotsGroup;
             var groupB = botB.BotsGroup;
             if (groupA == null || groupB == null) return !(a.IsSavage && b.IsSavage);
+#if SPT5
             if (Orbit.Helpers.Same.Ref(groupA, groupB)) return false;
+#else
+            if (ReferenceEquals(groupA, groupB)) return false;
+#endif
             // IPlayer handles come from the game world's bridge: upcasting Player to IPlayer here would drag
             // the voice-chat assembly (Player implements IDissonancePlayer) into ORBIT's compile references.
+#if SPT5
             var playerA = Il2Cpp.AliveBridge(_gameWorld, botA.ProfileId)?.iPlayer;
             var playerB = Il2Cpp.AliveBridge(_gameWorld, botB.ProfileId)?.iPlayer;
+#else
+            var playerA = _gameWorld.GetAlivePlayerBridgeByProfileID(botA.ProfileId)?.iPlayer;
+            var playerB = _gameWorld.GetAlivePlayerBridgeByProfileID(botB.ProfileId)?.iPlayer;
+#endif
             if (playerA == null || playerB == null) return !(a.IsSavage && b.IsSavage);
             if (groupA.IsEnemy(playerB) || groupB.IsEnemy(playerA))
             {
@@ -1585,6 +1612,7 @@ public partial class DormancySystem
 
             var key = string.CompareOrdinal(a.Key, b.Key) < 0 ? a.Key + "|" + b.Key : b.Key + "|" + a.Key;
             if (_hostilityCache.TryGetValue(key, out var cached)) return cached;
+#if SPT5
             // SPT 5.0: the group's hostility system judges every player and keeps the verdict; read it. A
             // pair it has not judged yet keeps the old side rule and is asked again next time (not cached).
             var aJudged = Il2Cpp.GroupHostile(groupA, playerB);
@@ -1592,6 +1620,10 @@ public partial class DormancySystem
             if (aJudged == null && bJudged == null) return !(a.IsSavage && b.IsSavage);
             var aHatesB = aJudged == true;
             var bHatesA = bJudged == true;
+#else
+            var aHatesB = groupA.IsPlayerEnemy(playerB);
+            var bHatesA = groupB.IsPlayerEnemy(playerA);
+#endif
             var hostile = aHatesB || bHatesA;
             _hostilityCache[key] = hostile;
 
@@ -1645,7 +1677,11 @@ public partial class DormancySystem
             {
                 Key = lead.Player.ProfileId,
                 Label = squad.ToString(),
+#if SPT5
                 IsSavage = BotTypeUtils.IsScavSide(lead.Player.Profile), // SPT 5.0: PMCs report Side Savage
+#else
+                IsSavage = lead.Player.Side == EPlayerSide.Savage,
+#endif
                 Squad = squad,
             };
             for (var m = 0; m < squad.Members.Count; m++)
@@ -1674,7 +1710,11 @@ public partial class DormancySystem
             {
                 Key = lead.ProfileId,
                 Label = $"vanilla group ({lead.Profile?.Nickname} +{group.Count - 1})",
+#if SPT5
                 IsSavage = BotTypeUtils.IsScavSide(lead.Profile),
+#else
+                IsSavage = lead.Side == EPlayerSide.Savage,
+#endif
                 VanillaKey = kv.Key,
             };
             for (var m = 0; m < group.Count; m++)
@@ -1770,7 +1810,11 @@ public partial class DormancySystem
             if (!has && player != null)
             {
                 // Thermal goggles are a separate component that BSG's flag ignores.
+#if SPT5
                 if (player.Inventory?.Equipment?.GetSlot(EquipmentSlot.Headwear)?.ContainedItem?.TryCast<CompoundItem>() is { } headwear)
+#else
+                if (player.Inventory?.Equipment?.GetSlot(EquipmentSlot.Headwear)?.ContainedItem is CompoundItem headwear)
+#endif
                 {
                     foreach (var _ in headwear.GetItemComponentsInChildren<ThermalVisionComponent>())
                     {
@@ -1779,11 +1823,19 @@ public partial class DormancySystem
                     }
                 }
                 // Thermal / NV scope on the weapon in hand (BSG's "special scopes").
+#if SPT5
                 if (!has && FightWeaponOf(bot)?.TryCast<Weapon>() is { } weapon)
+#else
+                if (!has && FightWeaponOf(bot) is Weapon weapon)
+#endif
                 {
                     foreach (var sight in weapon.GetItemComponentsInChildren<SightComponent>(false))
                     {
+#if SPT5
                         if (sight.Item?.Template?.ParentId is not { HasValue: true } parent || parent.Value.ToString() != SpecialScopeParentId) continue;
+#else
+                        if (sight.Item?.Template?.ParentId?.ToString() != SpecialScopeParentId) continue;
+#endif
                         has = true;
                         break;
                     }
@@ -1816,7 +1868,11 @@ public partial class DormancySystem
         var range = DefaultKillRange;
         try
         {
+#if SPT5
             if (FightWeaponOf(p.AIData?.BotOwner)?.TryCast<Weapon>() is { } weapon)
+#else
+            if (FightWeaponOf(p.AIData?.BotOwner) is Weapon weapon)
+#endif
             {
                 range = Mathf.Max(25f, weapon.Template.bEffDist);
                 var ammo = weapon.CurrentAmmoTemplate;
@@ -2404,7 +2460,11 @@ public partial class DormancySystem
     {
         try
         {
+#if SPT5
             return profileId == null ? null : _gameWorld.GetAlivePlayerByProfileID(profileId)?.HandsController?.Item?.TryCast<Weapon>();
+#else
+            return profileId == null ? null : _gameWorld.GetAlivePlayerByProfileID(profileId)?.HandsController?.Item as Weapon;
+#endif
         }
         catch
         {
@@ -2416,7 +2476,11 @@ public partial class DormancySystem
     {
         try
         {
+#if SPT5
             return profileId == null ? null : Il2Cpp.AliveBridge(_gameWorld, profileId)?.WeaponSoundPlayer;
+#else
+            return profileId == null ? null : _gameWorld.GetAlivePlayerBridgeByProfileID(profileId)?.WeaponSoundPlayer;
+#endif
         }
         catch
         {
@@ -2434,8 +2498,14 @@ public partial class DormancySystem
     {
         // SPT 5.0 port: 1.3.5's WeaponSoundPlayer has no Tail/TailSilenced banks.
         return sound.IsSilenced
+#if SPT5
             ? (sound.BodySilenced != null ? sound.BodySilenced : sound.Body)
             : sound.Body;
+#else
+            ? (sound.BodySilenced != null ? sound.BodySilenced
+                : sound.Body != null ? sound.Body : sound.TailSilenced)
+            : (sound.Body != null ? sound.Body : sound.Tail);
+#endif
     }
 
     /// <summary>Debug-level description of one side of a ghost fight: who fires what, through which
@@ -2446,7 +2516,11 @@ public partial class DormancySystem
         {
             var player = profileId == null ? null : _gameWorld.GetAlivePlayerByProfileID(profileId);
             var nick = player?.Profile?.Nickname ?? "?";
+#if SPT5
             var weapon = player?.HandsController?.Item?.TryCast<Weapon>() is { } w ? w.LocalizedName() : "(nothing in hands)";
+#else
+            var weapon = player?.HandsController?.Item is Weapon w ? w.LocalizedName() : "(nothing in hands)";
+#endif
             var bank = PickGhostBank(sound);
             return $"{nick} firing {weapon}: {(sound.IsAutoWeapon ? "auto" : "semi/bolt")}, " +
                    $"{(sound.IsSilenced ? "suppressed" : "unsuppressed")}, bank '{(bank != null ? bank.name : "none")}'" +
@@ -2629,7 +2703,11 @@ public partial class DormancySystem
             };
             if (killer != null)
             {
+#if SPT5
                 try { damageInfo.Player = Il2Cpp.AliveBridge(_gameWorld, killer.ProfileId); }
+#else
+                try { damageInfo.Player = _gameWorld.GetAlivePlayerBridgeByProfileID(killer.ProfileId); }
+#endif
                 catch { }
                 // Killfeed cosmetics: name the killer's in-hands weapon when there is one.
                 try { damageInfo.Weapon = killer.HandsController?.Item; }
@@ -2675,7 +2753,11 @@ public partial class DormancySystem
                 UnthrottleBrain(bot);
                 using (TransitionPerformance.Measure(TransitionPhase.WakeBody))
                     bot.gameObject.SetActive(true);
+#if SPT5
                 UnpausePatrol(bot);
+#else
+                bot.PatrollingData.Unpause();
+#endif
                 bot.PostActivate();
             }
             Log.Info($"GHOST SKIRMISH: {victim} killed in action by {killer?.Profile?.Nickname ?? "?"}");
@@ -2707,7 +2789,11 @@ public partial class DormancySystem
             {
                 using (TransitionPerformance.Measure(TransitionPhase.WakeBody))
                     victim.gameObject.SetActive(true);
+#if SPT5
                 if (!native) UnpausePatrol(victim);
+#else
+                if (!native) victim.PatrollingData.Unpause();
+#endif
                 victim.PostActivate();
                 if (native) NativeGhostSystem.ResyncAfterWake(victim);
             }
@@ -3016,11 +3102,17 @@ public partial class DormancySystem
             using (TransitionPerformance.Measure(TransitionPhase.WakeBody))
                 bot.gameObject.SetActive(true);
             wakePose.RestoreIfMoved("native body activation");
+#if SPT5
             if (!native) UnpausePatrol(bot);
+#else
+            if (!native) bot.PatrollingData.Unpause();
+#endif
             wakePose.RestoreIfMoved("native patrol resume");
             bot.PostActivate();
             wakePose.RestoreIfMoved("native post activation");
+#if SPT5
             wakePose.SyncSteering(bot);
+#endif
             if (native) NativeGhostSystem.ResyncAfterWake(bot);
         }
         catch (System.Exception e)
