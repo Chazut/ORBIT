@@ -48,6 +48,15 @@ public partial class WaypointSystem
             using var scan = Orbit.Helpers.TransitionPerformance.Measure(Orbit.Helpers.TransitionPhase.QuestLateDiscovery);
             _scanAfterStart = false;
             _lateQuestItems.Clear();
+#if SPT5
+            // SetId shares its native body with unrelated setters. A mod can override
+            // Awake, so reconcile active triggers once after every OnGameStarted postfix.
+            if (!_lateSnapshotTaken)
+            {
+                foreach (var trigger in UnityEngine.Object.FindObjectsByType<TriggerWithId>(FindObjectsSortMode.None))
+                    TrackQuestTrigger(trigger);
+            }
+#endif
             _lateSnapshotTaken = true;
             _lateTriggers = _waypointGatherer.LateTriggerCandidates;
             _lateTriggers.RemoveAll(t => t == null || !t.gameObject.activeInHierarchy);

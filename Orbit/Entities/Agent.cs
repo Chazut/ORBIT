@@ -20,6 +20,7 @@ public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskSc
     internal readonly Orbit.Brain.PatrolMedicalCare PatrolCare = new();
     public bool IsActive;
 #if SPT5
+    internal Orbit.Brain.BirdEyePatrol BirdEyePatrol;
     /// <summary>
     /// Time until which ORBIT holds the bot still after SAIN's combat layer handed it back: no task, no path, no
     /// turning. SAIN often lets go for a moment and takes the bot back; the hold makes that invisible.

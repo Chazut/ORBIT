@@ -9,6 +9,7 @@
     <Compile Include="../../Orbit/Api/OrbitBotControl.cs" Link="OrbitBotControl.cs" />
     <Compile Include="../../Orbit/Systems/DormancySystem.ExternalControl.cs" Link="ExternalControl.cs" />
     <Compile Include="../../Orbit/Brain/OrbitControlPolicy.cs" Link="OrbitControlPolicy.cs" />
+    <Compile Include="../../Orbit/Brain/BirdEyePatrol.cs" Link="BirdEyePatrol.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Brain.Generated.cs;SleepGuards.Generated.cs" />

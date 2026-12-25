@@ -96,7 +96,7 @@ public class LootPatrolBypassPatch : ModulePatch
     }
 }
 
-#endif
+#else
 /// <summary>Disables BSG's PtrlBirdEye for ORBIT bots — it breaks Goons squad cohesion.</summary>
 public class PtrlBirdEyeBypassPatch : ModulePatch
 {
@@ -113,3 +113,4 @@ public class PtrlBirdEyeBypassPatch : ModulePatch
         return false;
     }
 }
+#endif

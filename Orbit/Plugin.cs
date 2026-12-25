@@ -247,7 +247,9 @@ public class Plugin : BaseUnityPlugin
 
         EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.TriggerWithId), "Awake"));
         EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.ExperienceTrigger), "Awake"));
+#if !SPT5
         EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.TriggerWithId), nameof(EFT.Interactive.TriggerWithId.SetId)));
+#endif
         EnableSafe(new DoorCarverShrinkPatch());
         EnableSafe(new DoorUnlockTracePatch());
         EnableSafe(new DoorInteractionCollisionPatch());
@@ -287,6 +289,7 @@ public class Plugin : BaseUnityPlugin
         EnableSafe(new GhostSpawnContactPatch());
         EnableSafe(new GhostSpawnFirstSightPatch());
 #if SPT5
+        EnableSafe(new BirdEyeHoldTargetPatch());
         if (SainLoaded) EnableSafe(new GhostSpawnSainContactPatch()); // SAIN-OPTIONAL
         if (DormantBrainThrottleDirectPatch.BigBrainPatchesAgentUpdate) EnableSafe(new DormantBrainThrottlePatch());
         else EnableSafe(new DormantBrainThrottleDirectPatch()); // official BigBrain 2.x
@@ -363,8 +366,8 @@ public class Plugin : BaseUnityPlugin
         }
 #else
         if (TacticalHandoff.Installed) EnableSafe(new ManagedLayerSelectionPatch());
-#endif
         EnableSafe(new PtrlBirdEyeBypassPatch());      // splits Bird Eye away from the Goons
+#endif
 
         // Faction behaviour now lives server-side (ORBIT server mod, web UI at /orbit) so it applies
         // wherever the bots run — headless included. One synchronous fetch at boot, defaults on failure.

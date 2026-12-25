@@ -141,6 +141,9 @@ internal sealed partial class BotExclusions
                     if (agent != null)
                     {
                         agent.IsActive = false;
+#if SPT5
+                        agent.BirdEyePatrol?.SetOrbitActive(false);
+#endif
                         agent.LootHandler?.Retire();
                     }
                     if (!_manager.DormancySystem.WakeForExternalControl(bot, agent))

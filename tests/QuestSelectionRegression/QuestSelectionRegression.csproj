@@ -14,6 +14,7 @@
     <Reference Include="SPTarkov.Server.Core" HintPath="$(SptServer)/SPTarkov.Server.Core.dll" />
     <Reference Include="SPTarkov.Common" HintPath="$(SptServer)/SPTarkov.Common.dll" />
     <Reference Include="SPTarkov.DI" HintPath="$(SptServer)/SPTarkov.DI.dll" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(SptServer)/../EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll" Condition="'$(SPTVersion)' == '4.1'" />
     <Compile Include="../../Orbit/Helpers/OrbitJson.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

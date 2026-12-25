@@ -319,6 +319,11 @@ public class OrbitBrainLayer : CustomLayer
         // Exclude + enable can both be requested before BigBrain switches away from ORBIT.
         // Do not wait for a layer-change event that may never arrive in that case.
         _agent.IsActive = layerName == LayerName;
+#if SPT5
+        _agent.BirdEyePatrol = _brain.TryCast<FollowerBirdEyeLayersStrategy>() is { } birdEye
+            ? new BirdEyePatrol(birdEye) : null;
+        _agent.BirdEyePatrol?.SetOrbitActive(_agent.IsActive);
+#endif
 
         // Bot<->door collision is managed per door state by DoorSystem: the bot physically stops at a CLOSED
         // leaf (so it can't phase through a carved-open locked door) and passes freely through an open / opening
@@ -432,6 +437,9 @@ public class OrbitBrainLayer : CustomLayer
             }
         }
 
+#if SPT5
+        _agent.BirdEyePatrol?.SetOrbitActive(_agent.IsActive);
+#endif
         if (wasActive)
             Sain.GrenadeThreatReader.OnHandoff(_agent, layerName);
 

@@ -4,6 +4,7 @@
     <Compile Include="$(SpawnSource)" Link="Spawn.cs" />
     <Compile Include="../PortDoubles/SptushonkaDoubles.cs" Condition="'$(SPTVersion)' == '4.1'" />
     <Compile Include="../../Orbit/Patches/GhostSpawnContactPatch.cs" Link="SpawnPatch.cs" />
+    <Compile Include="../../Orbit/Patches/BirdEyeHoldTargetPatch.cs" Link="BirdEyeHoldTargetPatch.cs" />
     <PackageReference Include="HarmonyX" Version="2.16.1" />
   </ItemGroup>
 </Project>

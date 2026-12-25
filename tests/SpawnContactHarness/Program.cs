@@ -16,6 +16,9 @@ foreach(var patch in new TestModulePatch[]{new GhostSpawnRegistrationPatch(),new
  HarmonyMethod Find(string name) => patch.GetType().GetMethod(name) is { } m ? new HarmonyMethod(m) : null;
  harmony.Patch(method, prefix:Find("Prefix"), postfix:Find("Postfix"), finalizer:Find("Finalizer"));
 }
+#if SPT5
+BirdEyeChecks.Run(Check);
+#endif
 foreach(var block in new[]{"none","human-close","groupmate-close","target-groupmate-close","human-target","seen","shooting","under-fire","enemy-memory","hurt","medicine","grenade","floor","ineligible","scoped-member","expired","spectator","no-human","disabled","real-fights","wake-preferred","old-target","old-ghost","unregistered"})
 {
  Time.time=100;var d=new DormancySystem();Singleton<OrbitManager>.Instance=new(){DormancySystem=d};
@@ -51,7 +54,7 @@ namespace EFT {
  public class Info {public string Nickname="bot";public Settings Settings=new();} public class Settings {public WildSpawnType Role;}public class Profile{public string Id="id";public string Nickname="bot";public Info Info=new();}
  public class AIData{public bool IsAI=true;public BotOwner BotOwner;}
  public class Health {public bool IsAlive=true;public float Current=440;public HP GetBodyPartHealth(EBodyPart p,bool b)=>new(){Current=Current,Maximum=440};} public struct HP{public float Current,Maximum;}
- public class Player {public Profile Profile=new();public string ProfileId=Guid.NewGuid().ToString();public AIData AIData=new();public Vector3 Position;public Health HealthController=new();}
+ public class Player {public int RaidId;public Profile Profile=new();public string ProfileId=Guid.NewGuid().ToString();public AIData AIData=new();public Vector3 Position;public Health HealthController=new();}
  public class BotMemory {public BotOwner _owner;public bool IsUnderFire;private EnemyInfo _goal;public EnemyInfo GoalEnemy{[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] get=>_goal;[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] set=>_goal=value;}}
  public class Group {public List<BotOwner> Members=new();public int MembersCount=>Members.Count;public BotOwner Member(int i)=>Members[i];}
  public class Medicine {public bool Using;}public class Grenades {public bool ThrowindNow;}public class Weapons {public Grenades Grenades=new();}

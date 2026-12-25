@@ -10,7 +10,7 @@ using SPT.Reflection.Patching;
 namespace Orbit.Patches;
 
 // The initial gather already indexes scene triggers. Capture trigger instances created
-// by late quest mods. SetId also catches custom components with their own Awake (e.g. WTT flare zones).
+// by late quest mods. Components with their own Awake use SetId on 4.1 and the post-start snapshot on 5.0.
 internal sealed class QuestTriggerCreatedPatch(System.Type triggerType, string method) : ModulePatch
 {
     protected override MethodBase GetTargetMethod() => triggerType.GetMethod(method,

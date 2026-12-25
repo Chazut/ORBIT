@@ -22,9 +22,11 @@ namespace Orbit.Brain {
 internal static class Plugin { internal static bool SainLoaded=true; }
 internal class HandoffAgent {
  public float PostCombatHoldUntil;
+ public HandoffPatrol BirdEyePatrol => null;
  public bool IsActive=true,IsDormant=false;public EFT.BotOwner Bot=new();public UnityEngine.Vector3 Position=>Bot.GetPlayer.Position;
  public HandoffStuck Stuck=new(); public HandoffCare PatrolCare=new();
 }
+internal class HandoffPatrol { public void SetOrbitActive(bool active) {} }
 internal class HandoffCare { public int Releases; public void Release() => Releases++; }
 internal class HandoffStuck { public OrbitMovementRecovery Recovery=new(); }
 internal class OrbitBrainLayer(HandoffAgent agent) {

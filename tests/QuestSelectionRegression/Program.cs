@@ -10,7 +10,11 @@ using Orbit.Quests;
 using Orbit.Sain;
 using Orbit.Server;
 using Orbit.Systems;
+#if SPT5
 using SPTushonka.Common.Http;
+#else
+using SPT.Common.Http;
+#endif
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
@@ -28,12 +32,17 @@ QuestCondition Condition(int id, string type) => new() { Id = Id(id), ConditionT
 Quest Task(int id, string name, List<QuestCondition> start, List<QuestCondition> finish) => new() {
     Id = Id(id), Name = Id(id) + " name", Description = "", Location = "any", Side = "Pmc",
     Type = default, TraderId = Id(1), Image = "", CanShowNotificationsInGame = true, Restartable = false,
+#if SPT5
     Localization = new() { ["en"] = new() { [Id(id) + " name"] = name } },
     ChangeQuestMessageText = "", CompletePlayerMessage = "", DeclinePlayerMessage = "",
     FailMessageText = "", StartedMessageText = "", SuccessMessageText = "", Note = "",
     ArenaLocations = [], GameModes = [], RankingModes = [], Status = default, ProgressSource = default,
     InstantComplete = false, IsKey = false, SecretQuest = false,
     Conditions = new() { AvailableForStart = start, AvailableForFinish = finish, Fail = [] }
+#else
+    QuestName = name,
+    Conditions = new() { AvailableForStart = start, AvailableForFinish = finish }
+#endif
 };
 var threshold = Condition(10, "Level") with { CompareMethod = ">=", Value = 35 };
 var prerequisite = Condition(11, "Quest") with { Target = new(null, Id(1)), Status = [QuestStatusEnum.Success] };
@@ -65,22 +74,36 @@ var state = new QuestStatusData { Id = Id(2), Status = EFT.Quests.EQuestStatus.S
 player.Profile.QuestsData.Add(state);
 var system = new WaypointSystem();
 system.Load();
-var t1 = new TriggerWithId("custom_zone","Unity object with a different name");
+var t1 = new ModTrigger("custom_zone");
 var t2 = new TriggerWithId("office","office");
 var t3 = new TriggerWithId("warehouse","warehouse");
 var inactive = new TriggerWithId("inactive", "inactive") { activeInHierarchy = false };
 system.TrackQuestTrigger(t2);
 system.TrackQuestTrigger(inactive);
+#if !SPT5
+// The Mono build sees SetId even when an injected component overrides Awake.
 system.TrackQuestTrigger(t1);
+#endif
 system.TrackQuestTrigger(t3);
 system.TrackQuestTrigger(t2);
 system.WorldStartedQuestTriggers();
+// A later OnGameStarted postfix adds a subclass that never called the native Awake.
+UnityEngine.Object.Scene = [t3, t2, inactive, t1];
+Check(UnityEngine.Object.TriggerScans == 0, "discovery waits until all start callbacks have run");
 system.Tick();
 Check(system.Points.Count == 2, "post-start work budget");
 system.Tick();
 Check(system.Points.Count == 3, "mod-created point is discovered after start");
+Check(system.Points.Count(p => ReferenceEquals(p.Target, t1)) == 1, "injected component with a custom Awake is indexed once");
+UnityEngine.Object.Scene = [new ModTrigger("after snapshot")];
 system.WorldStartedQuestTriggers(); system.Tick();
-Check(system.Points.Count == 3, "no duplicate on second scan");
+Check(system.Points.Count == 3, "no duplicates on repeated start");
+#if SPT5
+Check(UnityEngine.Object.TriggerScans == 1, "single post-start scan");
+#else
+Check(UnityEngine.Object.TriggerScans == 0, "the native SetId hook needs no additional scan");
+#endif
+UnityEngine.Object.Scene = [];
 var squad = new Squad();
 var points = system.Points;
 var reachable = points.Select(p => p.Id).ToHashSet();
@@ -98,13 +121,20 @@ int Frequency(QuestMainPool pool, int level)
 }
 var settings = ServerConfig.MainObjectives;
 var wireOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-var clientOptions = OrbitJson.With(JsonNamingPolicy.SnakeCaseLower);
 var old = JsonSerializer.Deserialize<QuestSelectionSettings>("{}", wireOptions);
 Check(old is { IncludeModdedQuests: true, BoostActivePlayerQuests: true, ActivePlayerQuestMultiplier: 4f },
     "an older preset inherits the new defaults");
 var wire = JsonSerializer.Serialize(new QuestSelectionSettings
     { IncludeModdedQuests=false, BoostActivePlayerQuests=false, ActivePlayerQuestMultiplier=6.5f }, wireOptions);
-var roundTrip = OrbitJson.Deserialize<QuestSelectionSettings>(wire,clientOptions);
+#if SPT5
+var roundTrip = OrbitJson.Deserialize<QuestSelectionSettings>(wire, OrbitJson.With(JsonNamingPolicy.SnakeCaseLower));
+#else
+var roundTrip = Newtonsoft.Json.JsonConvert.DeserializeObject<QuestSelectionSettings>(wire, new Newtonsoft.Json.JsonSerializerSettings
+{
+    ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver
+        { NamingStrategy = new Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy() }
+});
+#endif
 Check(roundTrip is { IncludeModdedQuests: false, BoostActivePlayerQuests: false, ActivePlayerQuestMultiplier: 6.5f },
     "saved server values survive the client wire format");
 var weighted = Pool();

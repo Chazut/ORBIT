@@ -60,6 +60,9 @@ namespace Orbit.Entities
         public float PostCombatHoldUntil;
         public EFT.BotOwner Bot;
         public BaseBrain ManagedBrain;
+#if SPT5
+        internal Orbit.Brain.BirdEyePatrol BirdEyePatrol;
+#endif
         public bool IsActive = true, IsDormant;
         public Loot LootHandler = new();
         public Squad Squad;
@@ -168,14 +171,32 @@ namespace Orbit.Core
     }
 }
 public enum BotLogicDecision { Idle }
-public class AICoreLayer<T>(string name) { public int Priority=20; public string Name()=>name; }
+public class AICoreLayer<T>(string name) {
+    public int Priority=20;
+    public string Name()=>name;
+    public TLayer TryCast<TLayer>() where TLayer : class => this as TLayer;
+}
 public class BaseBrain {
+    public TBrain TryCast<TBrain>() where TBrain : class => this as TBrain;
     public AICoreLayer<BotLogicDecision> CurLayerInfo;
     public event Action<AICoreLayer<BotLogicDecision>> OnLayerChangedTo;
     public void Select(string name) { CurLayerInfo=new(name);OnLayerChangedTo?.Invoke(CurLayerInfo); }
     public string ShortName()=>"test";
     public int Subscribers=>OnLayerChangedTo?.GetInvocationList().Length??0;
 }
+#if SPT5
+public class BirdEyePatrolLayer() : AICoreLayer<BotLogicDecision>("PtrlBirdEye") { }
+public class FollowerBirdEyeLayersStrategy : BaseBrain
+{
+    public const int PATROL_LOGIC = 3;
+    public readonly Dictionary<int, AICoreLayer<BotLogicDecision>> _layers = new() { [PATROL_LOGIC] = new BirdEyePatrolLayer() };
+    public bool Active = true;
+    public int Changes;
+    public bool IsLayerActive(AICoreLayer<BotLogicDecision> layer) => Active && _layers[PATROL_LOGIC] == layer;
+    public void DeactivateLayer(int slot) { Active = false; Changes++; }
+    public void ActivateLayer(int slot) { Active = true; Changes++; }
+}
+#endif
 namespace DrakiaXYZ.BigBrain.Brains {
     public class CustomLayer(EFT.BotOwner bot, int priority) {
         protected EFT.BotOwner BotOwner=bot;

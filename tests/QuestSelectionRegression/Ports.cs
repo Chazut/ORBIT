@@ -1,3 +1,6 @@
+#if !SPT5
+global using QuestStatusData = QuestDataClass;
+#endif
 using EFT.Interactive;
 using Orbit.Navigation;
 using UnityEngine;
@@ -9,9 +12,16 @@ namespace UnityEngine
     public record struct Color(float r, float g, float b, float a);
     public static class Time { public static float time; }
     public record struct Vector3(float x, float y = 0, float z = 0) { public static Vector3 zero => default; }
+    public enum FindObjectsSortMode { None }
     public static class Object
     {
         public static TriggerWithId[] Scene = [];
+        public static int TriggerScans;
+        public static T[] FindObjectsByType<T>(FindObjectsSortMode mode)
+        {
+            TriggerScans++;
+            return Scene.Where(t => t.activeInHierarchy).OfType<T>().ToArray();
+        }
         public static T[] FindObjectsOfType<T>() => Scene.OfType<T>().ToArray();
     }
 }
@@ -30,7 +40,11 @@ namespace EFT.Interactive
     public record LootableContainer;
 }
 namespace EFT.Quests { public enum EQuestStatus { Started, AvailableForFinish, Success } }
+#if SPT5
 public class QuestStatusData
+#else
+public class QuestDataClass
+#endif
 {
     public string Id;
     public EFT.Quests.EQuestStatus Status;
@@ -44,7 +58,12 @@ namespace EFT
     public class GameWorld { public List<Player> AllAlivePlayersList = []; public List<object> LootList = []; }
 }
 namespace Comfort.Common { public static class Singleton<T> { public static T Instance; } }
+public record ModTrigger(string TriggerId) : TriggerWithId(TriggerId, "Custom trigger");
+#if SPT5
 namespace SPTushonka.Common.Http
+#else
+namespace SPT.Common.Http
+#endif
 {
     public static class RequestHandler
     {

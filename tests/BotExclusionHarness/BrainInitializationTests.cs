@@ -30,6 +30,34 @@ static class BrainInitializationTests
         bot.Brain.Agent = new();
         bot.Brain.BaseBrain.Select("OrbitBrainLayer");
         check(agent.IsActive && bot.Mover.Stops == 1, "first ORBIT selection claims movement normally");
+#if SPT5
+        var goon = new BotOwner();
+        var bird = new FollowerBirdEyeLayersStrategy();
+        goon.Brain.BaseBrain = bird;
+        var patrolLayer = new OrbitBrainLayer(goon, 19);
+        check(bird.Active && patrolLayer.IsActive(), "Birdeye retains native patrol until ORBIT takes control");
+        bird.Select("OrbitBrainLayer");
+        bird.Select("OrbitBrainLayer");
+        check(!bird.Active && bird.Changes == 1, "ORBIT suspends Birdeye's patrol exactly once");
+        bird.Select("SAIN : Combat Layer");
+        check(bird.Active && bird.Changes == 2, "combat handoff restores Birdeye's fallback");
+        bird.Select("OrbitBrainLayer");
+        OrbitBotControl.ExcludeBot(goon); Tick();
+        check(bird.Active, "deferred exclusion restores patrol even without a layer change");
+        OrbitBotControl.EnableBot(goon); Tick();
+        check(!bird.Active, "reattachment to the current ORBIT layer suspends patrol");
+        bird._layers[FollowerBirdEyeLayersStrategy.PATROL_LOGIC] = new("other mod");
+        bird.Select("AvoidDanger");
+        check(!bird.Active, "a replacement in the same slot is never activated");
+        bird.Active = true;
+        bird.Select("OrbitBrainLayer");
+        check(bird.Active, "a different patrol layer is never suppressed");
+        bird.Active = false;
+        bird._layers[FollowerBirdEyeLayersStrategy.PATROL_LOGIC] = new BirdEyePatrolLayer();
+        bird.Select("OrbitBrainLayer");
+        bird.Select("AvoidDanger");
+        check(!bird.Active, "a previously inactive native patrol stays inactive");
+#endif
         bot.Brain.BaseBrain.Select("SAIN : Combat Layer");
         check(!agent.IsActive && !layer.IsActive(), "combat immediately retains control after spawn");
 
