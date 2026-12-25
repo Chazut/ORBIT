@@ -157,6 +157,10 @@ public partial class WaypointSystem
         {
             if (!CanPatrolLocally(search) || (search.Leader.Position - search.Origin).sqrMagnitude > 1f
                 || DangerZones.IsInside(result.Position)) return null;
+#if SPT5
+            if (result.RecoveryPatrolFloor != null && !HasReachedZoneFloor(search.Squad, result, search.Leader.Position))
+                return null;
+#endif
             return CommitWaypoint(entity, WorldToCell(result.Position), result);
         }
         // Recheck live filters when consuming a result: loot, doors and claims may have changed
@@ -230,9 +234,11 @@ public partial class WaypointSystem
         if (pick != null) { search.Cell = coords; yield return pick; }
     }
 
-    private IEnumerable<Waypoint> SearchFar(DispatchSearch search, Entity entity)
+    private IEnumerable<Waypoint> SearchAfterLocalCells(DispatchSearch search, Entity entity)
     {
 #if SPT5
+        // A Scav confined to its area may still use the spawn zone's short patrol.
+        // Apply the roaming restriction only to the map-wide search below.
         if (CanPatrolLocally(search))
         {
             // Keep the search bounded on a disconnected island. PatrolFailed
@@ -242,6 +248,7 @@ public partial class WaypointSystem
         }
 
 #endif
+        if (FactionLocalOnly(entity)) yield break;
         // Snapshot the round-robin order once; concurrent searches retain their own cursor.
         var cells = _validCellQueue.ToArray();
         if (_validCellQueue.Count > 0) _validCellQueue.Enqueue(_validCellQueue.Dequeue());
@@ -295,8 +302,7 @@ public partial class WaypointSystem
 
         if (!IsValidCell(requestCoords))
         {
-            if (!FactionLocalOnly(entity))
-                foreach (var point in SearchFar(search, entity)) yield return point;
+            foreach (var point in SearchAfterLocalCells(search, entity)) yield return point;
             yield break;
         }
 
@@ -398,8 +404,7 @@ public partial class WaypointSystem
                 foreach (var point in SearchCell(search, entity, requestCoords))
                 { yield return point; if (point != null) yield break; }
             }
-            if (!FactionLocalOnly(entity))
-                foreach (var point in SearchFar(search, entity)) yield return point;
+            foreach (var point in SearchAfterLocalCells(search, entity)) yield return point;
             yield break;
         }
 
@@ -429,8 +434,7 @@ public partial class WaypointSystem
             foreach (var point in SearchCell(search, entity, requestCoords))
             { yield return point; if (point != null) yield break; }
         }
-        if (!FactionLocalOnly(entity))
-            foreach (var point in SearchFar(search, entity)) yield return point;
+        foreach (var point in SearchAfterLocalCells(search, entity)) yield return point;
     }
 
 

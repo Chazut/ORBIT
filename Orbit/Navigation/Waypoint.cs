@@ -36,6 +36,10 @@ public class Waypoint(
     /// gameObject name (which doubles as the quest zone ID).</summary>
     public readonly string Name = name;
     public readonly Vector3 Position = position;
+#if SPT5
+    // Set only on a private recovery patrol confined to the Scav's current storey.
+    internal string RecoveryPatrolFloor;
+#endif
     // Keep the original approach for selection and local fallback; navigation can aim inside a bunker.
     public Vector3? ExfilInteriorPosition;
     internal Door ExfilGate;

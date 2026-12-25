@@ -117,7 +117,8 @@ namespace Orbit.Entities
     public enum ObjectiveStatus { None,Moving,Failed,Finished,Looting,Extracting }
     public class WallState {public Vector3? Stand;} public class Objective {public WallState WallApproach;public Vector3[] ArrivalPath; public ObjectiveStatus Status=ObjectiveStatus.Moving;public Location Location=new(); }
     public class Location { public int Id;public string Name;public float RadiusSqr;public Orbit.Navigation.WaypointCategory Category;public Vector3? ExfilInteriorPosition;public Vector3 Position=new(200,0,0); }
-    public enum SquadObjectiveState{Wait} public class SquadObjective {public Orbit.Navigation.Waypoint Location,LocationPrevious; public bool RepickRequested;public SquadObjectiveState Status;public float StartTime,Duration;public bool DurationAdjusted;} public class Squad {public Agent Leader;public HashSet<int> CompletedPoiIds=new();public int Size => Members.Count;public Orbit.Systems.RushStub Rush;public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; public float GhostFightUntil;public int Id,Generated;public bool ExtractRequested,SpawnIslandRelocated;public Vector3 SpawnPosition;public SquadObjective Objective=new(); public List<Agent> Members=new(); }
+    public enum SquadObjectiveState{Wait} public class SquadObjective {public Orbit.Navigation.Waypoint Location,LocationPrevious; public bool RepickRequested;public SquadObjectiveState Status;public float StartTime,Duration;public bool DurationAdjusted;} public class MainObjective { public bool Completed; }
+    public class Squad {public List<MainObjective> MainObjectives=[];public Agent Leader;public HashSet<int> CompletedPoiIds=new();public int Size => Members.Count;public Orbit.Systems.RushStub Rush;public int ConsecutiveDispatchFailures;public float NextDispatchAttemptAt; public float GhostFightUntil;public int Id,Generated;public bool ExtractRequested,SpawnIslandRelocated;public Vector3 SpawnPosition;public SquadObjective Objective=new(); public List<Agent> Members=new(); }
     public class Look {public object Target;}
     public class PatrolCareDouble
     {
@@ -241,7 +242,7 @@ internal static class HarmonyAdapter
     }
 }
 namespace Orbit.Helpers {public static class PerfMonitor {public static int NavJobsQueuedPeak,SpawnIslandProbes;}}
-namespace Orbit.Navigation {public enum WaypointCategory{Synthetic,Exfil,Corpse,LooseLoot,ContainerLoot} public class Waypoint {public WaypointCategory Category;public int Id;public UnityEngine.Vector3 Position;}}
+namespace Orbit.Navigation {public enum WaypointCategory{Synthetic,Exfil,Corpse,LooseLoot,ContainerLoot} public class Waypoint {public WaypointCategory Category;public int Id;public string Name,RecoveryPatrolFloor;public UnityEngine.Vector3 Position;}}
 namespace Orbit.Systems {
  public partial class WaypointSystem {
   public int SquadUnreachableCount(Orbit.Entities.Squad s)=>0;
@@ -264,9 +265,10 @@ namespace Orbit.Systems {
   public int CacheClears;public void ClearSquadUnreachability(Orbit.Entities.Squad s){CacheClears++;}
   public void QueueMainObjectives(Orbit.Entities.Squad s){s.Generated++;}
   public Cell[,] Cells=new Cell[,]{{new Cell()}};public float CellSize=1000;
-  public (int x,int y) WorldToCell(Vector3 p)=>(0,0);
+  public Func<Vector3,(int x,int y)> CellAt = _ => (0,0);
+  public (int x,int y) WorldToCell(Vector3 p)=>CellAt(p);
   public Func<Vector3,Vector3,bool> Reachable=(a,b)=>true;public int ReachChecks;
-  public bool IsReachableFromPosition(Vector3 a,Vector3 b){ReachChecks++;_reachabilityScratchPath.corners = new[]{a,b};return Reachable(a,b);}
+  public bool IsReachableFromPosition(Vector3 a,Vector3 b){ReachChecks++;_reachabilityScratchPath.corners = Route(a,b);return Reachable(a,b);}
  }
 }
 

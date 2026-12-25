@@ -33,6 +33,10 @@ internal sealed class SpawnRescueProgress
 
     internal int NextPatrolIndex(int count) => _patrolCursor++ % count;
 
+#if SPT5
+    internal int PatrolMisses => _patrolMisses;
+#endif
+
     internal void PatrolFailed(Vector3 origin, float now)
     {
         _patrolOrigin = origin;

@@ -8,13 +8,13 @@ using UnityEngine.AI;
 var checks=0;
 void Check(bool ok,string message){checks++;if(!ok)throw new Exception(message);}
 var exit=new ExfiltrationPoint();var a=new Agent();var b=new Agent();
-Activation.ActivateExfilForBot(exit,a);exit.Despawn(a.Bot.GetPlayer.PlayerId);
+Activation.ActivateExfilForBot(exit,a);exit.Despawn(a.Bot.GetPlayer.ExitKey);
 Check(exit.Status==EExfiltrationStatus.RegularMode,"first ordinary exit leaves trigger open");
-Activation.ActivateExfilForBot(exit,b);exit.Despawn(b.Bot.GetPlayer.PlayerId);
+Activation.ActivateExfilForBot(exit,b);exit.Despawn(b.Bot.GetPlayer.ExitKey);
 Check(exit.Status==EExfiltrationStatus.RegularMode&&exit.Queue.Count==0,"second ordinary extraction does not close trigger");
 exit.Settings.ExfiltrationType=EExfiltrationType.SharedTimer;exit.Status=EExfiltrationStatus.UncompleteRequirements;
 Activation.ActivateExfilForBot(exit,a);
-Check(exit.Queue.Contains(a.Bot.GetPlayer.PlayerId)&&exit.Status==EExfiltrationStatus.Countdown,"car payment and countdown preserved");
+Check(exit.Queue.Contains(a.Bot.GetPlayer.ExitKey)&&exit.Status==EExfiltrationStatus.Countdown,"car payment and countdown preserved");
 Activation.DepartCar(exit);
 Check(exit.Status==EExfiltrationStatus.NotPresent,"actual car departure closes the exit");
 Activation.ActivateExfilForBot(exit,b);
@@ -24,8 +24,8 @@ exit=new(){NoBackpack=true};Activation.ActivateExfilForBot(exit,a);Check(exit.Qu
 foreach(var kind in new[]{EExfiltrationType.Individual,EExfiltrationType.Manual})
 {
     var gated=new ExfiltrationPoint{Requirements=[new object()]};gated.Settings.ExfiltrationType=kind;
-    Activation.ActivateExfilForBot(gated,a);gated.Despawn(a.Bot.GetPlayer.PlayerId);
-    Activation.ActivateExfilForBot(gated,b);gated.Despawn(b.Bot.GetPlayer.PlayerId);
+    Activation.ActivateExfilForBot(gated,a);gated.Despawn(a.Bot.GetPlayer.ExitKey);
+    Activation.ActivateExfilForBot(gated,b);gated.Despawn(b.Bot.GetPlayer.ExitKey);
     Check(gated.Status==EExfiltrationStatus.RegularMode&&gated.Queue.Count==0,"non-car with requirements remains reusable: "+kind);
     gated.Status=EExfiltrationStatus.UncompleteRequirements;Activation.ActivateExfilForBot(gated,a);
     Check(gated.Status==EExfiltrationStatus.UncompleteRequirements&&gated.Queue.Count==0,"non-car conditions never forced or queued: "+kind);
@@ -56,6 +56,53 @@ Time.frameCount++;wp.RequestForInvestigation(squad,new(1,0,1));
 wp.Claim(1);Waypoint picked=null;
 for(int i=0;i<10;i++){Time.frameCount++;picked=wp.RequestForInvestigation(squad,new(1,0,1));if(!wp.DispatchPending(squad))break;}
 Check(picked==null,"live claim prevents returning stale async result");
+
+Waypoint Dispatch(WaypointSystem system, Squad group)
+{
+    for (var i = 0; i < 30; i++)
+    {
+        Time.frameCount++;
+        Time.time += .02f;
+        var target = system.RequestNear(group, group.Leader.Position, null);
+        if (!system.DispatchPending(group)) return target;
+    }
+    throw new Exception("Stranded Scav dispatch did not finish");
+}
+
+foreach (bool dormant in new[] { false, true })
+{
+    var scav = new Squad { Leader = new Agent { IsActive = true, IsDormant = dormant } };
+    var patrol = new Waypoint { Id = 900, Position = new(0, 0, 1) };
+    var area = new WaypointSystem { StrandedScav = true, PatrolTarget = patrol, Reachable = true };
+    area.Add(1, new(2, 2)); // Only a map-wide search could select this point.
+    Check(Dispatch(area, scav) == patrol && area.PatrolRequests == 1 && area.Queries == 0,
+        "A Scav restricted to its area may still patrol locally when nearby cells are empty");
+    area.PatrolTarget = null;
+    Check(Dispatch(area, scav) == null && area.Queries == 0,
+        "A failed local patrol cannot grant a distant objective");
+#if SPT5
+    UnityEngine.Random.insideUnitCircle = new(1, 0);
+    area.Add(2, new(1, 0));
+    area.Reachable = false;
+    area.PatrolTarget = patrol;
+    Check(Dispatch(area, scav) == patrol && area.PatrolRequests == 3 && area.Queries == 1,
+        "A rejected neighbour still allows recovery without a distant path query");
+    area.ClearCache();
+    area.Reachable = true;
+    Check(Dispatch(area, scav)?.Id == 2 && area.PatrolRequests == 3,
+        "A reachable neighbour takes priority over a private patrol");
+    UnityEngine.Random.insideUnitCircle = default;
+    var changedFloor = new WaypointSystem { StrandedScav = true, PatrolTarget = patrol, RecoveryFloorMatches = false };
+    patrol.RecoveryPatrolFloor = "2nd-floor";
+    Check(Dispatch(changedFloor, scav)==null, "A delayed recovery cannot start after crossing a floor boundary");
+#endif
+    area = new WaypointSystem { Reachable = true };
+    area.Add(1, new(2, 2));
+    Check(Dispatch(area, scav) == null && area.PatrolRequests == 0 && area.Queries == 0,
+        "Normal local squads do not use recovery or search distant cells");
+    area.LocalOnly = false;
+    Check(Dispatch(area, scav)?.Id == 1, "Normal roaming squads still search distant cells");
+}
 Console.WriteLine($"PASS {checks} raid231 extraction/navigation/dispatch checks; 108 paths took {frames} frames");
 var observer=new EFT.BotOwner();var enemy=new EnemyInfo{Owner=observer,Person=new(){Position=new(0,0,1)}};observer.Memory.GoalEnemy=enemy;
 var manager=new VisionManager();var sain=new VisionBot{BotOwner=observer};sain.EnemyController.Enemies["enemy"]=new VisionEnemy();manager.Bots["observer"]=sain;

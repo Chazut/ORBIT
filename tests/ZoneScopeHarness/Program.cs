@@ -141,6 +141,26 @@ var upstairs=new Waypoint{Category=WaypointCategory.Synthetic,Position=new(40,4,
 Check(!system.AllowsFloor("2nd-floor",below)&&system.AllowsFloor("2nd-floor",upstairs),"Candidate height filter");
 Check(!system.HasReachedZoneFloor(squad,upstairs,below.Position),"Arrival directly below rejected");
 Check(system.HasReachedZoneFloor(squad,upstairs,upstairs.Position),"Arrival on target floor accepted");
+#if SPT5
+{
+    var patrolMap = new WaypointSystem("Interchange",new(-60,-40));
+    var scav = new Squad();
+    scav.Members.Add(scav.Leader);
+    scav.Leader.Squad = scav;
+    scav.Leader.Bot.Profile.Info.Settings.Role = WildSpawnType.assault;
+    var point = new Waypoint { Category=WaypointCategory.Synthetic, Position=new(-24,27,-1) };
+    var cell = patrolMap.WorldToCell(point.Position);
+    patrolMap.Add(new WaypointSystem.Zone(new(cell.x,cell.y),50,1,1,new ZoneScope {FloorId="3rd-floor"}));
+    Check(!patrolMap.HasReachedZoneFloor(scav,point,point.Position), "Ordinary points still require the hotspot floor");
+    point.RecoveryPatrolFloor = "2nd-floor";
+    Check(patrolMap.HasReachedObjectiveFloor(scav.Leader,point,point.Position), "Private recovery completes on its recorded floor");
+    Check(!patrolMap.HasReachedZoneFloor(scav,point,new(-24,36,-1)), "Hotspot floor cannot complete a downstairs recovery");
+    Check(!patrolMap.HasReachedZoneFloor(scav,point,new(-24,27,1)), "A recovery cannot finish across the cell boundary");
+    scav.MainObjectives.Add(new MainObjective {Type=MainObjectiveType.Kills,CellCoords=cell,ZoneFloorId="3rd-floor"});
+    Check(!patrolMap.HasReachedZoneFloor(scav,point,point.Position), "Explicit kill objectives retain their floor");
+    Check(patrolMap.Floor(scav,cell)=="3rd-floor" && !patrolMap.AllowsFloor("3rd-floor",point), "Ordinary dispatch filters stay strict");
+}
+#endif
 var smallZone=new WaypointSystem("factory4_day");
 smallZone.Add(new WaypointSystem.Zone(new Vector2(4.45f,4.45f),1,1,1,pmc,new Vector3(49.5f,0,49.5f)));
 Check(smallZone.Floor(squad,new(4,4))=="2nd-floor","Small zone near cell corner keeps its floor");

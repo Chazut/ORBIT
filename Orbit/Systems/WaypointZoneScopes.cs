@@ -52,6 +52,14 @@ public partial class WaypointSystem
     {
         if (target == null || target.Category == WaypointCategory.Quest || target.Category == WaypointCategory.Exfil) return true;
         var selection = ZoneFloorForCell(squad, WorldToCell(target.Position));
+#if SPT5
+        if (target.Category == WaypointCategory.Synthetic && target.RecoveryPatrolFloor is { } current)
+            return squad is { Size: 1, ExtractRequested: false }
+                && squad.MainObjectives?.Exists(main => !main.Completed) != true
+                && WorldToCell(position) == WorldToCell(target.Position)
+                && FloorSelection.IsKnown(_mapId, selection)
+                && MatchesZoneFloor(current, target.Position) && MatchesZoneFloor(current, position);
+#endif
         if (string.IsNullOrEmpty(selection)) return true;
 #if SPT5
         var targetFloor = FloorCatalog.For(_mapId)?.Resolve(target.Position.x, target.Position.y, target.Position.z);

@@ -46,9 +46,15 @@ namespace Orbit.Systems
             => Door && (point - LockedDoor).sqrMagnitude <= radius * radius ? [1] : null;
         private static bool IsSquadIslanded(Squad squad) => squad.ConsecutiveDispatchFailures >= 3;
         private static bool IsValidCell((int,int) cell) => true;
-        private static Waypoint CreateVirtualWaypoint(Vector3 point, string tag) => new() { Position = point };
-        private static int ZoneFloorForCell(Squad squad, (int,int) coords) => 0;
-        private bool MatchesDestinationFloor(int floor, Waypoint point) => !WrongFloor;
+        private static Waypoint CreateVirtualWaypoint(Vector3 point, string tag) => new() { Position = point, Name = tag };
+        internal Func<Vector3,Vector3,Vector3[]> Route = (a,b) => [a,b];
+        internal string Preference, _mapId = "Interchange";
+        private string ZoneFloorForCell(Squad squad, (int,int) coords) => Preference;
+        private bool MatchesDestinationFloor(string floor, Waypoint point) => !WrongFloor
+#if SPT5
+            && Orbit.Zones.FloorCatalog.Matches(_mapId, floor, point.Position.x, point.Position.y, point.Position.z)
+#endif
+            ;
         internal Waypoint Patrol(Agent bot)
         {
             var search = new DispatchSearch{Leader=bot,Squad=bot.Squad,Origin=bot.Position};
@@ -126,6 +132,114 @@ internal static class WoodsPatrolTests
         check(system.Patrol(last)==null && system.ReachChecks==8,"No checks during retry delay");
         Time.time+=5;
         check(system.Patrol(last)!=null && system.ReachChecks==9,"Advance beyond failed candidates");
+
+#if SPT5
+        // Interchange, cell (9,5). All 48 native zone points were outside patrol range.
+        var savedTime = Time.time;
+        Vector3 mall = new(273.33f, 21.325f, -46f);
+        var local = new WaypointSystem {
+            CellAt = p => ((int)((p.x+433f)/75f), (int)((p.z+442f)/75f))
+        };
+        Agent EmptyArea()
+        {
+            var bot = Bot(mall, 6);
+            bot.Bot.SpawnBotZone.SpawnPoints = Enumerable.Range(0,48)
+                .Select(i => new EFT.PatrolPoint(mall + new Vector3(45+i,0,0))).ToArray();
+            return bot;
+        }
+        foreach (bool ghost in new[] { false, true })
+        {
+            var idle = EmptyArea();
+            idle.IsDormant = ghost;
+            check(local.Patrol(idle)==null, "Give the native zone its first attempt");
+            Time.time += 5;
+            var target = local.Patrol(idle);
+            check(target?.Name==ScavPatrol.Tag && Vector3.Distance(mall,target.Position) is >=16 and <=22
+                && local.WorldToCell(target.Position)==(9,5), "An exhausted zone can issue a short same-cell patrol");
+            check(idle.Player.Teleports==0, "A radial patrol never relocates its owner");
+        }
+
+        var stalled = EmptyArea();
+        var native = mall + new Vector3(15,0,0);
+        stalled.Bot.SpawnBotZone.SpawnPoints = Enumerable.Range(0,8).Select(_ => new EFT.PatrolPoint(native)).ToArray();
+        var probes = new List<Vector3>();
+        local.Reachable = (_,b) => { probes.Add(b); return false; };
+        for (int i=0; i<2; i++)
+        {
+            probes.Clear();
+            check(local.Patrol(stalled)==null && probes.Count==8 && probes.All(p=>p.Equals(native)),
+                "Try the native routes before adding radial probes");
+            Time.time += 5;
+        }
+        probes.Clear();
+        check(local.Patrol(stalled)==null && probes.Count==8 && probes.Take(4).All(p=>p.Equals(native))
+            && probes.Skip(4).All(p=>!p.Equals(native)), "Native and radial probes share one eight-path budget");
+        probes.Clear();
+        Time.time += 14;
+        check(local.Patrol(stalled)==null && probes.Count==0, "Failed radial probes respect the longer retry delay");
+        Time.time += 1;
+        local.Reachable = (_,b) => !b.Equals(native);
+        check(local.Patrol(stalled)!=null, "Repeatedly blocked native patrols can recover with a short route");
+
+        var guarded = EmptyArea();
+        local.Patrol(guarded);
+        Time.time += 5;
+        var homeCell = local.CellAt;
+        local.CellAt = p => p.Equals(mall) ? (9,5) : (9,6);
+        local.ReachChecks = 0;
+        check(local.Patrol(guarded)==null && local.ReachChecks==0, "Reject another cell before testing its route");
+        local.CellAt = homeCell;
+        Time.time += 5;
+        local.Door = true;
+        local.LockedDoor = mall;
+        check(local.Patrol(guarded)==null && local.ReachChecks==4, "No radial route through a locked door");
+        local.Door = false;
+        Time.time += 15;
+        DangerZones.Contains = p => Vector3.Distance(mall,p) is >3 and <7;
+        check(local.Patrol(guarded)==null, "Reject intermediate hazards on a radial route");
+        DangerZones.Contains = _ => false;
+
+        // Interchange, cell (5,5). A third-floor hotspot covered a Scav on the second floor.
+        var lobby = new Vector3(-24.221f,27.09f,-.748f);
+        var hotspot = new WaypointSystem { Preference = "3rd-floor", CellAt = homeCell };
+        Agent Downstairs(Vector3 origin, bool empty = false)
+        {
+            var bot = Bot(origin,11);
+            bot.Bot.SpawnBotZone.SpawnPoints = empty ? [] : [new(origin + new Vector3(15,0,0))];
+            for (int i=0; i<2; i++)
+            {
+                check(hotspot.Patrol(bot)==null, "The first two patrols respect the destination floor");
+                Time.time+=5;
+            }
+            return bot;
+        }
+        var lower = Downstairs(lobby);
+        var recovery = hotspot.Patrol(lower);
+        check(recovery?.RecoveryPatrolFloor=="2nd-floor" && recovery.Name==ScavPatrol.Tag
+            && hotspot.WorldToCell(recovery.Position)==hotspot.WorldToCell(lobby)
+            && Vector3.Distance(lobby,recovery.Position)>16f, "Only the private radial fallback may stay downstairs");
+        check(lower.Player.Teleports==0,"A scoped recovery still requires normal movement");
+        var noNative = Downstairs(lobby, empty:true);
+        check(hotspot.Patrol(noNative)?.RecoveryPatrolFloor=="2nd-floor", "Empty zones also wait for two failed patrols");
+        var main = Downstairs(lobby);
+        main.Squad.MainObjectives.Add(new());
+        check(hotspot.Patrol(main)==null, "An unfinished main keeps its floor priority");
+        var nativeOnly = Downstairs(lobby);
+        hotspot.Reachable = (a,b) => Vector3.Distance(a,b)<16f;
+        check(hotspot.Patrol(nativeOnly)==null, "A native patrol never bypasses the selected floor");
+        hotspot.Reachable = (a,b) => true;
+        hotspot.Preference = "3rd-floor|unknown";
+        check(hotspot.Patrol(Downstairs(lobby))==null, "Invalid hotspot floors do not allow local recovery");
+        hotspot.Preference = "base";
+        var boundary = new Vector3(-24,33.5f,-1);
+        var otherFloor = Downstairs(boundary);
+        NavMesh.Sample = (p,r) => p+Vector3.up;
+        check(hotspot.Patrol(otherFloor)==null, "A small height difference cannot hide a floor change");
+        NavMesh.Sample = (p,r) => p;
+        hotspot.Route = (a,b) => [a, Vector3.Lerp(a,b,.5f)+Vector3.up, b];
+        check(hotspot.Patrol(Downstairs(boundary))==null, "A detour through another storey is not an in-place recovery");
+        Time.time = savedTime;
+#endif
 
         var external=new List<Agent>{scav,Bot(point,7),Bot(point+new Vector3(10,0,0),8)};
         var progress=scav.Stuck.SpawnProgress;

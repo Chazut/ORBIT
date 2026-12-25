@@ -73,7 +73,7 @@ namespace Orbit.Helpers
 namespace Orbit.Navigation
 {
     public enum WaypointCategory { Quest,Exfil,Synthetic,ContainerLoot,LooseLoot,Corpse }
-    public class Waypoint { public WaypointCategory Category; public Vector3 Position; public object Target; public bool Reachable=true; public bool IsAirdrop; }
+    public class Waypoint { public string RecoveryPatrolFloor; public WaypointCategory Category; public Vector3 Position; public object Target; public bool Reachable=true; public bool IsAirdrop; }
 }
 namespace EFT.Interactive
 {

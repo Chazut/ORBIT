@@ -1,11 +1,16 @@
 using Orbit.Entities;
 using Orbit.Navigation;
 using UnityEngine;
+#if SPT5
+using ExtractionId = System.Int32;
+#else
+using ExtractionId = System.String;
+#endif
 namespace UnityEngine {
  public struct Vector3(float x,float y,float z) { public float x=x,y=y,z=z;public float sqrMagnitude=>x*x+y*y+z*z;public static float Distance(Vector3 a,Vector3 b)=>MathF.Sqrt((a-b).sqrMagnitude);public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z);public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);public static Vector3 operator *(Vector3 a,float b)=>new(a.x*b,a.y*b,a.z*b); }
  public record struct Vector2(float x,float y) { public static Vector2 zero=>default;public void Normalize(){}public static float Angle(Vector2 a,Vector2 b)=>0; public static Vector2 operator +(Vector2 a,Vector2 b)=>new(a.x+b.x,a.y+b.y);public static Vector2 operator *(Vector2 a,float b)=>new(a.x*b,a.y*b); }
  public record struct Vector2Int(int x,int y) { public static Vector2Int operator +(Vector2Int a,Vector2Int b)=>new(a.x+b.x,a.y+b.y);public static Vector2Int operator -(Vector2Int a,Vector2Int b)=>new(a.x-b.x,a.y-b.y);public static implicit operator Vector2(Vector2Int v)=>new(v.x,v.y); }
- public static class Random { public static Vector2 insideUnitCircle=>default; }
+ public static class Random { public static Vector2 insideUnitCircle; }
  public static class Mathf { public static int CeilToInt(float f)=>(int)Math.Ceiling(f); public static float Abs(float f)=>Math.Abs(f);public static float Min(float a,float b)=>Math.Min(a,b); }
  public static class Time { public static float time;public static int frameCount; }
  public class Bounds { public Vector3 min,max;public Vector3 size=>max-min;public Vector3 center=>(max+min)*.5f;public Vector3 extents=>size*.5f;public bool Contains(Vector3 p)=>p.x>=min.x&&p.y>=min.y&&p.z>=min.z&&p.x<=max.x&&p.y<=max.y&&p.z<=max.z; }
@@ -19,7 +24,7 @@ namespace EFT.Interactive {
  public enum EExfiltrationType {Individual,SharedTimer,Manual}
  public enum EExfiltrationStatus {RegularMode,UncompleteRequirements,Countdown,NotPresent}
  public class Settings {public EExfiltrationType ExfiltrationType;}
- public class ExfiltrationPoint {public Settings Settings=new();public object[] Requirements=[];public string name="exit";public EExfiltrationStatus Status=EExfiltrationStatus.RegularMode;public Collider Collider=new();public bool Conditional,NoBackpack;public HashSet<int> Queue=new();public T GetComponent<T>() where T:class=>Collider as T;public void SetStatusLogged(EExfiltrationStatus s,string reason){Status=s;} public void OnItemTransferred(int id)=>Queue.Add(id);public void Despawn(int id){if(Queue.Remove(id)&&Queue.Count==0)Status=EExfiltrationStatus.UncompleteRequirements;} }
+ public class ExfiltrationPoint {public Settings Settings=new();public object[] Requirements=[];public string name="exit";public EExfiltrationStatus Status=EExfiltrationStatus.RegularMode;public Collider Collider=new();public bool Conditional,NoBackpack;public HashSet<ExtractionId> Queue=new();public T GetComponent<T>() where T:class=>Collider as T;public void SetStatusLogged(EExfiltrationStatus s,string reason){Status=s;} public void OnItemTransferred(ExtractionId id)=>Queue.Add(id);public void Despawn(ExtractionId id){if(Queue.Remove(id)&&Queue.Count==0)Status=EExfiltrationStatus.UncompleteRequirements;} }
 }
 namespace Orbit {
  public static class Log {public static bool DebugEnabled;public static List<string> Messages=[];public static void Info(string s)=>Messages.Add(s);public static void Warning(string s){}public static void Debug(string s){}public static void Always(string s){} }
@@ -33,7 +38,16 @@ namespace Orbit.Entities {
  public enum ObjectiveStatus {None,Failed,Finished}
  public class Entity {}
  public class Bot:EFT.BotOwner {public Player GetPlayer=new();}
- public class Player {private static int NextId; public int PlayerId=++NextId; public string ProfileId=Guid.NewGuid().ToString();}
+ public class Player {
+#if SPT5
+    private static int NextId;
+    public int PlayerId=++NextId;
+    public ExtractionId ExitKey => PlayerId;
+#else
+    public string ProfileId=Guid.NewGuid().ToString();
+    public ExtractionId ExitKey => ProfileId;
+#endif
+ }
  public class Objective {public Waypoint Location;public SquadObjectiveState Status;}
  public class Agent:Entity {public Vector3 Position;public Bot Bot=new();public AgentObjective Objective=new();public bool IsActive,IsDormant;public Squad Squad;}
  public class AgentObjective {public ObjectiveStatus Status;}
@@ -42,7 +56,7 @@ namespace Orbit.Entities {
 }
 namespace Orbit.Navigation {
  public enum WaypointCategory {Quest,LooseLoot}
- public class Waypoint {public int Id;public WaypointCategory Category;public Vector3 Position;}
+ public class Waypoint {public string RecoveryPatrolFloor;public int Id;public WaypointCategory Category;public Vector3 Position;}
  public class Cell {public List<Waypoint> Waypoints=[];public bool HasWaypoints=>Waypoints.Count>0;}
  public static class DangerZones {public static bool Dangerous;public static bool IsInside(Vector3 p)=>Dangerous;}
  public static class NoBackpackExfil {public static bool RequiresDrop(EFT.Interactive.ExfiltrationPoint e)=>e.NoBackpack;}
@@ -80,9 +94,24 @@ namespace Orbit.Systems {
   private void PruneMemberAccess(){}
   public Vector2Int WorldToCell(Vector3 p)=>new((int)p.x,(int)p.z);
   private bool IsValidCell(Vector2Int c)=>c.x>=0&&c.y>=0&&c.x<3&&c.y<3;
-  private bool FactionLocalOnly(Entity e)=>true;private bool IsCurrentCellAnchorOfPendingMain(Squad s,Vector2Int c)=>false;private bool IsSquadIslanded(Entity e)=>false;
-  private static bool CanPatrolLocally(DispatchSearch search)=>false;
-  private IEnumerable<Waypoint> SearchLocalPatrol(DispatchSearch search)=>throw new InvalidOperationException("Ordinary squads cannot request a stranded Scav patrol.");
+  internal bool LocalOnly=true, StrandedScav;
+  internal int PatrolRequests;
+  internal Waypoint PatrolTarget;
+  internal bool RecoveryFloorMatches=true;
+  private bool HasReachedZoneFloor(Squad squad, Waypoint point, Vector3 position)=>RecoveryFloorMatches;
+  private bool FactionLocalOnly(Entity e)=>LocalOnly;
+  private bool IsCurrentCellAnchorOfPendingMain(Squad s,Vector2Int c)=>false;
+  private bool IsSquadIslanded(Entity e)=>StrandedScav;
+  private bool CanPatrolLocally(DispatchSearch search)=>StrandedScav && !search.Squad.ExtractRequested;
+  private IEnumerable<Waypoint> SearchLocalPatrol(DispatchSearch search)
+  {
+      if (!CanPatrolLocally(search)) throw new InvalidOperationException("Unexpected Scav patrol");
+      PatrolRequests++;
+      yield return null;
+      if (PatrolTarget == null) yield break;
+      search.LocalPatrol=true;
+      yield return PatrolTarget;
+  }
   private Vector2 ScopedAttraction(Squad s,Vector2Int c)=>default;private Vector2 ComputeHomeAttraction(Entity e,Vector2Int c)=>default;private Vector2 ComputeMainObjectiveAttraction(Entity e,Vector2Int c)=>default;
  }
 }
