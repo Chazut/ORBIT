@@ -10,7 +10,7 @@ using Orbit.Core;
 int checks=0;
 void Check(bool condition,string text){if(!condition)throw new Exception(text);checks++;}
 var harmony=new Harmony("test.spawn-contact");
-foreach(var patch in new SPTushonka.Reflection.Patching.ModulePatch[]{new GhostSpawnRegistrationPatch(),new GhostSpawnActivationPatch(),new GhostSpawnContactPatch()})
+foreach(var patch in new TestModulePatch[]{new GhostSpawnRegistrationPatch(),new GhostSpawnActivationPatch(),new GhostSpawnContactPatch()})
 {
  var method=(MethodBase)patch.GetType().GetMethod("GetTargetMethod",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(patch,null);
  HarmonyMethod Find(string name) => patch.GetType().GetMethod(name) is { } m ? new HarmonyMethod(m) : null;

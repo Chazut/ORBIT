@@ -77,6 +77,7 @@ static class Program
         Time.realtimeSinceStartup = started + 30.1f;
         handler.Poll();
         Check(handler.LastSessionCancelled, "failed swaps still allow inactivity recovery");
+#if SPT5
         handler.Begin();
         var delayed = new TaskCompletionSource<NetworkResult>();
         bot.GetPlayer.InventoryController.Next = delayed.Task;
@@ -89,6 +90,7 @@ static class Program
         Check(CorpseSwapPatch.Pending == swap, "canceling the waiter must not forget an unfinished swap");
         delayed.SetResult(new NetworkResult(true));
         Check(CorpseSwapPatch.Pending == null, "late transaction completion releases the swap");
+#endif
         Console.WriteLine($"Loot progress: {checks} checks passed (production transaction and watchdog, virtual settle clock and engine doubles).");
     }
 }

@@ -4,6 +4,11 @@ using System.IO;
 internal static class OrbitTestPaths
 {
     private static readonly string Root = FindRepository();
+#if SPT5
+    private const string ReferenceFolder = "refs/5.0";
+#else
+    private const string ReferenceFolder = "refs/4.1";
+#endif
 
     private static string FindRepository()
     {
@@ -21,6 +26,6 @@ internal static class OrbitTestPaths
     }
 
     public static string Spt(string path) =>
-        Path.Combine(Environment.GetEnvironmentVariable("SPT_ROOT") ?? Environment.GetEnvironmentVariable("SPTPath") ?? Repo("refs/5.0"), path);
+        Path.Combine(Environment.GetEnvironmentVariable("SPT_ROOT") ?? Environment.GetEnvironmentVariable("SPTPath") ?? Repo(ReferenceFolder), path);
     public static string FikaDll => Environment.GetEnvironmentVariable("FIKA_DLL") ?? Spt("BepInEx/plugins/Fika/Fika.Core.dll");
 }

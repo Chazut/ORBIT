@@ -9,7 +9,7 @@ namespace Orbit.Core {
 }
 internal static class HarmonyAdapter
 {
-    internal static void Install(SPTushonka.Reflection.Patching.ModulePatch patch)
+    internal static void Install(TestModulePatch patch)
     {
         var type = patch.GetType();
         var prefix = type.GetMethod("Prefix");

@@ -332,8 +332,12 @@ internal static class NativeGhostLoot
         if (data == null) return;
         Transfers.Remove(data);
         if (Asleep.TryGetValue(data, out var session)) End(bot, data, session, "woke");
+#else
+        if (data != null) Transfers.Remove(data);
+#endif
     }
 
+#if SPT5
     // 1.3.5: why a bot whose loot is running needs its body, or null. Also ends finished asleep sessions.
     private static string AsleepReason(BotOwner bot, PatrolLootPointsData data)
     {
@@ -410,8 +414,6 @@ internal static class NativeGhostLoot
             return count;
         }
         catch { return -1; }
-#else
-        if (data != null) Transfers.Remove(data);
-#endif
     }
+#endif
 }

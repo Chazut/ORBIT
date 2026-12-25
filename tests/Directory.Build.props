@@ -1,8 +1,11 @@
 <Project>
   <PropertyGroup>
+    <!-- Standalone port harnesses target SPT 5 unless the portable runner selects 4.1. -->
+    <SPTVersion Condition="'$(SPTVersion)' == ''">5.0</SPTVersion>
+    <DefineConstants Condition="'$(SPTVersion)' == '5.0'">$(DefineConstants);SPT5</DefineConstants>
     <OrbitTestSptRoot Condition="'$(SPT_ROOT)' != ''">$(SPT_ROOT)</OrbitTestSptRoot>
     <OrbitTestSptRoot Condition="'$(OrbitTestSptRoot)' == '' And '$(SPTPath)' != ''">$(SPTPath)</OrbitTestSptRoot>
-    <OrbitTestSptRoot Condition="'$(OrbitTestSptRoot)' == ''">$(MSBuildThisFileDirectory)../refs/5.0</OrbitTestSptRoot>
+    <OrbitTestSptRoot Condition="'$(OrbitTestSptRoot)' == ''">$(MSBuildThisFileDirectory)../refs/$(SPTVersion)</OrbitTestSptRoot>
     <OrbitTestFikaDll Condition="'$(FIKA_DLL)' != ''">$(FIKA_DLL)</OrbitTestFikaDll>
     <OrbitTestFikaDll Condition="'$(OrbitTestFikaDll)' == ''">$(OrbitTestSptRoot)/BepInEx/plugins/Fika/Fika.Core.dll</OrbitTestFikaDll>
     <OrbitTestServerDll Condition="'$(ORBIT_SERVER_DLL)' != ''">$(ORBIT_SERVER_DLL)</OrbitTestServerDll>
@@ -10,6 +13,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)HarnessPaths.cs" Link="HarnessPaths.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SPTVersion)' == '5.0'">
     <!-- SPT 5.0 port: ORBIT helpers the ported sources use, and doubles for their IL2CPP/SPTushonka dependencies. -->
     <Compile Include="$(MSBuildThisFileDirectory)PortDoubles/*.cs" Link="PortDoubles/%(Filename)%(Extension)" />
     <Compile Include="$(MSBuildThisFileDirectory)../Orbit/Helpers/Same.cs" Link="PortHelpers/Same.cs" />

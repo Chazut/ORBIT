@@ -10,9 +10,11 @@ depth = 1
 while depth:
     depth += (source[end] == '{') - (source[end] == '}')
     end += 1
-combat = source[source.index('    private static bool IsCombatLayer('):]
-combat = combat[:combat.index('\n    }')+6]
-priority = next(line for line in source.splitlines() if 'const int NativeCombatPriority' in line)
+combat = priority = ''
+if '    private static bool IsCombatLayer(' in source:
+    combat = source[source.index('    private static bool IsCombatLayer('):]
+    combat = combat[:combat.index('\n    }')+6]
+    priority = next(line for line in source.splitlines() if 'const int NativeCombatPriority' in line)
 header = '''using UnityEngine;using Orbit.Systems;using EFT;
 public enum BotLogicDecision { Idle }
 public class AICoreLayer<T>(string name) { public int Priority=20; public string Name()=>name; }

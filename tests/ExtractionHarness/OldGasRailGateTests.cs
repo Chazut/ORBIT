@@ -74,6 +74,7 @@ internal static class OldGasRailGateTests
                 "waits for the swinging leaf if the state changes before its collider clears");
             Physics.RailHits = Array.Empty<Collider>();
             Time.frameCount++;
+#if SPT5
             float Flat(Vector3 a, Vector3 b) => (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
             bool Middle(Vector3[] c) => c != null && c.Length == 4
                 && Flat(c[1], centre + normal * Math.Sign(Vector3.Dot(c[0] - centre, normal)) * .8f) < .1f
@@ -86,6 +87,10 @@ internal static class OldGasRailGateTests
             float walkStep = 1;
             check(gate.Approach(Side(-.6f), new[]{Side(.8f), Side(3)}, 0, 3.1f, ref walkStep) == RailGateAction.Walk,
                 "a route already through the middle is walked as it is");
+#else
+            check(Action(-1.3f, 3, 3.1f) == RailGateAction.Walk && Action(1.3f,-3,3.1f) == RailGateAction.Walk,
+                "both bots cross only after the open leaf clears");
+#endif
             door.DoorState = EDoorState.Shut;
             Physics.RailHits = new[]{leaf};
             check(Action(1.3f, -3, 3.2f) == RailGateAction.Open, "east approach opens after gate is shut again");

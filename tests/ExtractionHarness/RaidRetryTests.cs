@@ -91,6 +91,7 @@ internal static class RaidRetryTests
         bot.Objective.Location = first;
         check(scene.Waypoints.DeferRefusedLoot(bot,first) && scene.Squad.Objective.RepickRequested,
             "repick the shared anchor when every member is blocked");
+#if SPT5
         var leg = Pickup(11, goal, WaypointCategory.Synthetic);
         bot.Objective.Location = leg;
         scene.Squad.Camp.Approach = new CampApproachPort { Owned = true };
@@ -99,6 +100,7 @@ internal static class RaidRetryTests
         scene.Squad.Camp.Approach = null;
         check(scene.Waypoints.DeferRefusedLoot(bot, leg) && bot.Objective.Location == null,
             "the same refused synthetic point without an airdrop approach is released");
+#endif
         check(!bot.AccessRejectedPoiIds.Contains(firstId, feet + new Vector3(0,3,0), Time.time),
             "a change of floor releases the previous target");
         Time.time=22;

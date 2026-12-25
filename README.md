@@ -2,15 +2,20 @@
   <img src="branding/orbit-5.0-logo.webp" width="130" alt="ORBIT for SPT 5" />
 </p>
 
-<h1 align="center">ORBIT for SPT 5</h1>
+<h1 align="center">ORBIT for SPT 4.1 and 5.0</h1>
 
 ORBIT gives the bots something to do. PMCs go after quests, loot, rush spawns and bosses, camp extracts, hunt airdrops and leave when they've got what they came for. Scavs roam and loot. Ghost Mode puts bots that are far away from you into a much cheaper simulation, so the raid carries on around you without eating your fps.
 
-This is the SPT 5 development branch of [Chazut's ORBIT](https://github.com/Chazut/ORBIT). [Fums](https://github.com/MrFums) ported ORBIT to SPT 5 and tested the original release candidate. This branch builds on that work. See the [changelog](CHANGELOG.md) for what changed in 1.0.1-dev.1 and the [test guide](TESTING.md) to build from source.
+Both targets build from this source tree. [Fums](https://github.com/MrFums) ported ORBIT to SPT 5 and tested the original release candidate. See the [build and test guide](TESTING.md) and the [SPT 5 changelog](CHANGELOG.md).
 
 ## Installing
 
-You need the official [BigBrain](https://sp-mod.com/mod/902/bigbrain) 2.0.0 and [Pathing Fixes](https://github.com/MrFums/PathingFixes-SPT5). Extract all three zips into your SPT folder and start a raid.
+Choose the package for your SPT installation. Keep the client and server on the same build.
+
+- **SPT 4.1** uses the Mono client. See the [4.1 installation and compatibility notes](README-4.1.md).
+- **SPT 5.0** uses the IL2CPP client. Install [BigBrain](https://sp-mod.com/mod/902/bigbrain) 2.0.0 and [Pathing Fixes](https://github.com/MrFums/PathingFixes-SPT5).
+
+Extract the matching ORBIT package into your SPT folder with the game and server closed.
 
 SAIN is optional. Without it, bots fight with the game's own AI. If you do use it, turn SAIN's extraction off so the two don't fight over who leaves.
 
@@ -18,13 +23,13 @@ For Fika, build with a matching Fika installation so ORBIT can embed its integra
 
 Don't run it with Questing Bots, Looting Bots, Phobos, or any other mod that limits or sleeps bots.
 
-## Coming from 4.1
+## Moving from 4.1 to 5.0
 
 Your settings, presets and zones carry over. If you had a Customs, Interchange or Lighthouse map mod on 4.1, the zones you made for it are now used for the normal map, since that's the same layout. Have a quick look at your own zones in the zone editor before you play.
 
 ## Settings
 
-There's a full [guide](https://github.com/MrFums/ORBIT-for-SPT-5/wiki) covering every feature and setting.
+See the guides for [4.1](https://github.com/Chazut/ORBIT/wiki) and [5.0](https://github.com/MrFums/ORBIT-for-SPT-5/wiki) for version-specific settings.
 
 Everything is in the web page at `https://127.0.0.1:6969/orbit` while the server is running, or press F12 in game and click **Open web config UI**. Most changes apply next raid. The vanilla switches on the Factions page need a game restart.
 

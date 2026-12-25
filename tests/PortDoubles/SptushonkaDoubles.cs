@@ -1,8 +1,17 @@
-// SPT 5.0 port test doubles: SPTushonka's patch base and attributes (4.1 harnesses used SPT.Reflection's).
+// Share the patch base and Harmony adapter between the two reflection namespaces.
+#if SPT5
+global using TestModulePatch = SPTushonka.Reflection.Patching.ModulePatch;
+#else
+global using TestModulePatch = SPT.Reflection.Patching.ModulePatch;
+#endif
 using System;
 using System.Reflection;
 
+#if SPT5
 namespace SPTushonka.Reflection.Patching
+#else
+namespace SPT.Reflection.Patching
+#endif
 {
     public abstract class ModulePatch
     {

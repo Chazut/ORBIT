@@ -7,6 +7,7 @@ internal static class StairLandingTests
 {
     internal static void Run(Action<bool, string> check)
     {
+#if SPT5
         foreach (bool ignore in new[] { false, true })
         {
             Physics.Reset();
@@ -17,6 +18,7 @@ internal static class StairLandingTests
                 "LevelBorder counts as stair support only when this player can stand on it");
         }
         Physics.Reset();
+#endif
         CustomsDescent(check);
         CustomsShortProbe(check);
         // Reconstruct the two observed approach heights at the Streets planter.

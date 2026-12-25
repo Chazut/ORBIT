@@ -22,8 +22,10 @@ public class OrbitBrainLayer : CustomLayer {
 private const bool _vanillaScavs = false;
 private static bool IsExcludedRole(BotOwner bot) => bot.ExcludedRole;
 '''
-for marker in ('    public static bool InCombatLayer(', '    private static bool IsCombatLayer(',
-               '    public OrbitBrainLayer(', '    private void AttachAgent(', '    private void OnDead(',
+if '    private static bool IsCombatLayer(' in source:
+    code += method('    public static bool InCombatLayer(') + '\n'
+    code += method('    private static bool IsCombatLayer(') + '\n'
+for marker in ('    public OrbitBrainLayer(', '    private void AttachAgent(', '    private void OnDead(',
                '    private void OnLayerChanged(', '    public override bool IsActive()'):
     code += method(marker) + '\n'
 code += '}\n'

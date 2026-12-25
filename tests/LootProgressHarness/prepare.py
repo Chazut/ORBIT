@@ -41,8 +41,10 @@ constants = '\n'.join(line for line in swapper.splitlines() if any(
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
+#if SPT5
 using Orbit.Helpers;
 using IResult = Orbit.Looting.WeaponSwap.NetworkResult;
+#endif
 namespace Orbit.Looting {
 public partial class OrbitLootHandler {
 ''' + timeout + '\n' + bump + '\n' + progress + '\n' + watchdog + '\n' + stop + '\n' + failure + '''

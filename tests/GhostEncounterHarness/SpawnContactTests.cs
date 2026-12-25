@@ -32,6 +32,7 @@ internal static class SpawnContactTests
 
     internal static void Run(Action<bool,string> check)
     {
+#if SPT5
         SPTushonka.Reflection.Patching.ModulePatch.OnEnable = patch =>
         {
             var t = patch.GetType();
@@ -40,6 +41,7 @@ internal static class SpawnContactTests
                 t.GetMethod(name) is { } method ? new HarmonyLib.HarmonyMethod(method) : null;
             harmony.Patch(patch.TargetForTests(), prefix: Find("Prefix"), postfix: Find("Postfix"), finalizer: Find("Finalizer"));
         };
+#endif
         new GhostSpawnRegistrationPatch().Enable();
         new GhostSpawnActivationPatch().Enable();
         new GhostSpawnContactPatch().Enable();

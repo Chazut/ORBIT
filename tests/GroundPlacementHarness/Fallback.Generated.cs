@@ -1,5 +1,6 @@
 using UnityEngine;using UnityEngine.AI;public partial class BotMover {
 [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+#if SPT5
 	public bool FindBetterPosition(Vector3 castPoint, out Vector3 betterPosition)
     {
         betterPosition = LegacyFallback(castPoint);
@@ -7,6 +8,9 @@ using UnityEngine;using UnityEngine.AI;public partial class BotMover {
     }
 
     private Vector3 LegacyFallback(Vector3 castPoint)
+#else
+    public Vector3 FindBetterPosition(Vector3 castPoint)
+#endif
 	{
 		if (_prevSuccessLinkedFrom.sqrMagnitude > 0.1f)
 		{

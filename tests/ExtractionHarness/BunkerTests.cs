@@ -71,6 +71,7 @@ static class BunkerTests
             check(!ExfilNavigation.TryInteriorPoint(Scenario.NewCar(false),out _) && NavMesh.Queries==0,"missing trigger makes no navmesh queries");
             collider.bounds=default;
             check(!ExfilNavigation.TryInteriorPoint(exfil,out _) && NavMesh.Queries==0,"disabled empty trigger uses existing fallback");
+#if SPT5
             // 5.0: tall trigger sunk into the ground (floor 5.5 m above its bottom) must still find the floor inside it.
             collider.bounds=new(){Spatial=true,min=new(-5,0,-5),max=new(5,12,5)};
             NavMesh.Queries=0;NavMesh.Sampler=(p,r)=>Mathf.Abs(p.y-5.5f)<=r?new(p.x,5.5f,p.z):null;
@@ -96,6 +97,7 @@ static class BunkerTests
             collider.bounds=new(){Spatial=true,min=new(-5,0,-5),max=new(5,2,5)};
             NavMesh.Queries=0;NavMesh.Sampler=(p,r)=>null;
             check(!ExfilNavigation.TryApproachPoint(exfil,out _) && NavMesh.Queries==25,"short trigger approach scan unchanged");
+#endif
         }
     }
 

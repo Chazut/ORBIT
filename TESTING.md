@@ -4,13 +4,13 @@ Start with ghost inventory and native pickup. Those tests describe what ORBIT ex
 
 ## Run the portable tests
 
-Use the **.NET 10 SDK** and **Python 3.10+**. Both `dotnet` and `python` must be on PATH because several projects generate C# from the ORBIT sources during the build. Use a checkout of the `spt5` branch.
+Use the **.NET 10 SDK** and **Python 3.10+**. Both `dotnet` and `python` must be on PATH because several projects generate C# from the ORBIT sources during the build.
 
 ```sh
 python tests/run-port-checks.py
 ```
 
-The runner builds 22 console projects and executes 27 cases. It stops at the first failure and prints the project and flags to rerun. You can run the entire suite from a public clone with the SDK, Python and access to NuGet on the first restore. No SPT installation, private files or raid capture are required.
+The runner builds 22 console projects and executes 27 cases per version. It runs both targets by default and stops at the first failure. Harnesses that extract methods from source receive a temporary copy with only the selected SPT branches active. The portable suite needs NuGet access on the first restore. It runs without a game installation or private raid captures.
 
 | What changed in the port? | Start here | What to look for |
 | --- | --- | --- |
@@ -24,18 +24,17 @@ The runner builds 22 console projects and executes 27 cases. It stops at the fir
 | Walls, doors or a wake near two floors | `DoorSelectionHarness`, `DoorNavMeshCleanupHarness`, `GroundPlacementHarness`, `MemberAccessHarness`, `NavigationHarness` | Check the approach before looting, the retry delay, removal of scene references and same-floor wake placement. |
 | A stalled or interrupted transfer | `LootProgressHarness` | Check the inactivity watchdog against successful, failed, cancelled and superseded inventory operations. |
 
-Run an individual case from the repository root.
+Run one platform or one harness from the same checkout.
 
 ```sh
-dotnet run --project tests/GhostInventoryHarness -c Release
-dotnet run --project tests/LootLifecycleHarness -c Release -- --full-search
-dotnet run --project tests/LootDispatchHarness -c Release -- --corpse-escort
+python tests/run-port-checks.py --spt-version 4.1
+python tests/run-port-checks.py --spt-version 5.0 --harness LootLifecycleHarness
 ```
 
-## Compare ports
+## Compare targets
 
-1. Run the suite in an unchanged 4.1 checkout. Record `git rev-parse HEAD` alongside the result.
-2. Run the same case in the **port's checkout**. Projects link ORBIT files or use `prepare.py` to extract methods from that checkout. If a method moved, update the project link or generator to read the ported implementation. Keep the expected outcome and use it to compare both versions.
+1. Run the same case for each target with the portable runner. Keep the expected gameplay outcome the same when the engine permits it.
+2. Keep shared fixes in one place. Limit `#if SPT5` to differences such as inventory APIs, interop types, native map layouts and available factions. MSBuild selects the symbol and isolates intermediate files for each version.
 3. If an engine API changed, update the **test double** to reflect its new contract. Then exercise the same transition in a raid. A double can deliver a pickup callback on demand. Only the game can show whether that callback really fires on an inactive body.
 
 ### First in-raid checks for the 5.0 loot rewrite
@@ -48,23 +47,25 @@ dotnet run --project tests/LootDispatchHarness -c Release -- --corpse-escort
 | A squad finishes looting and extracts | Follow one member through the final interaction and departure. Verify that pending work does not keep the body asleep, strand a teammate or complete an untouched target. |
 | Testing with Fika | Compare the same item IDs on the authority and a connected client after a transfer and after wake-up. Record host type, mod versions and timestamps if their inventories diverge. |
 
-## Build against an SPT 5 installation
+## Build both versions
 
-Start the game once to populate BepInEx interop assemblies. Install BigBrain and Pathing Fixes. Set the root in PowerShell, replacing the example path with your installation.
+Use the .NET 10 SDK. Replace the sample paths with the corresponding installations, including BigBrain. For SPT 5, install Pathing Fixes and start the game once to populate BepInEx interop assemblies.
+
+```powershell
+dotnet build Orbit.sln -c Release -p:SPTVersion=4.1 -p:SPTPath='D:\Games\SPT-4.1'
+dotnet build Orbit.sln -c Release -p:SPTVersion=5.0 -p:SPTPath='D:\Games\SPT5'
+```
+
+The build defaults to 4.1 and stages packages in `Build/4.1/Release/` and `Build/5.0/Release/`. It leaves both installations untouched. For the embedded Fika bridge, use the matching installation or supply `-p:FikaRef=<path-to-Fika.Core.dll>`. The 4.1 build also looks for a sibling Fika-Plugin checkout. SPT 5 builds for solo play when no Fika reference is present.
+
+## Additional SPT 5 checks
+
+These standalone fixtures default to 5.0. Set the runtime and the server DLL before running them.
 
 ```powershell
 $env:SPT_ROOT = 'D:\Games\SPT5'
 $env:SPTPath = $env:SPT_ROOT
-dotnet build Orbit/Orbit.csproj -c Release
-dotnet build Orbit.Server/Orbit.Server.csproj -c Release
-$env:ORBIT_SERVER_DLL = (Resolve-Path 'Orbit.Server/bin/Release/net10.0/Orbit.Server.dll').Path
-```
-
-Both builds leave installed files alone. The server project can deploy into an existing ORBIT folder with -p:DeployOnBuild=true. A Fika-enabled client build requires the Fika plugin in that installation.
-
-## Additional SPT 5 checks
-
-```powershell
+$env:ORBIT_SERVER_DLL = (Resolve-Path 'Build/5.0/Release/SPT_Runtime/user/mods/ORBIT/Orbit.Server.dll').Path
 dotnet run -c Release --project tests/GhostSpectatorUiHarness
 dotnet run -c Release --project tests/PresetHarness
 dotnet run -c Release --project tests/QuestScavAttractionRegression -- "$env:SPT_ROOT\SPT_Runtime\SPT_Data\database\templates\quests.json"

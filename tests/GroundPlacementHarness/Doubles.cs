@@ -83,7 +83,13 @@ public partial class BotMover {
  public EBotLinkResult SetPlayerToNavMesh(Vector3 p){
   NativePlacements++;
   if(LinkWorks){_linkedToNavmeshInitially=true;_prevSuccessLinkedFrom=p;return EBotLinkResult.complete;}
-  Fallbacks++;if(!FindBetterPosition(p,out PositionOnWayInner))return EBotLinkResult.fail;_owner.GetPlayer.Teleport(PositionOnWayInner);
+  Fallbacks++;
+#if SPT5
+  if(!FindBetterPosition(p,out PositionOnWayInner))return EBotLinkResult.fail;
+#else
+  PositionOnWayInner=FindBetterPosition(p);
+#endif
+  _owner.GetPlayer.Teleport(PositionOnWayInner);
   // This write still happens if someone incorrectly tries to suppress only Teleport.
   _owner.GetPlayer.Position=PositionOnWayInner;DirectWrites++;return EBotLinkResult.superFail;
  }

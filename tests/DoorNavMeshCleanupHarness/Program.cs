@@ -22,8 +22,13 @@ int Count(string field)
     object value = typeof(DoorNavMesh).GetField(field, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
     return (int)value.GetType().GetProperty("Count").GetValue(value);
 }
-bool Empty() => Count("_linksByDoorInstanceId") == 0 && Count("_linksByDoorId") == 0
-    && Count("_carverOpenedDoorIds") == 0 && Count("_linkIds") == 0 && DoorNavMesh.AllLinks.Count == 0;
+bool Empty()
+{
+#if SPT5
+    if (Count("_linkIds") != 0 || DoorNavMesh.AllLinks.Count != 0) return false;
+#endif
+    return Count("_linksByDoorInstanceId") == 0 && Count("_linksByDoorId") == 0 && Count("_carverOpenedDoorIds") == 0;
+}
 void Reset()
 {
     DoorNavMesh.Clear();
@@ -65,7 +70,9 @@ for (int raid = 1; raid <= 4; raid++)
     controller._navMeshDoorLinks.AddRange(new[] { linked, linked, late });
     UnityEngine.Object.SceneController = controller;
     DoorCarverShrinkPatch.Patch();
+#if SPT5
     Check(DoorNavMesh.AllLinks.Count == 2 && Count("_linkIds") == 2, "one centring link per instance " + raid);
+#endif
     Check(ReferenceEquals(DoorNavMesh.GetLink(door), linked), "current instance lookup " + raid);
     Check(ReferenceEquals(DoorNavMesh.GetLink(fallback), late), "string fallback lookup " + raid);
     Check(linked.Carver_Opened.size == 3 && linked.Carver_Closed.size == 3 && late.Carver_Closed.size == 3,

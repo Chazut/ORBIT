@@ -1,5 +1,5 @@
 using UnityEngine;using UnityEngine.AI;using EFT;using Orbit.Systems;using Comfort.Common;
-SPTushonka.Reflection.Patching.ModulePatch.OnEnable = HarmonyAdapter.Install;
+TestModulePatch.OnEnable = HarmonyAdapter.Install;
 int checks=0;void Check(bool value,string why){if(!value)throw new Exception(why);checks++;}
 if(args.Contains("--stairs")){StairLandingTests.Run(Check);Console.WriteLine($"Stair landing: {checks} checks passed.");return;}
 if(args.Contains("--raid389")){Raid389Tests.Run(Check);Console.WriteLine($"Raid389 wake ground: {checks} checks passed.");return;}

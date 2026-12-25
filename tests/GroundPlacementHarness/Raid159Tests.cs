@@ -77,7 +77,11 @@ internal static class Raid159Tests
    if(mode=="complete")a.Stuck.Recovery.CancelHandoff();
    if(mode=="wrong-owner")Singleton<BotRoster>.Instance.Agents[a.Bot]=new HandoffAgent();
    a.Bot.Mover._prevSuccessLinkedFrom=spawn;
+#if SPT5
    check(a.Bot.Mover.FindBetterPosition(from,out var betterPosition) && (betterPosition-spawn).sqrMagnitude<.01f,"unrelated native fallback preserved: "+mode);
+#else
+   check((a.Bot.Mover.FindBetterPosition(from)-spawn).sqrMagnitude<.01f,"unrelated native fallback preserved: "+mode);
+#endif
   }
   Fresh();
  }

@@ -227,6 +227,7 @@ foreach (var (id, destination, end) in new[]
     Check(wp.TryPrepareMemberWaypoint(m,p,null,out _) && wp.Queries == 0,
         "other maps keep their existing synthetic route cost");
 }
+#if SPT5
 // A corpse can move from its cached waypoint. A reverse path and both forward
 // legs must terminate at the current body when Unity returns a partial route.
 foreach (var blocked in new[] { false, true })
@@ -263,4 +264,5 @@ foreach (var blocked in new[] { false, true })
     Check(reverse && finalLeg, "verify both directions at the current corpse position");
     NavMesh.Query = null;
 }
+#endif
 Console.WriteLine($"PASS {checks} including Interchange multi-level member access");

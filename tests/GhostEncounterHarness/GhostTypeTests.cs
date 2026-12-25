@@ -37,11 +37,13 @@ internal static class GhostTypeTests
             }
         }
 
+#if SPT5
         foreach (var role in new[] { WildSpawnType.vsRF, WildSpawnType.vsRFFight, WildSpawnType.vsRFSniper })
             Type("RUAF", role);
         foreach (var role in new[] { WildSpawnType.blackDivision, WildSpawnType.pmcBotBlackDiv, WildSpawnType.pmcBotBlackDivSeason,
                  WildSpawnType.bossBullyBlackDiv, WildSpawnType.followerBullyBlackDiv })
             Type("BlackDivision", role);
+#endif
         Type("PMC", WildSpawnType.pmcBEAR);
         Type("PMC", WildSpawnType.pmcUSEC);
         Type("PlayerScav", WildSpawnType.assault);

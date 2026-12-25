@@ -25,6 +25,7 @@ for filename, names in {
 helpers = (root / 'tests/NativeGhostHarness/SniperTypePolicy.Generated.cs').read_text(encoding='utf-8-sig')
 (harness / 'TypeHelpers.Generated.cs').write_text('using EFT;\nnamespace Orbit.Helpers;\n' + helpers[helpers.index('internal static class BotTypeUtils'):], encoding='utf-8')
 types = (root / 'Orbit/Helpers/BotTypeUtils.cs').read_text(encoding='utf-8-sig')
-groups = [re.search(r'public static bool ' + key + r'\(this WildSpawnType [^;]*;', types).group() for key in ('IsBlackDivision', 'IsRuaf')]
-target = harness / 'TypeHelpers.Generated.cs'
-target.write_text(target.read_text(encoding='utf-8').replace('class BotTypeUtils {', 'class BotTypeUtils {\n    ' + '\n    '.join(groups)), encoding='utf-8')
+if 'IsBlackDivision(' in types:
+    groups = [re.search(r'public static bool ' + key + r'\(this WildSpawnType [^;]*;', types).group() for key in ('IsBlackDivision', 'IsRuaf')]
+    target = harness / 'TypeHelpers.Generated.cs'
+    target.write_text(target.read_text(encoding='utf-8').replace('class BotTypeUtils {', 'class BotTypeUtils {\n    ' + '\n    '.join(groups)), encoding='utf-8')
