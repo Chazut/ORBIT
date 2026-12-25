@@ -8,6 +8,20 @@ void Check(bool value,string message){count++;if(!value)throw new Exception(mess
 var b=new BotOwner();Time.time=0;
 Check(!GhostSleepReadiness.Ready(b),"new body must settle");Time.time=1;
 Check(GhostSleepReadiness.Ready(b),"stable firearm can sleep");
+#if SPT5
+var checker=new Orbit.Patches.DormantMagazineCheckPatch();
+Check(checker.TargetForTests()==typeof(Player.FirearmController).GetMethod("CheckAmmo"),"magazine check boundary");
+var probe=new Player.FirearmController();
+foreach(var row in new (Player owner,bool permit)[]{
+    (null,true), (new Player{IsAI=false},true), (new Player{ProfileId="awake"},true),
+    (new Player(),false), (new Player{ProfileId=null},true)})
+{
+    probe._player=row.owner;
+    bool result=true;
+    bool run=Orbit.Patches.DormantMagazineCheckPatch.Prefix(probe,ref result);
+    Check(run==row.permit && result==row.permit,"only a sleeping bot refuses a new magazine check");
+}
+#endif
 b.Medecine.Using=true;Time.time=2;Check(!GhostSleepReadiness.Ready(b),"medical body stays awake");
 b.Medecine.Using=false;b.GetPlayer.InventoryController.Events.Add(new());Time.time=2.1f;
 Check(!GhostSleepReadiness.Ready(b),"medical-to-weapon Begin event blocks sleep even on firearm controller");
@@ -18,6 +32,10 @@ Check(!GhostSleepReadiness.Ready(b),"late weapon transition resets settling");
 b.WeaponManager.Selector.IsChanging=false;Time.time=3.5f;
 Check(GhostSleepReadiness.Ready(b),"settled return becomes eligible again");
 foreach(var test in new (Action<bool> set,string name)[]{
+#if SPT5
+    (v=>((Player.FirearmController)b.GetPlayer.HandsController).CurrentOperation=v
+        ? new Player.FirearmController.UtilityOperation() : new Player.FirearmController.Idling(),"weapon check"),
+#endif
     (v=>b.WeaponManager.Reload.Reloading=v,"reload"),
     (v=>b.WeaponManager.Grenades.ThrowindNow=v,"grenade"),
     (v=>b.GetPlayer.InventoryController.Blocked=v,"inventory"),
@@ -91,9 +109,19 @@ namespace EFT
     public class Slot {public object ContainedItem=new();}
     public class Player
     {
-        public string ProfileId="bot";public bool BodyBusy;
+        public string ProfileId="bot";public bool BodyBusy,IsAI=true;
         public object HandsController=new FirearmController();public Inventory InventoryController=new(),Inventory=new();
-        public class FirearmController {public object Item=new(),CurrentOperation=new Idling();public bool Reloading;public bool IsInReloadOperation()=>Reloading;public class Idling{}}
+        public class FirearmController
+        {
+            public object Item=new(),CurrentOperation=new Idling();
+            public object CurrentHandsOperation=>CurrentOperation;
+            public Player _player;
+            public bool CheckAmmo()=>true;
+            public bool Reloading;
+            public bool IsInReloadOperation()=>Reloading;
+            public class Idling{}
+            public class UtilityOperation : Idling{}
+        }
         public class KnifeController {} public class EmptyHandsController {}
     }
     public class BotOwner {public Player GetPlayer=new();public Medicine Medecine=new();public WeaponManager WeaponManager=new();}
@@ -105,6 +133,7 @@ namespace EFT
 }
 namespace Orbit.Systems
 {
+    public static class DormancySystem {public static bool IsDormantProfile(string id)=>id=="bot";}
     public static class GhostBodyTransition {public static bool Busy(Player p)=>p.BodyBusy;}
     public static class Log {public static void Info(string s){}}
 }

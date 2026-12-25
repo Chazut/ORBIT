@@ -291,6 +291,7 @@ public class Plugin : BaseUnityPlugin
         EnableSafe(new GhostSpawnFirstSightPatch());
 #if SPT5
         EnableSafe(new BirdEyeHoldTargetPatch());
+        EnableSafe(new DormantMagazineCheckPatch());
         if (SainLoaded) EnableSafe(new GhostSpawnSainContactPatch()); // SAIN-OPTIONAL
         if (DormantBrainThrottleDirectPatch.BigBrainPatchesAgentUpdate) EnableSafe(new DormantBrainThrottlePatch());
         else EnableSafe(new DormantBrainThrottleDirectPatch()); // official BigBrain 2.x

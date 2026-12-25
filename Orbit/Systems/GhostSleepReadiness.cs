@@ -37,6 +37,12 @@ internal static class GhostSleepReadiness
             if (bot.Medecine?.Using == true) return "medical-operation";
             if (bot.WeaponManager?.Grenades?.ThrowindNow == true) return "grenade-operation";
             if (bot.WeaponManager?.Reload?.Reloading == true) return "reload-operation";
+#if SPT5
+            // UtilityOperation inherits Idling. Sleeping its animator before the check
+            // completes leaves the native timer running without its animation events.
+            if (player.HandsController.TryCast<Player.FirearmController>()?.CurrentHandsOperation
+                    ?.TryCast<Player.FirearmController.UtilityOperation>() != null) return "weapon-check";
+#endif
             var selector = bot.WeaponManager?.Selector;
             // Native OnWeaponTaken clears IsChanging for knives, but the
             // firearm-ready flag is only restored by UpdateHandsController's

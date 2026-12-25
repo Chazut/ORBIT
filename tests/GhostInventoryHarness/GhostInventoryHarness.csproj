@@ -3,6 +3,8 @@
   <ItemGroup>
     <Compile Remove="Inventory.Generated.cs" /><Compile Include="Inventory.Generated.cs" />
     <Compile Include="../../Orbit/Systems/GhostSleepReadiness.cs" />
+    <Compile Include="../../Orbit/Patches/DormantMagazineCheckPatch.cs" />
+    <PackageReference Include="HarmonyX" Version="2.16.1" Condition="'$(SPTVersion)' == '5.0'" />
     <Compile Include="../../Orbit/Helpers/InventoryEvents.cs" />
     <Compile Include="../../Orbit/Looting/LootInventoryBusyException.cs" />
   </ItemGroup>
