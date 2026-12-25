@@ -26,7 +26,11 @@ public class DormantBrainThrottlePatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
+#if SPT5
+        var bigBrainPatch = DormantBrainThrottleDirectPatch.AgentUpdatePatch;
+#else
         var bigBrainPatch = AccessTools.TypeByName("DrakiaXYZ.BigBrain.Patches.BotAgentUpdatePatch");
+#endif
         return bigBrainPatch == null ? null : AccessTools.Method(bigBrainPatch, "PatchPrefix");
     }
 
@@ -58,8 +62,11 @@ public class DormantBrainThrottlePatch : ModulePatch
 /// </summary>
 public class DormantBrainThrottleDirectPatch : ModulePatch
 {
+    // BigBrain 2.x lacks this type. A global search also enumerates unfinished IL2CPP wrappers.
+    internal static readonly System.Type AgentUpdatePatch = typeof(DrakiaXYZ.BigBrain.Brains.BrainManager)
+        .Assembly.GetType("DrakiaXYZ.BigBrain.Patches.BotAgentUpdatePatch");
     internal static bool BigBrainPatchesAgentUpdate
-        => AccessTools.TypeByName("DrakiaXYZ.BigBrain.Patches.BotAgentUpdatePatch") != null;
+        => AgentUpdatePatch != null;
 
     protected override MethodBase GetTargetMethod()
         => AccessTools.Method(typeof(AICoreAgent<BotLogicDecision>), "Update");

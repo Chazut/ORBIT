@@ -22,6 +22,9 @@ internal static class Program
     {
         using var brain = Mono.Cecil.ModuleDefinition.ReadModule(OrbitTestPaths.Spt("BepInEx/plugins/DrakiaXYZ-BigBrain.dll"));
         using var game = Mono.Cecil.ModuleDefinition.ReadModule(OrbitTestPaths.Spt("BepInEx/interop/Assembly-CSharp.dll"));
+        Check(brain.GetType("DrakiaXYZ.BigBrain.Brains.BrainManager") != null &&
+            brain.GetType("DrakiaXYZ.BigBrain.Patches.BotAgentUpdatePatch") == null,
+            "This regression targets BigBrain's direct agent update path");
         Check(brain.GetType("DrakiaXYZ.BigBrain.Patches.BotBaseBrainUpdatePatch") == null,
             "This regression targets BigBrain's direct selection path");
         var wrapper = brain.GetType("DrakiaXYZ.BigBrain.Internal.CustomLayerWrapper");

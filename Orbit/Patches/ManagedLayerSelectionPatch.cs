@@ -24,7 +24,8 @@ internal static class ManagedLayerSelectionPatch
     {
         // Official BigBrain 2.x leaves the game's layer selection (AICoreStrategy.Update) alone, so there is
         // no BigBrain prefix to transpile: ORBIT selects layers itself for the bots it manages.
-        var bigBrainPrefix = AccessTools.TypeByName("DrakiaXYZ.BigBrain.Patches.BotBaseBrainUpdatePatch");
+        var bigBrainPrefix = typeof(DrakiaXYZ.BigBrain.Brains.BrainManager)
+            .Assembly.GetType("DrakiaXYZ.BigBrain.Patches.BotBaseBrainUpdatePatch");
         if (bigBrainPrefix == null)
         {
             new ManagedLayerSelectionDirectPatch().Enable();

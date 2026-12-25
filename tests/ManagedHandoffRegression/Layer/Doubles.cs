@@ -1,6 +1,11 @@
 global using Il2CppSystem = global::System;
 using Orbit.Interop;
 
+namespace DrakiaXYZ.BigBrain.Brains
+{
+    public static class BrainManager { }
+}
+
 namespace EFT
 {
     public sealed class BotOwner { public string ProfileId = "test"; }
