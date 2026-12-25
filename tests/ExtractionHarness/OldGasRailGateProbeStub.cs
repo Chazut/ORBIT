@@ -5,5 +5,6 @@ namespace Orbit.Navigation;
 internal sealed partial class OldGasRailGate
 {
     private void ProbeDoorway() => _probed = true;
-    private void SyncStaticLeaf() { }
+    private bool _staticLeafOff;
+    private void SyncStaticLeaf() => _staticLeafOff = Open;
 }

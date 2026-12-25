@@ -20,7 +20,12 @@ public partial class MovementSystem
             + $"assists={watch.Assists} position={agent.Position} target={agent.Movement.Target} "
             + $"revision={agent.Movement.PathRevision} objective={agent.Objective?.Location}");
 #if SPT5
-        if (action == 1) { LogStuckProbe(agent); if (!TryAvoidClimb(agent) && !TryOpenBlockingDoor(agent) && !TryLeafDetour(agent) && !TryAvoidBlocker(agent)) MoveRetry(agent, agent.Movement.Target); }
+        if (action == 1)
+        {
+            LogStuckProbe(agent);
+            if (!TryAvoidClimb(agent) && !TryOpenBlockingDoor(agent) && !TryRealignAtRailGate(agent)
+                && !TryLeafDetour(agent) && !TryAvoidBlocker(agent)) MoveRetry(agent, agent.Movement.Target);
+        }
 #else
         if (action == 1) MoveRetry(agent, agent.Movement.Target);
 #endif

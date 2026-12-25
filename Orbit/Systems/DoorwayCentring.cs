@@ -178,6 +178,16 @@ internal static class DoorwayCentring
         return gap.Ok;
     }
 
+    internal static bool TryOpenCentre(Door door, out Vector3 centre)
+    {
+        centre = default;
+        var link = DoorNavMesh.GetLink(door);
+        if (link == null || door.DoorState != EDoorState.Open
+            || !GetGap(link, door, link.Open1, link.Open2, out var gap)) return false;
+        centre = gap.Centre;
+        return true;
+    }
+
     private static Gap Measure(NavMeshDoorLink link, Vector3 o1, Vector3 o2)
     {
         var gap = new Gap();

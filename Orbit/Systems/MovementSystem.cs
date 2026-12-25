@@ -912,7 +912,12 @@ public partial class MovementSystem
 
         // Door handling
         var doorsNearby = HandleDoors(agent);
+#if SPT5
+        if (doorsNearby && !(movement.IsHeldCorner(movement.CurrentCorner)
+            && RailGate?.WalkThroughOpening(agent.Position) == true))
+#else
         if (doorsNearby)
+#endif
             moveSpeedMult = 0.25f;
 
         // While a door interaction is in flight, the open animation only plays if the bot stops pushing
@@ -1404,9 +1409,35 @@ public partial class MovementSystem
         return foundDoors;
     }
 
+#if SPT5
+    private bool TryRealignAtRailGate(Agent agent)
+    {
+        var movement = agent.Movement;
+        if (RailGate == null || agent.IsDormant || movement.RailGateRealigned
+            || !RailGate.TryRealign(agent.Position, movement.Path, movement.CurrentCorner)
+            || !FollowGateSteer(agent, movement.Target)) return false;
+        // Keep this across path resets and new orders until the bot has actually left the gate.
+        movement.RailGateRealigned = true;
+        Log.Info($"RAIL GATE REALIGN: {agent} from={agent.Position} approach={RailGate.SteerCorners[1]} exit={RailGate.SteerCorners[2]}");
+        return true;
+    }
+
+    private bool FollowGateSteer(Agent agent, Vector3 target)
+    {
+        if (!TryFollowPreparedPath(agent, target, RailGate.SteerCorners, false)) return false;
+        if (!agent.IsDormant)
+            agent.Movement.HeldCorners |= RailGate.HeldSteerCorners(agent.Movement.Path);
+        return true;
+    }
+
+#endif
     private bool HoldAtRailGate(Agent agent, ref float step)
     {
         if (RailGate == null) return false;
+#if SPT5
+        if (agent.Movement.RailGateRealigned && RailGate.LeftApproach(agent.Position))
+            agent.Movement.RailGateRealigned = false;
+#endif
         var action = RailGate.Approach(agent.Position, agent.Movement.Path, agent.Movement.CurrentCorner,
             Time.time, ref step);
         if (action == RailGateAction.Walk) return false;
@@ -1414,12 +1445,13 @@ public partial class MovementSystem
         if (action == RailGateAction.Steer)
         {
             var corners = RailGate.SteerCorners;
-            if (!TryFollowPreparedPath(agent, corners[corners.Length - 1], corners, false)) return false;
-            if (!agent.IsDormant)
-                agent.Movement.HeldCorners |= RailGate.HeldSteerCorners(agent.Movement.Path);
+            if (!FollowGateSteer(agent, corners[corners.Length - 1])) return false;
             Log.Info($"RAIL GATE STEER: {agent} through the middle via {corners[corners.Length > 2 ? 1 : 0]} {corners[corners.Length > 3 ? 2 : 1]}");
             return true;
         }
+#endif
+#if SPT5
+        if (action == RailGateAction.Wait) agent.Stuck.TravelProgress.Reset();
 #endif
         StopAwakeInput(agent, "old-gas-rail-gate");
         if (action == RailGateAction.Detour) MoveRetry(agent, agent.Movement.Target);

@@ -275,6 +275,7 @@ public class Plugin : BaseUnityPlugin
 #if SPT5
         EnableSafe(new NavMeshLinkScopePatch());
         EnableSafe(new NavMeshLinkTeleportPatch());
+        EnableSafe(new RailGatePositionPatch());
         EnableSafe(new EmptyMainWeaponPatch());
 #endif
         EnableSafe(new OrbitMoverMotionPatch());

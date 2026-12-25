@@ -56,6 +56,9 @@ namespace Orbit.Entities
     }
     public class Stuck
     {
+#if SPT5
+        internal readonly Orbit.Systems.TravelProgressWatch TravelProgress = new();
+#endif
         internal readonly LocalEscapeSearch LocalEscape=new();public bool IdleRescueIntent;public bool IdleRescueNotStranded;public float IdleRescueLastObservedAt=-1;public float AvoidPinnedAt=-1f;
         public HardStuck Hard=new();public SoftStuck Soft=new();public int GhostInvalidPathStreak;
         internal readonly OrbitMovementRecovery Recovery=new();

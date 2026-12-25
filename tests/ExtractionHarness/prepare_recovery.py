@@ -12,10 +12,14 @@ for name in (
     "ResetAfterRescue", "ResumeAfterRescue", "CompleteLocalRescue", "ResumeGroundPlacement",
     "RescueTeleportToConnectedPoint", "RescueTeleportNearSquadmate", "StopExfilApproach", "StopAtCorpse",
     "TryFollowPreparedPath", "StartMovement", "HoldAtRailGate", "OpenObjectiveDoor",
+    "FollowGateSteer", "TryRealignAtRailGate",
 ):
     # A field/expression ends on the declaration line. A block ends at class-member indentation.
     declarations = list(re.finditer(r"^    (?:private|internal) [^\n]*?\b" + name +
                                     r"(?=[ (=])[^\n]*$", source, re.M))
+    # The portable runner removes the SPT 5 steering branch before this extractor runs.
+    if name in ("FollowGateSteer", "TryRealignAtRailGate") and "RailGateAction.Steer" not in source:
+        continue
     if len(declarations) != 1:
         raise ValueError(f"Expected one MovementSystem declaration for {name}, found {len(declarations)}")
     decl = declarations[0]
@@ -25,7 +29,10 @@ for name in (
         if not closing:
             raise ValueError(f"Missing end of {name}")
         end += closing.end()
-    members.append(source[decl.start():end])
+    method = source[decl.start():end]
+    if name in ("FollowGateSteer", "TryRealignAtRailGate"):
+        method = "#if SPT5\n" + method + "\n#endif"
+    members.append(method)
 
 output = Path(sys.argv[1])
 output.parent.mkdir(parents=True, exist_ok=True)

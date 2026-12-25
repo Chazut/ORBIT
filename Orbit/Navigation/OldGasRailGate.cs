@@ -274,12 +274,12 @@ internal sealed class OldGasRailGate
         else if (Door.DoorState == EDoorState.Locked && PadlockBridge.IsPadlocked(Door))
         {
             // Pathing Fixes removes the padlock as the bot approaches on its one-way link.
-            if (distance <= 3f) _padlockWaitUntil = now + 4.5f;
+            if (distance <= 3f) _padlockWaitUntil = now + 9f;
             return RailGateAction.Walk;
         }
         else if (now < _padlockWaitUntil && Operable && PadlockBridge.HasThroughLink(Door))
         {
-            // The link becomes two-way up to three seconds before Pathing Fixes opens the leaf.
+            // The link can become two-way over six simulation seconds before the leaf opens.
             // Keep the route during that delay. Only a locked approach can extend the wait.
             if (distance > 1.65f)
             { step = Mathf.Min(step, distance - 1.3f); return RailGateAction.Walk; }
@@ -348,6 +348,70 @@ internal sealed class OldGasRailGate
         if (!viaNear) near = feet;
         else if (Blocked(feet, near, out var backHit)) return SteerRefused(now, "back-out blocked", feet, near, backHit);
         if (Blocked(near, far, out var middleHit)) return SteerRefused(now, "middle blocked", near, far, middleHit);
+        corners = LayCrossing(feet, path, index, side, near, far, viaNear);
+        return true;
+    }
+
+    // A quarter-speed shuffle can fail to clear the concrete lip even on the gap axis.
+    // Keep a walking gait on the held crossing only. Sprint remains disabled near doors.
+    internal bool WalkThroughOpening(Vector3 feet)
+        => (feet - Threshold).sqrMagnitude <= 1.65f * 1.65f && Open && _staticLeafOff;
+
+    // The navmesh ends on either side of the concrete sill. SetPosition can snap a body
+    // back to the bank it just left every few frames, even on a fully aligned crossing.
+    internal static bool NearThreshold(Vector3 point) => (point - Threshold).sqrMagnitude <= 1f;
+
+    internal bool IsBackwardSnap(Vector3 feet, Vector3 corner, Vector3 correction)
+    {
+        if (!NearThreshold(feet) || !WalkThroughOpening(feet)) return false;
+        var delta = correction - feet;
+        if (delta.sqrMagnitude > .75f * .75f || Mathf.Abs(delta.y) > .3f) return false;
+        float along = Vector3.Dot(delta, Normal);
+        float forward = Vector3.Dot(corner - feet, Normal);
+        return (along > .04f && forward < -.04f) || (along < -.04f && forward > .04f);
+    }
+
+    internal bool LeftApproach(Vector3 feet) => (feet - Threshold).sqrMagnitude > 9f;
+
+    // A bot can stall even on a held route, centimetres off the centre of the clear gap.
+    // On a confirmed stall back out first, even when the path already contains the exit.
+    internal bool TryRealign(Vector3 feet, Vector3[] path, int corner)
+    {
+        if (!Open || !Crossing(feet, path, corner, out float distance, out int index) || distance > 1.65f
+            || Mathf.Abs(feet.y - Threshold.y) > 1.1f
+            || !Systems.DoorwayCentring.TryOpenCentre(Door, out var centre)) return false;
+        var along = Vector3.Dot(feet - Threshold, Normal);
+        var side = along >= 0f ? 1f : -1f;
+        // The link's height can be well above the floor. Keep only the measured horizontal
+        // offset and sample both feet positions independently on this sloping threshold.
+        var shift = centre - Threshold;
+        shift.y = 0f;
+        if (shift.sqrMagnitude > .04f || Mathf.Abs(along) > .75f
+            || !RecoveryAnchor(side, shift, out var near) || !RecoveryAnchor(-side, shift, out var far)
+            || Blocked(feet, near) || Blocked(near, far)) return false;
+        // Drop the old exit if present. Keeping it would steer back off the measured line.
+        while (index < path.Length - 1)
+        {
+            var delta = path[index] - far;
+            if (Vector3.Dot(delta, Normal) * side < 0f && delta.x * delta.x + delta.z * delta.z >= .09f) break;
+            index++;
+        }
+        SteerCorners = LayCrossing(feet, path, index, side, near, far, true);
+        return true;
+    }
+
+    private static bool RecoveryAnchor(float side, Vector3 shift, out Vector3 feet)
+    {
+        var seed = Threshold + Normal * (side * .8f) + shift;
+        seed.y = side < 0f ? 3.55f : 3.30f;
+        bool found = NavMesh.SamplePosition(seed, out var hit, .65f, NavMesh.AllAreas);
+        feet = hit.position;
+        var delta = feet - seed;
+        return found && delta.sqrMagnitude <= .65f * .65f && delta.x * delta.x + delta.z * delta.z <= .05f * .05f;
+    }
+
+    private Vector3[] LayCrossing(Vector3 feet, Vector3[] path, int index, float side, Vector3 near, Vector3 far, bool viaNear)
+    {
         int rest = index;
         while (rest < path.Length - 1 && Vector3.Dot(path[rest] - Threshold, Normal) * side > -.8f) rest++;
         var list = new Vector3[(viaNear ? 3 : 2) + path.Length - rest];
@@ -357,8 +421,7 @@ internal sealed class OldGasRailGate
         list[n++] = far;
         _steerExit = far;
         System.Array.Copy(path, rest, list, n, path.Length - rest);
-        corners = list;
-        return true;
+        return list;
     }
 
     private float _nextSteerLog, _steerRetryAt;

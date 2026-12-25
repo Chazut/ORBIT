@@ -73,6 +73,7 @@ namespace Orbit.Entities
         public int CurrentCorner;
 #if SPT5
         public ulong HeldCorners;
+        internal bool RailGateRealigned;
 #endif
         internal readonly Systems.MovementFailureHistory Failures = new();
     }
@@ -139,6 +140,9 @@ namespace Orbit.Systems
     }
     public partial class MovementSystem
     {
+#if SPT5
+        internal bool RecoverGate(Agent agent) => TryRealignAtRailGate(agent);
+#endif
         private static void ResetGait(Agent agent, bool sprint) => agent.Movement.Sprint = sprint;
         private static void AssignPath(Movement movement, NavJob job, Agent agent = null)
         {

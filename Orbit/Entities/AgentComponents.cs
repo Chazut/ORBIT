@@ -113,6 +113,7 @@ public class Movement
 #if SPT5
     /// <summary>One bit per path corner the follower must reach before turning to the next one (doorway centring).</summary>
     public ulong HeldCorners;
+    internal bool RailGateRealigned;
     public bool IsHeldCorner(int corner) => corner is >= 0 and < 64 && (HeldCorners & (1UL << corner)) != 0;
 #endif
     public MovementStatus Status = MovementStatus.Stopped;

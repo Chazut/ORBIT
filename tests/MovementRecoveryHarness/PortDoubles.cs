@@ -49,6 +49,7 @@ namespace Orbit.Systems
         private bool LogStuckProbe(Agent agent, string reason = null) => true;
         private bool TryAvoidClimb(Agent agent) => false;
         private bool TryOpenBlockingDoor(Agent agent) => false;
+        private bool TryRealignAtRailGate(Agent agent) => false;
         private bool TryLeafDetour(Agent agent) => false;
         private bool TryAvoidBlocker(Agent agent) => false;
     }

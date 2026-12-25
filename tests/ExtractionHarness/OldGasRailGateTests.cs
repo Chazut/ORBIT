@@ -111,6 +111,68 @@ internal static class OldGasRailGateTests
                 check(gate.HeldSteerCorners(new[] { feet, target }) == 0,
                     "a replacement path without the surveyed exit is left alone");
             }
+            // Customs DEV: both awake Scavs stalled east of the open gate. The second already had
+            // several movement revisions before its objective failed and it turned back east.
+            check(gate.WalkThroughOpening(Side(.8f)) && !gate.WalkThroughOpening(Side(2f)),
+                "only use ordinary walking speed within the open crossing");
+            var atSill = new Vector3(285.580f, 3.682f, -172.035f);
+            var eastBank = new Vector3(285.900f, 3.560f, -172.035f);
+            check(gate.IsBackwardSnap(atSill, Side(-.8f), eastBank)
+                && gate.IsBackwardSnap(Side(-.15f), Side(.8f), Side(-.46f)),
+                "both approaches reject native pullback to the near bank");
+            check(!gate.IsBackwardSnap(atSill, Side(.8f), eastBank)
+                && !gate.IsBackwardSnap(atSill, Side(-.8f), atSill - Vector3.up * .17f)
+                && !gate.IsBackwardSnap(atSill, Side(-.8f), eastBank - Vector3.up * .4f)
+                && !gate.IsBackwardSnap(atSill, Side(-.8f), Side(2f))
+                && !gate.IsBackwardSnap(Side(-2f), Side(.8f), Side(-2.2f)),
+                "forward, vertical, long and unrelated corrections still run");
+            var measured = new Vector3(285.452f, 5.125f, -172.098f);
+            Orbit.Systems.DoorwayCentring.Centre = measured;
+            foreach (var feet in new[] {
+                new Vector3(285.64f,3.68f,-172f), new Vector3(285.53f,3.68f,-172.01f),
+                new Vector3(285.81f,3.65f,-172.02f), new Vector3(285.69f,3.68f,-172.01f), Side(-.3f) })
+            {
+                var steer = new Orbit.Systems.MovementSystem { RailGate = gate };
+                var walker = new Orbit.Entities.Agent { Position = feet };
+                var side = Math.Sign(Vector3.Dot(feet - centre, normal));
+                var target = side > 0 ? new Vector3(265.5f,1.03f,-118.5f) : Side(6);
+                var path = new[] { feet, Side(-side * .8f), Side(-side * 3f), target };
+                walker.Movement.OrdersOwner = steer;
+                walker.Movement.Path = path;
+                walker.Movement.Target = target;
+                check(!steer.GateStep(walker, ref walkStep), "ordinary steering recognizes an existing exit");
+                check(steer.RecoverGate(walker), "a confirmed stall allows one measured realignment");
+                var plan = walker.Movement.Path;
+                check(plan.Length == 5 && Flat(plan[1], measured + normal * (side * .8f)) < .001f
+                    && Flat(plan[2], measured - normal * (side * .8f)) < .001f
+                    && plan[1].y < 4 && plan[2].y < 4 && walker.Movement.HeldCorners == 0b110UL,
+                    "back-out and exit use the horizontal gap centre and independent floor heights");
+                check(plan[3].Equals(path[2]) && plan[4].Equals(target) && walker.Movement.Target.Equals(target)
+                    && !steer.GateStep(walker, ref walkStep) && walker.Movement.Path == plan,
+                    "ordinary steering leaves the recovered route and destination intact");
+                walker.Movement.Path = path;
+                check(!steer.RecoverGate(walker), "a replacement path cannot restart the same recovery");
+                walker.Position = Side(4);
+                walker.Movement.Path = new[] { Side(5) };
+                steer.GateStep(walker, ref walkStep);
+                walker.Position = feet;
+                walker.Movement.Path = path;
+                check(steer.RecoverGate(walker), "leaving the approach permits a later independent crossing");
+            }
+            var westRoute = new[] { Side(.8f), Side(3f) };
+            check(!gate.TryRealign(Side(.3f), westRoute, 0), "recovery requires a crossing");
+            door.DoorState = EDoorState.Shut;
+            check(!gate.TryRealign(Side(-.3f), westRoute, 0), "recovery cannot open a closed door");
+            check(!gate.IsBackwardSnap(atSill, Side(-.8f), eastBank), "a closed door preserves native movement");
+            door.DoorState = EDoorState.Open;
+            Physics.RailHits = new[] { jamb };
+            check(!gate.TryRealign(Side(-.3f), westRoute, 0), "a blocked middle keeps the existing fallback");
+            Physics.RailHits = Array.Empty<Collider>();
+            NavMesh.Sampler = (point, _) => point + new Vector3(.1f, 0, 0);
+            check(!gate.TryRealign(Side(-.3f), westRoute, 0), "off-axis navmesh projections cannot move the crossing");
+            NavMesh.Sampler = (point, _) => point;
+            Orbit.Systems.DoorwayCentring.Centre = null;
+            check(!gate.TryRealign(Side(-.3f), westRoute, 0), "an unmeasured gap keeps ordinary recovery");
             NavMesh.Connected = false;
 #else
             check(Action(-1.3f, 3, 3.1f) == RailGateAction.Walk && Action(1.3f,-3,3.1f) == RailGateAction.Walk,
@@ -182,15 +244,27 @@ internal static class OldGasRailGateTests
                 float travel = 6;
                 check(pending.Approach(Side(3), through, 0, 6.1f, ref travel) == RailGateAction.Walk && travel < 2,
                     "a distant walker approaches while a long dormant step stops short of the gate");
-                check(Step(10.49f) == RailGateAction.Wait && Step(10.51f) == RailGateAction.Detour,
+                check(!pending.WalkThroughOpening(Side(.8f)), "keep the slower approach while the leaf is shut");
+                var waiting = new Orbit.Entities.Agent { Position = Side(1) };
+                var controller = new Orbit.Systems.MovementSystem { RailGate = pending };
+                waiting.Movement.OrdersOwner = controller;
+                waiting.Movement.Path = through;
+                waiting.Movement.Target = through[1];
+                var watch = waiting.Stuck.TravelProgress;
+                for (int tick = 0; tick <= 20; tick++) watch.Observe(waiting.Position, 6f + tick * .25f);
+                Time.time = 11f;
+                check(watch.Seconds == 5f && controller.GateStep(waiting, ref travel)
+                    && watch.Seconds == 0f && waiting.Movement.Path == through,
+                    "an intentional padlock wait keeps the path and cannot trigger the travel watchdog");
+                check(Step(12.5f) == RailGateAction.Wait && Step(14.99f) == RailGateAction.Wait && Step(15.01f) == RailGateAction.Detour,
                     "the padlock grace expires even when the owner never opens the door");
                 door.DoorState = EDoorState.Locked;
                 Orbit.Helpers.PadlockBridge.Locked = true;
-                Step(11);
+                Step(16);
                 door.DoorState = EDoorState.Shut;
                 Orbit.Helpers.PadlockBridge.Locked = false;
                 Orbit.Helpers.PadlockBridge.Linked = false;
-                check(Step(11.1f) == RailGateAction.Detour, "a missing link immediately restores ordinary routing");
+                check(Step(16.1f) == RailGateAction.Detour, "a missing link immediately restores ordinary routing");
             }
             finally
             {
@@ -282,6 +356,21 @@ internal static class OldGasRailGateTests
         }
     }
 }
+
+#if SPT5
+namespace Orbit.Systems
+{
+    internal static class DoorwayCentring
+    {
+        internal static Vector3? Centre;
+        internal static bool TryOpenCentre(Door door, out Vector3 centre)
+        {
+            centre = Centre.GetValueOrDefault();
+            return Centre.HasValue;
+        }
+    }
+}
+#endif
 
 namespace UnityEngine
 {
