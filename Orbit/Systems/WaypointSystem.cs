@@ -2366,13 +2366,14 @@ public partial class WaypointSystem
     private bool IsWaypointReachable(Waypoint loc, Squad squad, Vector3? memberOrigin = null, Agent member = null)
     {
         var squadId = squad?.Id ?? -1;
-        // A member testing a pickup or changing mall floors may be on a different
-        // island from the leader. Keep its temporary refusal local to that member.
+        // A separated member can be on a different island from its squadmates.
+        // A solo patrol can safely retain the failure until the squad cache refreshes.
         var destination = loc.Position;
-        bool personalLootRoute = member != null && (loc.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot
-            || NeedsInterchangeFloorCheck(loc, memberOrigin ?? member.Position, out destination));
+        bool personalRoute = member != null && (loc.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot
+            || NeedsInterchangeFloorCheck(loc, memberOrigin ?? member.Position, out destination)
+            || squad?.Members.Count > 1 && NeedsLongPatrolCheck(loc, memberOrigin ?? member.Position));
         HashSet<int> unreachableForSquad = null;
-        if (!personalLootRoute && squadId >= 0
+        if (!personalRoute && squadId >= 0
             && _squadUnreachable.TryGetValue(squadId, out unreachableForSquad)
             && unreachableForSquad.Contains(loc.Id))
         {
@@ -2458,7 +2459,7 @@ public partial class WaypointSystem
         // No global removal: mark for THIS squad only. The old code queued the waypoint for global removal
         // here, which meant a single squad with a bad spawn leader could purge waypoints that were perfectly
         // reachable from every other squad.
-        if (!personalLootRoute && squadId >= 0)
+        if (!personalRoute && squadId >= 0)
         {
             if (unreachableForSquad == null)
             {
@@ -2467,7 +2468,7 @@ public partial class WaypointSystem
             }
             unreachableForSquad.Add(loc.Id);
         }
-        Log.Debug($"{loc.Category} {loc} unreachable from {member ?? squad?.Leader} pos {origin} (path status={path.status}, personalLootRoute={personalLootRoute})");
+        Log.Debug($"{loc.Category} {loc} unreachable from {member ?? squad?.Leader} pos {origin} (path status={path.status}, personalRoute={personalRoute})");
         return false;
     }
 

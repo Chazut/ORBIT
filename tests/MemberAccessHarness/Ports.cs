@@ -9,6 +9,7 @@ namespace EFT.Interactive
 }
 namespace Orbit.Navigation
 {
+    internal static class DangerZones { internal static bool IsInside(Vector3 point) => throw new NotSupportedException(); }
     internal static class Log { public static void Info(string message) => Orbit.Systems.Log.Info(message); }
     internal static class LootVisibility
     {
@@ -20,6 +21,7 @@ namespace UnityEngine
     public partial record struct Vector3
     {
         public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude;
+        public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a + (b - a) * t;
         public override string ToString()=>$"({x}, {y}, {z})";
         public static Vector3 up => new(0,1,0);
         public float magnitude => MathF.Sqrt(sqrMagnitude);
@@ -84,6 +86,18 @@ namespace Orbit.Systems
         private QuestAttractionStub _questScavs => null;
         private bool DeferCrossingLoot(Agent agent, Waypoint w, Vector3 origin, Vector3[] corners) => false;
         private readonly FrameSearchQueue _queue=new(2,4,()=>0);
+        private readonly Dictionary<int,Vector2Int> _waypointCells = new();
+        public void AddGridPoint(Waypoint w)
+        {
+            _waypointCells.Add(w.Id, new(0,0));
+            _cells[0,0].Waypoints.Add(w);
+        }
+        public Waypoint CachedPick(Squad s)
+        {
+            _cachedDispatchPick = true;
+            try { return Select(s); }
+            finally { _cachedDispatchPick = false; }
+        }
         private readonly Dictionary<int,HashSet<int>> _squadUnreachable=new();
         private readonly NavMeshPath _reachabilityScratchPath=new();
         private List<Door> _rawLockedDoors;

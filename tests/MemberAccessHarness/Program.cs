@@ -219,13 +219,85 @@ foreach (var (id, destination, end) in new[]
     Check(wp.TryPrepareMemberWaypoint(m,p,null,out _) && wp.Queries == 2,
         "a changed approach with a complete staircase path remains valid");
 }
+// Woods depot. One squad primed the map-wide positive from the other side.
+// The prepared cell can yield a different random result on final consumption.
+foreach (bool ghost in new[] { false, true })
+{
+    var (wp,s,m,p,_) = Setup(false);
+    wp._mapId = "Woods";
+    m.IsDormant = ghost;
+    m.Bot.Position = new(-707.77f, 8.15f, 118.46f);
+    p.Category = WaypointCategory.Synthetic;
+    p.Id = 245;
+    p.Position = new(-506f, 8.29f, 53.75f);
+    var alternative = new Waypoint { Id = 246, Category = WaypointCategory.Synthetic, Position = new(-472.78f,7.98f,53.69f) };
+    wp.AddGridPoint(alternative);
+    wp.AddGridPoint(p);
+    wp.SeedPositive(alternative);
+    var other = new Squad { Id = 2, Pmc = false };
+    other.Leader.Bot.Position = p.Position + new Vector3(30,0,0);
+    wp.Path = (a,b,path) =>
+    {
+        Check(b == p.Position, "only the final selected target needs a member query");
+        bool blocked = a == m.Position;
+        path.status = blocked ? NavMeshPathStatus.PathPartial : NavMeshPathStatus.PathComplete;
+        path.corners = [a, blocked ? new Vector3(-605.14f,8.12f,126.99f) : b];
+        return true;
+    };
+    Check(wp.SharedReachable(p,other) && wp.Queries == 1, "other squad primes the destination");
+    Check(wp.CachedPick(s) == alternative, "first draw uses prepared cell");
+    Random.Values.Enqueue(.9f);
+    Random.Values.Enqueue(.1f);
+    Check(wp.CachedPick(s) == p && wp.Queries == 1, "final draw changes without probing all points");
+    wp.ExhaustBudget();
+    Check(!wp.TryPrepareMemberWaypoint(m,p,null,out var pending) && pending && !s.Objective.RepickRequested
+        && wp.Queries == 1 && wp.TryResumeMemberWaypoint(m,out var saved,out _) && saved == p,
+        "exhausted frame holds the final pick without rejecting it");
+    Time.frameCount++;
+    Check(!wp.TryPrepareMemberWaypoint(m,p,null,out pending) && !pending && s.Objective.RepickRequested
+        && wp.Queries == 2 && wp.PerSquadUnreachable(s,p) && !s.CompletedPoiIds.Contains(p.Id),
+        "the depot solo must repick before starting movement");
+    Time.time += 16;
+    Check(wp.CachedPick(s) == alternative && !wp.SharedReachable(p,s) && wp.SharedReachable(p,other)
+        && wp.Queries == 2 && m.IsDormant == ghost, "only the stranded solo skips the point after the personal cooldown");
+    s.Objective.Location = alternative;
+    wp.Path = (a,b,path) => { path.status = NavMeshPathStatus.PathComplete; path.corners = [a,b]; return true; };
+    Check(wp.TryPrepareMemberWaypoint(m,alternative,null,out pending) && !pending && wp.Queries == 3,
+        "an accessible long alternative still passes");
+}
+foreach (bool leaderBlocked in new[] { false, true })
+{
+    var (wp,s,m,p,_) = Setup(false);
+    p.Category = WaypointCategory.Synthetic;
+    p.Position = new(150,0,0);
+    wp.AddGridPoint(p);
+    wp.SeedPositive(p);
+    var mate = new Agent { Id = 2, Squad = s };
+    s.Members.Add(mate);
+    mate.Bot.Position = new(230,0,0);
+    var blocked = leaderBlocked ? m : mate;
+    var allowed = leaderBlocked ? mate : m;
+    wp.Path = (a,b,path) =>
+    {
+        bool denied = a == blocked.Position;
+        path.status = denied ? NavMeshPathStatus.PathInvalid : NavMeshPathStatus.PathComplete;
+        path.corners = denied ? [] : [a,b];
+        return true;
+    };
+    Check(!wp.TryPrepareMemberWaypoint(blocked,p,null,out _) && !s.Objective.RepickRequested
+        && !wp.PerSquadUnreachable(s,p) && wp.CachedPick(s) == p, "one member's rejection preserves the anchor");
+    Check(wp.TryPrepareMemberWaypoint(allowed,p,null,out _) && wp.Queries == 2,
+        "a squadmate can still reach it from the other side");
+}
+foreach (var (distance, grid) in new[] { (6f, true), (60f, true), (145f, false) })
 {
     var (wp,s,m,p,_) = Setup(false);
     wp._mapId = "bigmap";
     p.Category = WaypointCategory.Synthetic;
-    p.Position = new(0,8,2);
+    p.Position = m.Position + new Vector3(distance,0,0);
+    if (grid) wp.AddGridPoint(p);
     Check(wp.TryPrepareMemberWaypoint(m,p,null,out _) && wp.Queries == 0,
-        "other maps keep their existing synthetic route cost");
+        "nearby grid points and virtual objectives keep their existing route cost");
 }
 #if SPT5
 // A corpse can move from its cached waypoint. A reverse path and both forward
@@ -265,4 +337,4 @@ foreach (var blocked in new[] { false, true })
     NavMesh.Query = null;
 }
 #endif
-Console.WriteLine($"PASS {checks} including Interchange multi-level member access");
+Console.WriteLine($"PASS {checks} including Interchange floor changes and Woods depot patrols");

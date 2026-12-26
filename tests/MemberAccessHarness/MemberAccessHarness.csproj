@@ -7,5 +7,6 @@
   </Target>
   <ItemGroup>
     <Compile Include="../../Orbit/Navigation/PathStitch.cs" />
+    <Compile Include="../../Orbit/Systems/ScavPatrol.cs" />
   </ItemGroup>
 </Project>

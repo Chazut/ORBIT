@@ -77,7 +77,7 @@ namespace Orbit.Systems {
   private object ZoneFloorForCell(Squad s,Vector2Int c)=>null;
   private bool MatchesDestinationFloor(object f,Waypoint w)=>true;
   private bool IsValidCell(Vector2Int c)=>c.x==0&&c.y==0;
-  private bool IsSquadKnownUnreachable(Squad s,int id)=>Unreachable.Contains(id);
+  private bool IsSquadKnownUnreachable(Squad s,int id)=>Unreachable.Contains(id) || _squadUnreachable.TryGetValue(s.Id,out var set) && set.Contains(id);
   private float ScopedWaypointWeight(Squad s,Waypoint w)=>1;
   private static float XzDistanceSqr(Vector3 a,Vector3 b){var d=a-b;return d.x*d.x+d.z*d.z;}
  }

@@ -10,7 +10,7 @@ public partial class WaypointSystem
     private readonly Dictionary<Agent, MemberAccessSearch> _memberAccess = new();
     private readonly List<Agent> _expiredMemberAccess = new();
 
-    // Keep the chosen pickup stable while its access check shares the dispatch path budget.
+    // Keep the chosen waypoint stable while its access check shares the dispatch path budget.
     // This includes sweeps handed back to the strategy after the preceding pickup finishes.
     private sealed class MemberAccessSearch : IFrameSearch
     {
@@ -87,6 +87,13 @@ public partial class WaypointSystem
         return Mathf.Abs(destination.y - origin.y) >= 2.5f;
     }
 
+    // A cached grid point can be reachable from the far side of a disconnected area.
+    // Check only the final pick, leaving local patrols and virtual objectives alone.
+    private bool NeedsLongPatrolCheck(Waypoint pick, Vector3 origin)
+        => pick.Category == WaypointCategory.Synthetic
+            && (pick.Position - origin).sqrMagnitude > ScavPatrol.MaxRouteLength * ScavPatrol.MaxRouteLength
+            && _waypointCells.ContainsKey(pick.Id);
+
     internal bool TryPrepareMemberWaypoint(Agent member, Waypoint pick, Waypoint parent, out bool pending)
     {
         pending = false;
@@ -152,6 +159,7 @@ public partial class WaypointSystem
 
         if (search != null || CategoryAllowsLockedDoorBypass(pick.Category)
             || NeedsInterchangeFloorCheck(pick, member.Position, out _)
+            || NeedsLongPatrolCheck(pick, member.Position)
             || pick.Category == WaypointCategory.Synthetic && member.Stuck.Recovery.HasFailedDetour(member.Position))
         {
             if (search == null)
@@ -165,10 +173,12 @@ public partial class WaypointSystem
             CancelMemberAccess(member);
             if (!search.Valid || !search.Reachable)
             {
-                // Invalidated asynchronous work is not evidence that the loot is unreachable.
+                // Invalidated asynchronous work is not evidence that the waypoint is unreachable.
                 var personalRefusal = member.AccessRejectedPoiIds.ContainsEdge(pick.Id, member.Position, Time.time);
                 if (search.Valid && !personalRefusal) RejectMemberAccess(member, pick, "unreachable");
-                if (!personalRefusal || !CanSelectMemberDoorTarget(squad, pick)) RejectMemberAnchor(squad, pick);
+                // A separated member cannot cancel another member's valid patrol.
+                if (!(personalRefusal || NeedsLongPatrolCheck(pick, search.Origin)) || !CanSelectMemberDoorTarget(squad, pick))
+                    RejectMemberAnchor(squad, pick);
                 return false;
             }
         }
