@@ -1,33 +1,41 @@
 #if SPT5
 namespace Orbit.Server.Web;
 
-/// <summary>Patch notes shown on the Updates page, newest first. They ship inside the mod, so they show offline. 1.0.0 is
-/// ORBIT for SPT 5.0 (its own mod since 2026-12-15); the rest are Chazut's releases for SPT 4.1 and 4.0, from his GitHub
-/// releases, shortened, and marked legacy in their titles (Chazut's own 1.0.0 among them).</summary>
+/// <summary>Offline release notes for the Updates page, newest first.</summary>
 public static class UpdateNotes
 {
     public sealed record Section(string Heading, string[] Items);
 
     public sealed record Note(string Version, string Date, string Title, Section[] Sections)
     {
-        /// <summary>A release of Chazut's original ORBIT (SPT 4.1/4.0), not of ORBIT for SPT 5.0.</summary>
+        /// <summary>A release for SPT 4.1 or 4.0.</summary>
         public bool Legacy => Title.Contains("legacy", StringComparison.OrdinalIgnoreCase);
     }
 
     public static readonly Note[] All =
     [
-        new("1.0.1-dev.1", "Development build", "Ghost permissions and squad recovery",
+        new("4.0.0-rc2", "SPT 5.0", "Ghost Mode controls and squad recovery",
         [
-            new("SPT 5 integration", [
-                "Built on Fums' SPT 5 release candidate. Keep specific bot types and their squads awake on the Ghost Mode page.",
-                "Squads keep extracting when a member gets out. Stranded Scavs can patrol locally after checking nearby cells.",
-                "Improved recovery on stairs, around doors and after interrupted loot searches. Bots check carry limits before changing rigs."
-            ])
+            new("Ghost Mode and patrols", [
+                "Choose which bot types can enter Ghost Mode. Existing presets keep their settings.",
+                "Magazine checks no longer interrupt the transition into Ghost Mode.",
+                "Scavs can patrol locally if nearby cells have no reachable objective. Each bot checks its own route to distant patrol points.",
+            ]),
+            new("Squads and looting", [
+                "Squads keep extracting when a member gets out. Airdrop guards check what they can see from their current stance.",
+                "Bots check routes between floors, recover from stalls near doors and can get past the Old Gas rail gate on Customs.",
+                "Bots resume interrupted searches after treatment or a busy inventory operation and check carry limits before changing rigs.",
+            ]),
+            new("Compatibility", [
+                "ORBIT now handles late quest triggers and Birdeye's patrol without patching shared game methods.",
+                "Sniper posts support both SAIN decision signatures. Pest Control accepts regular Scav patrols under the SPT 5 quest rules.",
+                "The server uses the Forge ID com.chazut.orbit again. Update both DLLs together and keep your presets.",
+            ]),
         ]),
-        new("1.0.0", "Release candidate 1", "SPT 5.0",
+        new("4.0.0-rc1", "SPT 5.0", "New factions, padlocks and Labs extractions",
         [
             new("SPT 5.0", [
-                "ORBIT for SPT 5 is Chazut's ORBIT 3.6.0 (SPT 4.1) moved over to SPT 5.0, with the changes below. The version number starts again at 1.0.0. Fums looks after the 5.0 version, Chazut keeps the original going on 4.1.",
+                "Fums ported ORBIT 3.6.0 to SPT 5 and tested the first release candidate, originally distributed as ORBIT for SPT 5 v1.0.0.",
                 "You need the official BigBrain 2.0.0 and Pathing Fixes. SAIN is optional: without it bots fight with the game's own AI, and every PMC squad uses the Average personality.",
                 "Your 4.1 settings, presets and zones carry over. If you used one of the Customs, Interchange or Lighthouse map mods on 4.1, the zones you had for it become your zones for that map, because those layouts are now the normal maps.",
                 "ORBIT stays off on Icebreaker, Terminal and the tutorial.",
@@ -53,6 +61,30 @@ public static class UpdateNotes
                 "Fika is supported, but nobody has tested a co-op raid with two or more players yet.",
                 "Zones you placed yourself on the old Customs, Interchange or Lighthouse stay exactly where you put them, so have a look at them in the zone editor.",
                 "Bots still can't reach a few exits, like Coastal South Road on Lighthouse. They pick another one.",
+            ]),
+        ]),
+        new("3.6.0", "16 Dec 2026", "SPT 4.1 legacy - Ghost Mode limits, squad looting and first aid on the move",
+        [
+            new("Choose how many bots stay awake", [
+                "Set Maximum awake bots under Ghost Mode > Limiter. Leave it at 0 for no limit. Changes take effect next raid.",
+                "Nearby squads get priority and stay together. Visible bots, close encounters and ongoing fights can temporarily take you over the limit.",
+            ]),
+            new("Looting as a squad", [
+                "While one bot searches a body, a teammate can loot nearby on the same floor. Squadmates check the leftovers against their own preferences and free space.",
+                "Bots walk up to loot behind doors they unlock and give up sooner on failed pickups. They are less likely to stop on the wrong floor or turn back on stairs.",
+            ]),
+            new("First aid on the move", [
+                "Bots can walk while using first aid on patrol. They find cover and stop for surgery.",
+                "Bots check what each treatment restored, avoid wasting kits and look for threats after waking up before starting surgery.",
+                "ORBIT checks when it can resume patrol and treatment after combat with SAIN 4.6.0. SAIN 4.5.1 remains supported.",
+            ]),
+            new("Routes and extractions", [
+                "Factory PMCs can choose Cellars or Med Tent Gate behind a locked door. Each squad or solo PMC gets one roll with a maximum chance of 20%.",
+                "Bots ambushing an extract look for a view of the exit and hold their position. On Woods, they can route around the lake.",
+                "Custom rushes prepare the next leg while the squad moves. A parked BTR no longer holds up nearby bots. Bots stop retrying quest steps completed by a squadmate.",
+            ]),
+            new("Performance and logging", [
+                "ORBIT spreads route and floor checks across updates to reduce spikes in busy areas. Sprint diagnostics respect Quiet mode.",
             ]),
         ]),
         new("3.5.0", "2 Dec 2026", "SPT 4.1 legacy: full loot sweeps and smarter squad routes",

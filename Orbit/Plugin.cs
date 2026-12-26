@@ -37,7 +37,7 @@ namespace Orbit;
 /// <c>Log</c> so the static <see cref="Orbit.Log"/> helper class doesn't
 /// collide.
 /// </summary>
-[BepInPlugin(PluginGuid, PluginName, OrbitVersion)]
+[BepInPlugin(PluginGuid, PluginName, ReleaseVersion)]
 [BepInDependency("xyz.drakia.bigbrain")]
 #if SPT5
 [BepInDependency("com.fums.pathingfixes")] // Pathing Fixes (door links, padlocks, live-navmesh paths)
@@ -58,8 +58,8 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "com.chazut.orbit";
     public const string PluginName = "ORBIT";
 #if SPT5
-    public const string OrbitVersion = "1.0.1";
-    public const string ReleaseVersion = "1.0.1-dev.1";
+    public const string OrbitVersion = "4.0.0";
+    public const string ReleaseVersion = OrbitVersion + "-rc2";
 
     private const string SainGuid = "me.sol.sain"; // SAIN-OPTIONAL
     internal static bool CometLoaded { get; private set; }

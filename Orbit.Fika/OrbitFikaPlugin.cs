@@ -27,8 +27,8 @@ public class OrbitFikaPlugin : IDisposable
     public const string PluginGuid = "com.chazut.orbit.fika";
     public const string PluginName = "ORBIT Fika Bridge";
 #if SPT5
-    public const string PluginVersion = "1.0.0"; // follows ORBIT (built into ORBIT.dll since ORBIT for SPT 5.0 1.0.0)
-    public const string ReleaseVersion = "1.0.0";
+    public const string PluginVersion = global::Orbit.Plugin.OrbitVersion;
+    public const string ReleaseVersion = global::Orbit.Plugin.ReleaseVersion;
 #else
     public const string PluginVersion = "1.3.0";
     public const string ReleaseVersion = "1.3.0";

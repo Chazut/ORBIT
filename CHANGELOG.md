@@ -1,21 +1,23 @@
-# ORBIT for SPT 5 | 1.0.1-dev.1
+# ORBIT 4.0.0-rc2 for SPT 5 | Ghost Mode controls and squad recovery
 
-This development build combines Fums' release candidate with the fixes made since ORBIT 3.6.0.
+This build combines Fums' release candidate with the fixes made since ORBIT 3.6.0.
 
 - Choose which bot types can enter Ghost Mode. Existing presets keep their current behavior. Black Division and RUAF use their SPT 5 roles.
+- Magazine checks no longer interrupt the transition into Ghost Mode.
 - Squads can finish extracting when a member leaves. Scavs without a destination look in neighboring cells and can patrol locally if no route is available.
+- Each bot checks its own route to distant patrol points. Bots can get past the Old Gas rail gate on Customs.
 - Bots check routes between floors, recover from repeated stalls and avoid clipping door frames. Airdrop guards check what they can see from their current stance.
 - Interrupted searches can resume after treatment or a busy inventory operation. Bots check carry limits before changing rigs and avoid duplicate deposits on corpses.
+- ORBIT handles late quest triggers and Birdeye's patrol without patching shared game methods.
 - Sniper posts support both SAIN decision signatures. Pest Control now accepts regular Scav patrols under the SPT 5 quest rules.
 - The server uses the Forge ID `com.chazut.orbit` again. Replace both DLLs together and keep your presets.
 
-# ORBIT for SPT 5 | 1.0.0
+# ORBIT 4.0.0-rc1 for SPT 5 | New factions, padlocks and Labs extractions
 
-What changed since ORBIT 3.6.0 for SPT 4.1.
+Fums ported ORBIT 3.6.0 to SPT 5 and tested the first release candidate, originally distributed as ORBIT for SPT 5 v1.0.0.
 
 ## SPT 5.0
 
-- ORBIT for SPT 5 is Chazut's ORBIT 3.6.0 (SPT 4.1) moved over to SPT 5.0, with the changes below. The version number starts again at 1.0.0. Fums created and tested the original SPT 5 port.
 - You need the official BigBrain 2.0.0 and Pathing Fixes. SAIN is optional: without it bots fight with the game's own AI, and every PMC squad uses the Average personality.
 - Your 4.1 settings, presets and zones carry over. If you used one of the Customs, Interchange or Lighthouse map mods on 4.1, the zones you had for it become your zones for that map, because those layouts are now the normal maps.
 - ORBIT stays off on Icebreaker, Terminal and the tutorial.
