@@ -2,20 +2,22 @@
 
 ## Requirements
 
-This version targets **SPT 5.0.x**. Install:
+For **SPT 4.1**, install BigBrain, Waypoints and SAIN. See the [4.1 guide](../README-4.1.md) for details.
+
+For **SPT 5.0.x**, install both of these mods.
 
 - [BigBrain](https://sp-mod.com/mod/902/bigbrain) 2.0.0, the official release
 - [Pathing Fixes](https://github.com/MrFums/PathingFixes-SPT5)
 
 [SAIN](https://sp-mod.com/mod/791/sain-solarints-ai-modifications-full-ai-combat-system-replacement) is **optional** on 5.0. Without it, bots fight with the game's own AI and every PMC squad uses the Average personality.
 
-BigBrain and Pathing Fixes are hard client dependencies. ORBIT also needs its own **server mod** for the web UI, saved presets and matching client configuration. Waypoints, Fika, Satellite, ABPS, APBS and DoorDash are **not** hard dependencies of ORBIT.
+BigBrain and Pathing Fixes are hard client dependencies. ORBIT also needs its own **server mod** for the web UI, saved presets and matching client configuration. Waypoints is only required on SPT 4.1. Fika, Satellite, ABPS, APBS and DoorDash are optional.
 
 ## Install
 
 1. Close the game and stop your SPT server normally.
 2. Install the dependencies for your SPT version.
-3. Download ORBIT for SPT 5 from this repository's [releases](https://github.com/MrFums/ORBIT-for-SPT-5/releases). An ORBIT package for SPT 4.1 will not load.
+3. Download the ZIP for your SPT version from [ORBIT releases](https://github.com/Chazut/ORBIT/releases).
 4. Extract the complete package into the **game root**, where `EscapeFromTarkov.exe` is located. Merge its folders with the existing ones.
 5. Start the SPT server, then the launcher and game.
 6. In F12, open **ORBIT > Open web config UI**. The usual local address is `https://127.0.0.1:6969/orbit`; use your actual server address if it differs.

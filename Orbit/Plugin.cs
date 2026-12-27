@@ -37,7 +37,12 @@ namespace Orbit;
 /// <c>Log</c> so the static <see cref="Orbit.Log"/> helper class doesn't
 /// collide.
 /// </summary>
+#if SPT5
 [BepInPlugin(PluginGuid, PluginName, ReleaseVersion)]
+#else
+// BepInEx 5 parses this attribute with System.Version.
+[BepInPlugin(PluginGuid, PluginName, OrbitVersion)]
+#endif
 [BepInDependency("xyz.drakia.bigbrain")]
 #if SPT5
 [BepInDependency("com.fums.pathingfixes")] // Pathing Fixes (door links, padlocks, live-navmesh paths)
@@ -57,19 +62,15 @@ public class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.chazut.orbit";
     public const string PluginName = "ORBIT";
-#if SPT5
     public const string OrbitVersion = "4.0.0";
     public const string ReleaseVersion = OrbitVersion + "-rc2";
 
+#if SPT5
     private const string SainGuid = "me.sol.sain"; // SAIN-OPTIONAL
     internal static bool CometLoaded { get; private set; }
     /// <summary>SAIN-OPTIONAL. False: no SAIN, so awake bots fight with the game's own AI and every PMC squad is Average.</summary>
     internal static bool SainLoaded { get; private set; }
     /// <summary>Upstream merge 2026-12-17: who takes over awake patrols (COMET, or a SAIN that offers GetPatrolHandoffCapabilities; 5.0 SAIN doesn't yet).</summary>
-#else
-    public const string OrbitVersion = "3.6.0";
-    public const string ReleaseVersion = "3.6.0";
-
 #endif
     internal static PatrolHandoff TacticalHandoff { get; private set; } = new(false, null);
     public static ManualLogSource LogSource;

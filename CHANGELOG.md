@@ -1,16 +1,23 @@
-# ORBIT 4.0.0-rc2 for SPT 5 | Ghost Mode controls and squad recovery
+# ORBIT 4.0.0-rc2 | Ghost Mode controls, squad extractions and first aid
 
-This build combines Fums' release candidate with the fixes made since ORBIT 3.6.0.
+ORBIT now ships from one codebase for SPT 4.1 and 5.0. Thanks to Fums for the SPT 5 port and the first round of testing. Pick the ZIP for your version and update the client and server together. You can keep your presets.
 
-- Choose which bot types can enter Ghost Mode. Existing presets keep their current behavior. Black Division and RUAF use their SPT 5 roles.
-- Magazine checks no longer interrupt the transition into Ghost Mode.
-- Squads can finish extracting when a member leaves. Scavs without a destination look in neighboring cells and can patrol locally if no route is available.
-- Each bot checks its own route to distant patrol points. Bots can get past the Old Gas rail gate on Customs.
-- Bots check routes between floors, recover from repeated stalls and avoid clipping door frames. Airdrop guards check what they can see from their current stance.
-- Interrupted searches can resume after treatment or a busy inventory operation. Bots check carry limits before changing rigs and avoid duplicate deposits on corpses.
-- ORBIT handles late quest triggers and Birdeye's patrol without patching shared game methods.
-- Sniper posts support both SAIN decision signatures. Pest Control now accepts regular Scav patrols under the SPT 5 quest rules.
-- The server uses the Forge ID `com.chazut.orbit` again. Replace both DLLs together and keep your presets.
+## Both versions
+
+- Choose which bot types can enter Ghost Mode. You can keep the Goons awake without changing who controls them.
+- Squads keep extracting when a teammate gets out. Stranded Scavs can patrol locally when they run out of reachable objectives.
+- Bots check routes between floors and give up on unreachable loot sooner. Airdrop guards check what they can see from their current stance.
+- Bots can resume looting after treatment, check carry limits before changing rigs and keep their magazines accessible.
+- Bots treat bleeds on blacked-out limbs before surgery.
+
+## SPT 5.0
+
+- On Interchange, bots can reach the inside of the 11SR saferoom and the Power Station car.
+- On Customs, bots can get past swinging doors in Dorms and the Old Gas rail gate.
+- Bots can refill empty spare magazines on patrol and find containers that appear late.
+- Fixed issues with magazine checks during Ghost Mode transitions, late quest triggers and Birdeye's patrol.
+- Sniper posts support both SAIN decision signatures. Pest Control accepts regular Scav patrols.
+- Restored the server's Forge ID to `com.chazut.orbit`.
 
 # ORBIT 4.0.0-rc1 for SPT 5 | New factions, padlocks and Labs extractions
 

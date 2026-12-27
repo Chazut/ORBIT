@@ -14,7 +14,7 @@ public static class UpdateNotes
 
     public static readonly Note[] All =
     [
-        new("4.0.0-rc2", "SPT 5.0", "Ghost Mode controls and squad recovery",
+        new("4.0.0-rc2", "SPT 4.1 and 5.0", "Ghost Mode controls, squad extractions and first aid",
         [
             new("Ghost Mode and patrols", [
                 "Choose which bot types can enter Ghost Mode. Existing presets keep their settings.",
@@ -23,10 +23,14 @@ public static class UpdateNotes
             ]),
             new("Squads and looting", [
                 "Squads keep extracting when a member gets out. Airdrop guards check what they can see from their current stance.",
-                "Bots check routes between floors, recover from stalls near doors and can get past the Old Gas rail gate on Customs.",
+                "Bots check routes between floors and give up on loot they cannot reach sooner.",
+                "Bots treat bleeds on blacked-out limbs before surgery and keep their magazines accessible when changing rigs.",
                 "Bots resume interrupted searches after treatment or a busy inventory operation and check carry limits before changing rigs.",
             ]),
-            new("Compatibility", [
+            new("SPT 5.0", [
+                "On Interchange, bots can reach the inside of the 11SR saferoom and the Power Station car.",
+                "On Customs, bots can get past swinging doors in Dorms and the Old Gas rail gate.",
+                "Bots can refill empty spare magazines on patrol and find containers that appear late.",
                 "ORBIT now handles late quest triggers and Birdeye's patrol without patching shared game methods.",
                 "Sniper posts support both SAIN decision signatures. Pest Control accepts regular Scav patrols under the SPT 5 quest rules.",
                 "The server uses the Forge ID com.chazut.orbit again. Update both DLLs together and keep your presets.",

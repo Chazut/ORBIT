@@ -6,18 +6,18 @@
 
 ORBIT gives the bots something to do. PMCs go after quests, loot, rush spawns and bosses, camp extracts, hunt airdrops and leave when they've got what they came for. Scavs roam and loot. Ghost Mode puts bots that are far away from you into a much cheaper simulation, so the raid carries on around you without eating your fps.
 
-Both targets build from this source tree. [Fums](https://github.com/MrFums) ported ORBIT to SPT 5 and tested the original release candidate. See the [build and test guide](TESTING.md) and the [SPT 5 changelog](CHANGELOG.md).
+Both targets build from this source tree. [Fums](https://github.com/MrFums) ported ORBIT to SPT 5 and tested the original release candidate. See the [build and test guide](TESTING.md) and the [changelog](CHANGELOG.md).
 
 ## Installing
 
 Choose the package for your SPT installation. Keep the client and server on the same build.
 
-- **SPT 4.1** uses the Mono client. See the [4.1 installation and compatibility notes](README-4.1.md).
+- **SPT 4.1** requires BigBrain, Waypoints and SAIN. See the [4.1 installation and compatibility notes](README-4.1.md).
 - **SPT 5.0** uses the IL2CPP client. Install [BigBrain](https://sp-mod.com/mod/902/bigbrain) 2.0.0 and [Pathing Fixes](https://github.com/MrFums/PathingFixes-SPT5).
 
 Extract the matching ORBIT package into your SPT folder with the game and server closed.
 
-SAIN is optional. Without it, bots fight with the game's own AI. If you do use it, turn SAIN's extraction off so the two don't fight over who leaves.
+On SPT 5, SAIN is optional. Without it, bots fight with the game's own AI. On either version, turn off extraction in SAIN so ORBIT can handle it.
 
 For Fika, build with a matching Fika installation so ORBIT can embed its integration. A solo build leaves it out. Use the same Fika-enabled build on all clients and the headless host. Remove any standalone Orbit.Fika.dll from an older setup. Co-op testing is still pending.
 
