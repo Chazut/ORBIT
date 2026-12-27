@@ -67,7 +67,7 @@ public class OrbitManager
 
     private const float EmergencyExtractExfilProximitySqr = 12f * 12f;
     private const float EmergencyExtractStuckMoveRadiusSqr = 2f * 2f;
-    // Kept above GotoObjectiveStrategy.EmergencyBleedStoppedSeconds (12s) so a bot that recovers can be cancelled
+    // Kept above the 12s stability window in EmergencyRecovery so a bot that recovers can be cancelled
     // and rejoin its squad before this fires, instead of being force-despawned just for bleeding near an exfil.
     private const float EmergencyExtractStuckSeconds = 14f;
     private readonly List<Agent> _emergencyExtractDespawn = new();

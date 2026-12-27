@@ -493,7 +493,7 @@ public class OrbitBrainLayer : CustomLayer
         }
         var timeSinceSainCombatEnded = _sainCombatActive ? 0f : Time.time - _sainCombatEndedAt;
         var medicineUsing = BotOwner.Medecine?.Using == true;
-        var medicalHands = BotOwner.GetPlayer?.HandsController is IMedsController;
+        var medicalHands = PatrolMedicalCare.HasMedicalHands(BotOwner.GetPlayer);
         _agent.PatrolCare.ObserveHands(medicineUsing, medicalHands);
         var underFire = BotOwner.Memory.IsUnderFire;
         var active = OrbitControlPolicy.CanTakeControl(false, _sainCombatActive, underFire,

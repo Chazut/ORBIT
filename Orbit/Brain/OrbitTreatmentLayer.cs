@@ -12,7 +12,7 @@ internal class OrbitTreatmentLayer(BotOwner bot, int priority) : CustomLayer(bot
     public override string GetName() => "ORBIT : Treatment";
 
     public override bool IsActive()
-        => (BotOwner.Medecine?.Using == true || BotOwner.GetPlayer?.HandsController is IMedsController)
+        => (BotOwner.Medecine?.Using == true || PatrolMedicalCare.HasMedicalHands(BotOwner.GetPlayer))
             && (Plugin.TacticalHandoff.For(BotOwner.ProfileId) & Orbit.Interop.HandoffCapabilities.Treatment) != 0
             && BypassGate.IsManaged(BotOwner, _brain);
 

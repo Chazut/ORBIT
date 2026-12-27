@@ -83,8 +83,10 @@ namespace EFT
         public EBodyPart _bodyPartToHeal;
         public int Calls;
         public void TryApplyToCurrentPart(Il2CppSystem.Nullable<int> seed) { ArgumentNullException.ThrowIfNull(seed); Calls++; Using = true; }
+        public void TryApplyToCurrentPart() { Calls++; Using = true; }
         public void ApplyToCurrentPart() { Calls++; Using = true; }
         public void TryApply(bool force, Il2CppSystem.Nullable<int> seed) { ArgumentNullException.ThrowIfNull(seed); Calls++; Using = true; }
+        public void TryApply() { Calls++; Using = true; }
     }
     public class Node
     {
@@ -118,6 +120,7 @@ namespace Orbit.Entities
     public enum MovementStatus { Moving, Stopped, Failed }
     public class Movement { public int PathRevision; public MovementStatus Status; }
     public class Agent { public bool IsActive=true, IsDormant, SoloExtractIsEmergency;
+        public float EmergencyHpLow, EmergencyHpLowTime;
         public UnityEngine.Vector3 Position;
         public Movement Movement = new();
         internal Orbit.Brain.PatrolMedicalCare PatrolCare = new(); public Bot Bot=new(); public Player Player=new(); public Objective Objective=new(); public Grenades GrenadeInterruptions; public Loot LootHandler; }
@@ -126,7 +129,7 @@ namespace Orbit.Looting { internal static class MedicalLootReserve { internal st
 namespace Orbit.Systems { internal static class GhostBodyTransition { internal static bool Busy(Player _) => false; } }
 namespace Orbit.Helpers { internal static class InventoryEvents { internal static bool Any(Inventory inv) => inv.HasEvents; } }
 namespace Orbit.Looting { internal static class LootActorGuard { internal static bool IsCurrent(Bot bot, Player p) => bot.BotState == EBotState.Active; } }
-namespace Orbit { internal static class Log { internal static void Debug(string _) { } internal static void Info(string _) { } internal static void Warning(string _) { } } }
+namespace Orbit { internal static class Log { internal static bool DebugEnabled = true; internal static void Debug(string _) { } internal static void Info(string _) { } internal static void Warning(string _) { } } }
 
 namespace Il2CppSystem { public sealed class Nullable<T> where T : struct { } }
 namespace Orbit.Helpers

@@ -201,8 +201,12 @@ internal static class CareScenarios
         world.Add(new(point, CoverCategory.Hard));
         interruptedCare.Check(interrupted, 90);
         interruptedCare.Surgery.Update(interrupted, mover, 90);
-        check(interruptedCare.Surgery.Requested && interrupted.Bot.Medecine.FirstAid.Calls == 0,
-            "multi-effect surgery kit cannot repair a bleeding black limb via mobile first aid");
+        check(!interruptedCare.Surgery.Requested && interrupted.Bot.Medecine.FirstAid.Calls == 0,
+            "multi-effect surgery kit cannot start surgery or mobile first aid during bleeding");
+        interrupted.Player.HealthController.Effects.Clear();
+        interruptedCare.Check(interrupted, 90.5f);
+        interruptedCare.Surgery.Update(interrupted, mover, 90.5f);
+        check(interruptedCare.Surgery.Requested, "surgery resumes after the bleed stops");
         interrupted.Bot.Memory.IsUnderFire = true;
         interruptedCare.Surgery.Update(interrupted, mover, 91);
         check(!interruptedCare.Surgery.Requested && interrupted.Movement.Status == MovementStatus.Stopped
@@ -228,6 +232,16 @@ internal static class CareScenarios
         mobile.PatrolCare.Check(mobile, 111);
         check(mobile.Bot.Medecine.FirstAid.Using && !mobile.PatrolCare.Surgery.Requested,
             "mobile first aid releases the surgery detour instead of stopping at cover during bandaging");
+        var bleeding = new Agent();
+        bleeding.Player.HealthController.Parts[(int)EBodyPart.RightLeg] = (0, 60);
+        bleeding.Player.InventoryController.Items.Add(cms);
+        bleeding.PatrolCare.Check(bleeding, 112);
+        bleeding.PatrolCare.Surgery.Update(bleeding, mover, 112);
+        check(bleeding.PatrolCare.Surgery.Requested, "a surgical approach can begin after blood loss ends");
+        bleeding.Player.HealthController.Effects.Add((typeof(ILightBleeding), EBodyPart.LeftArm));
+        bleeding.PatrolCare.Check(bleeding, 113);
+        check(!bleeding.PatrolCare.Surgery.Requested && bleeding.Bot.Medecine.SurgicalKit.Calls == 0,
+            "a fresh bleed elsewhere cancels an outstanding surgical approach even without a dressing");
         world.Clear();
     }
 }

@@ -24,7 +24,7 @@ Check(inv.Scans == 1 && aid.CurUsingMeds == ifak && aid._bodyPartToHeal == EBody
 h.Parts[(int)EBodyPart.LeftLeg] = (0,65);
 h.Effects.Add((typeof(IHeavyBleeding), EBodyPart.LeftLeg));
 care.Check(a, 30);
-Check(aid.Calls == 2 && aid._bodyPartToHeal == EBodyPart.Head, "do not waste HP kits on a destroyed limb, even when it bleeds");
+Check(aid.Calls == 2 && aid._bodyPartToHeal == EBodyPart.LeftLeg, "use the kit's bleed effect on a destroyed limb before topping up head HP");
 a.Bot.Medecine.Using = true; care.Check(a, 40);
 a.Bot.Medecine.Using = false; a.Bot.Memory.IsUnderFire = true; care.Check(a, 50);
 a.Bot.Memory.IsUnderFire = false; a.LootHandler = new() { LootTaskRunning = true }; care.Check(a, 60);
@@ -72,6 +72,7 @@ Check(Control(0,true) && !Control(14.99f,false) && Control(15,false), "skip grac
 Check(Control(0,true,true) && Control(0,true,fire:true), "declined higher layers hand back despite last tick's combat and under-fire memory");
 Check(!Control(40,true,usingMeds:true) && !Control(40,true,hands:true), "genuine treatment retains the hands");
 CareScenarios.Run(Check);
+BleedingScenarios.Run(Check);
 var old = PatrolHandoff.Bind(false, typeof(string));
 Check(!old.Installed && old.For("p") == HandoffCapabilities.None, "older SAIN retains vanilla handoff");
 var native = PatrolHandoff.Bind(false, typeof(NativePatrolApi));

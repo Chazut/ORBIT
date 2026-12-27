@@ -183,8 +183,7 @@ public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskSc
 
     /// <summary>
     /// HP-trend emergency-extract state. An HP-triggered solo extract can be cancelled if HP recovers (unlike a
-    /// loot-threshold one): once HP stops hitting new lows (tracked by EmergencyHpLow/EmergencyHpLowTime) and is
-    /// back above the danger floor, the bleed is over and the member rejoins.
+    /// loot-threshold one). Active bleeding resets the stability window even if repeated dressings mask the loss.
     /// </summary>
     public bool SoloExtractIsEmergency;
     public float EmergencyHpLow;

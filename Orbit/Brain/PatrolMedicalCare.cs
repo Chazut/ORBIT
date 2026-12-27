@@ -34,6 +34,7 @@ internal sealed class PatrolMedicalCare
     {
         internal double Hp;
         internal int Effects;
+        internal bool RestoresHp;
         internal float Until;
         internal float Delay;
     }
@@ -45,6 +46,7 @@ internal sealed class PatrolMedicalCare
     private Player.MedsController _idleKit;
     private float _idleSince, _lastIdleCheck;
     private int _returnAttempts;
+    private const int BleedMask = 2 | 4;
 
     private static int Effects(Agent agent, EBodyPart part)
     {
@@ -70,9 +72,12 @@ internal sealed class PatrolMedicalCare
         {
             _failures ??= new FailedCare[Parts.Length];
             ref var failed = ref _failures[_lastIndex];
-            float delay = failed.Hp == hp && failed.Effects == effects && failed.Delay > 0f
-                ? Math.Min(60f, failed.Delay * 2f) : 12f;
-            failed = new FailedCare { Hp = hp, Effects = effects, Until = now + delay, Delay = delay };
+            // A refused kit must not keep another dressing from stopping a bleed.
+            float delay = (effects & BleedMask) != 0 ? 4f
+                : failed.Hp == hp && failed.Effects == effects && failed.Delay > 0f
+                    ? Math.Min(60f, failed.Delay * 2f) : 12f;
+            failed = new FailedCare { Hp = hp, Effects = effects, Until = now + delay, Delay = delay,
+                RestoresHp = _lastAid.MedKitComponent?.HpResourceRate > 0 };
         }
         _lastAid = null;
     }
@@ -97,6 +102,13 @@ internal sealed class PatrolMedicalCare
     internal static bool Ready(Agent agent)
         => agent is { IsActive: true, IsDormant: false } && agent.Player?.HealthController?.IsAlive == true
             && agent.Bot.Settings.FileSettings.Mind.CAN_USE_MEDS && agent.Player.InventoryController != null;
+
+    internal static bool HasMedicalHands(Player player)
+#if SPT5
+        => player?.HandsController?.TryCast<IMedsController>() != null;
+#else
+        => player?.HandsController is IMedsController;
+#endif
 
     // EFT normally restores the previous weapon from the first-aid callback. On Customs
     // the medicine flag cleared but the kit stayed in the hands for several minutes.
@@ -167,7 +179,7 @@ internal sealed class PatrolMedicalCare
             || (agent.LootHandler != null ? !agent.LootHandler.CanEnterGhost : GhostBodyTransition.Busy(player))
             || player.HandsController.IsHandsProcessing() || player.InventoryController.IsInventoryBlocked()
             || InventoryEvents.Any(player.InventoryController);
-        if (busy || player.HandsController is IMedsController)
+        if (busy || HasMedicalHands(player))
         {
 #if SPT5
             if (!busy && _pendingAid && OwnsTreatment && player.HandsController?.TryCast<Player.MedsController>() is { } hands)
@@ -176,14 +188,18 @@ internal sealed class PatrolMedicalCare
 #endif
                 CheckWeaponReturn(agent, hands, now);
             else _idleKit = null;
-            if (activeBleed) ReportBleed(agent, now, "waiting for safe, free hands");
+            if (activeBleed)
+            {
+                FollowUp = true;
+                ReportBleed(agent, now, "waiting for safe, free hands");
+            }
             return;
         }
 
         _idleKit = null;
         if (_pendingAid) ObserveResult(agent, now);
-        FollowUp = false;
         bool canUseFirstAid = med.FirstAid.CanUseByTime();
+        FollowUp = activeBleed && !canUseFirstAid;
         Need best = Need.None;
         double bestHp = -1;
         Meds selected = null;
@@ -204,12 +220,19 @@ internal sealed class PatrolMedicalCare
                 bool light = health.FindActiveEffect<ILightBleeding>(part) != null;
                 bool fracture = health.FindActiveEffect<IFracture>(part) != null;
                 if (_repairedPart == part && (destroyed || missing <= 0)) _repairedPart = null;
+                bool? skipFailedKit = null;
                 if (_failures != null)
                 {
                     ref var failed = ref _failures[index];
-                    if (heavy || light || destroyed || failed.Hp != hp.Current || failed.Effects != (fracture ? 1 : 0))
+                    int effects = (fracture ? 1 : 0) | (light ? 2 : 0) | (heavy ? 4 : 0);
+                    if (failed.Hp != hp.Current || failed.Effects != effects)
                         failed = default;
-                    else if (now < failed.Until) continue;
+                    else if (now < failed.Until)
+                    {
+                        if (!heavy && !light) continue;
+                        skipFailedKit = failed.RestoresHp;
+                        FollowUp = true;
+                    }
                 }
                 wounded |= !destroyed && missing > 0;
                 if (!heavy && !light && !fracture && !destroyed && missing <= 0) continue;
@@ -230,6 +253,7 @@ internal sealed class PatrolMedicalCare
                     if (item is Stimulator) continue; // Do not inject a buff just because a limb is damaged.
 #endif
                     var kit = item.MedKitComponent;
+                    if (skipFailedKit.HasValue && skipFailedKit.Value == (kit?.HpResourceRate > 0)) continue;
                     double available = kit?.HpResource ?? item.StackObjectsCount;
                     if (!(available > 0) || double.IsInfinity(available)) continue;
                     bool isSurgery = item.HealthEffectsComponent.DamageEffects.ContainsKey(EDamageEffectType.DestroyedPart)
@@ -237,11 +261,13 @@ internal sealed class PatrolMedicalCare
                     Need priority = Need.None;
                     if (isSurgery)
                     {
-                        if (now >= med.SurgicalKit._nextPosibleUseTime && Treats(item, EDamageEffectType.DestroyedPart, available))
+                        // Surgery restores one HP. The next bleed tick can immediately destroy the limb again.
+                        if (!activeBleed && now >= med.SurgicalKit._nextPosibleUseTime && Treats(item, EDamageEffectType.DestroyedPart, available))
                             priority = Need.Surgery;
                     }
-                    else if (canUseFirstAid && (!destroyed || !(kit?.HpResourceRate > 0)))
+                    else if (canUseFirstAid && (!destroyed || heavy || light))
                     {
+                        // A destroyed part consumes no HP restoration. EFT can still accept the kit for its bleed effect.
                         double hpSpend = destroyed ? 0 : Math.Min(missing, Math.Max(0, kit?.HpResourceRate ?? 0));
                         if (heavy && Treats(item, EDamageEffectType.HeavyBleeding, available - hpSpend))
                             priority = Need.HeavyBleed;
@@ -255,8 +281,13 @@ internal sealed class PatrolMedicalCare
                     }
                     else if (!destroyed && missing > 0 && kit?.HpResourceRate > 0)
                         FollowUp = true; // Retry the native cooldown without waiting for the next healthy patrol poll.
-                    if (priority < best || priority == Need.None || priority == best && missing <= bestHp
-                        || !health.CanApplyItem(item, part)) continue;
+                    if (priority < best || priority == Need.None || priority == best && missing <= bestHp) continue;
+                    if (!health.CanApplyItem(item, part))
+                    {
+                        if (priority >= Need.LightBleed && Log.DebugEnabled && now >= _nextBleedReport)
+                            ReportBleed(agent, now, $"native refusal for {item.TemplateId} on {part}");
+                        continue;
+                    }
                     if (priority == Need.Surgery)
                     {
                         surgicalKitReady = true;
@@ -353,8 +384,15 @@ internal sealed class PatrolMedicalCare
 
     private void ReportBleed(Agent agent, float now, string reason)
     {
-        if (now < _nextBleedReport) return;
+        if (now < _nextBleedReport || !Log.DebugEnabled) return;
         _nextBleedReport = now + 30f;
+        foreach (var part in Parts)
+        {
+            int effects = Effects(agent, part);
+            if ((effects & BleedMask) == 0) continue;
+            Log.Debug($"{agent} patrol medicine: active bleeding, {reason}, part={part}, effects={effects}, destroyed={agent.Player.HealthController.IsBodyPartDestroyed(part)}");
+            return;
+        }
         Log.Debug($"{agent} patrol medicine: active bleeding, {reason}");
     }
 

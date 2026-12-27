@@ -538,17 +538,13 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
     // HP-trend emergency-extract tuning. Triggers and cancel logic are documented on UpdateEmergencyExtract.
     private const float EmergencyDropWindowSeconds = 8f;
     private const float EmergencyMinDropFraction = 0.12f;
-    private const float EmergencyRecoverFraction = 0.10f;
     private const float EmergencyFallSubWindowSeconds = 2.5f;
-    private const float EmergencyFallEps = 0.01f;
+    private const float EmergencyFallEps = EmergencyRecovery.FallEpsilon;
     // Max gap between HP samples before the rolling buffer is dropped as stale (a SAIN-combat sampling hole
     // otherwise leaves a pre-combat full-HP sample that reads as a fresh bleed).
     private const float EmergencyMaxSampleGapSeconds = 2f;
-    private const float EmergencyStagnantLowFraction = 0.50f;
+    private const float EmergencyStagnantLowFraction = EmergencyRecovery.DangerFloor;
     private const float EmergencyStagnantLowSeconds = 60f;
-    // Bleed-stopped cancel: HP holding (no new low) this long above the danger floor rejoins the squad, even
-    // when a partial heal plateaued just under the +RecoverFraction recover bar that never cancels.
-    private const float EmergencyBleedStoppedSeconds = 12f;
 
     private static bool SuspendSoloObjective(Squad squad)
     {
@@ -591,7 +587,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
     // HP-trend emergency extract, sampled per tick because the BSG Medecine/FirstAid flags didn't reliably
     // catch a bleeding, med-less bot. Two triggers: ACTIVE DECLINE (HP still falling across two consecutive
     // sub-windows — the two-window test rejects a single hit that then stabilised) and STAGNANT LOW. A bot
-    // with meds heals naturally, so recovery cancels the extract and no explicit med check is needed.
+    // receiving first aid can still be bleeding, so check the live effects before cancelling.
     private static void UpdateEmergencyExtract(Agent agent)
     {
         if (!ServerConfig.General.EmergencyExtractEnabled) return;
@@ -600,25 +596,11 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
 
         if (agent.SoloExtractRequested && agent.SoloExtractIsEmergency)
         {
-            // Healed: HP climbed a full RecoverFraction back above its low.
-            if (cur >= agent.EmergencyHpLow + EmergencyRecoverFraction)
-            {
+            var recovery = EmergencyRecovery.Observe(agent, Time.time, cur);
+            if (recovery == RecoveryStatus.Healed)
                 ClearEmergencyExtract(agent, $"HP recovered to {cur:P0}");
-                return;
-            }
-            // Bleed stopped: HP held (no new low) above the danger floor — rejoin instead of running a solo
-            // exfil on stable HP.
-            if (cur > EmergencyStagnantLowFraction
-                && Time.time - agent.EmergencyHpLowTime >= EmergencyBleedStoppedSeconds)
-            {
+            else if (recovery == RecoveryStatus.Stable)
                 ClearEmergencyExtract(agent, $"bleed stopped, HP stable at {cur:P0}");
-                return;
-            }
-            if (cur < agent.EmergencyHpLow - EmergencyFallEps)
-            {
-                agent.EmergencyHpLow = cur;
-                agent.EmergencyHpLowTime = Time.time;
-            }
             return;
         }
 
