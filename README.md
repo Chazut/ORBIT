@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/github/downloads/Chazut/ORBIT/total?style=flat-square&label=DOWNLOADS&color=44cc11" alt="GitHub downloads" />
 </p>
 
-**[Download ORBIT 4.0.0 RC2](https://github.com/Chazut/ORBIT/releases/tag/4.0.0-rc2)** · [All releases](https://github.com/Chazut/ORBIT/releases) · [Changelog](CHANGELOG.md) · [Discord](https://discord.com/channels/875684761291599922/1509314495019745451) · [Report a bug](https://github.com/Chazut/ORBIT/issues)
+[All releases](https://github.com/Chazut/ORBIT/releases) · [Changelog](CHANGELOG.md) · [Discord](https://discord.com/channels/875684761291599922/1509314495019745451) · [Report a bug](https://github.com/Chazut/ORBIT/issues)
 
 ORBIT gives bots something to do between fights. PMCs visit quest locations, rush spawns, hunt bosses, loot, upgrade their gear and extract. Scavs patrol and loot. Ghost Mode keeps distant bots moving while reducing CPU load.
 
