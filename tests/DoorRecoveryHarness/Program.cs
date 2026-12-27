@@ -33,12 +33,17 @@ player.MovementContext.IgnoreInteractionCollision(door.Collider,true);
 player.MovementContext.IgnoreInteractionCollision(null,false);
 var routine=player.MovementContext.Pending;routine.MoveNext();door.DoorState=EDoorState.Open;routine.MoveNext();
 Pair(player,door,false,"baseline: native end undoes open-door policy");system.Dispose();
-SPTushonka.Reflection.Patching.ModulePatch.OnEnable = HarmonyAdapter.Install;
+TestModulePatch.OnEnable = HarmonyAdapter.Install;
 new DoorInteractionCollisionPatch().Enable();
+#if !SPT5
+new DoorInteractionCollisionEndPatch().Enable();
+#endif
 void TickCleanup(float seconds = .56f)
 {
     Time.time += seconds;
+#if SPT5
     DoorCollisionCleanup.Tick();
+#endif
 }
 
 foreach(var state in Enum.GetValues<EDoorState>()){
@@ -47,14 +52,18 @@ foreach(var state in Enum.GetValues<EDoorState>()){
  player.MovementContext.IgnoreInteractionCollision(null,false);routine=player.MovementContext.Pending;
  Check(routine.MoveNext()&&Equals(routine.Current,"half second"),"original coroutine yield preserved");
  door.DoorState=state;Check(!routine.MoveNext(),"original coroutine completes");
+#if SPT5
  TickCleanup(.5f);
  Pair(player,door,false,"no reconcile ahead of native cleanup "+state);
  TickCleanup(.06f);
+#endif
  Pair(player,door,state is EDoorState.Interacting or EDoorState.Open,"current state after native end "+state);
  Check(!Physics.GetIgnoreCollision(player.CharacterController.Collider,furniture)&&!Physics.GetIgnoreCollision(player.POM.Collider,furniture),"other colliders remain native");
+#if SPT5
  Physics.IgnoreCollision(player.POM.Collider,door.Collider,false);
  TickCleanup(.26f);
  Pair(player,door,state is EDoorState.Interacting or EDoorState.Open,"second scheduled pass "+state);
+#endif
  system.Dispose();Check(door.Subscribers==0,"raid disposal removes subscriptions");
 }
 
@@ -85,7 +94,11 @@ foreach(var state in new[]{EPlayerState.DoorInteraction,EPlayerState.BreachDoor}
  Check(movement.Guard(agent),"guard "+state);Check(agent.Stuck.Soft.Timer==0&&agent.Stuck.Hard.Timer==0&&agent.Stuck.IdleRescueSince<0&&agent.Stuck.SpawnIslandDisconnectedSince<0,"all counters reset");
  Time.time=15.99f;Check(movement.Guard(agent),"wait has not expired");Time.time=16;Check(!movement.Guard(agent),"bounded timeout resumes recovery");
  Time.time=50;agent.Movement.DoorInteractHoldUntil=100;Check(!movement.Guard(agent),"renewed native/hold request cannot renew exhausted lease");
+#if SPT5
  Check(agent.Player.MovementContext.Stops==1,"one native interaction cancellation per timeout");
+#else
+ Check(agent.Player.MovementContext.Stops==0,"managed recovery does not cancel native interactions");
+#endif
  agent.Player.CurrentManagedState.Name=EPlayerState.None;agent.Movement.DoorInteractHoldUntil=-1;Time.time=51;Check(!movement.Guard(agent),"clear once");
  Time.time=51.1f;agent.Player.CurrentManagedState.Name=state;Check(!movement.Guard(agent),"one transient clear does not rearm stalled state");
  agent.Player.CurrentManagedState.Name=EPlayerState.None;Time.time=52;movement.Guard(agent);Time.time=52.6f;movement.Guard(agent);agent.Player.CurrentManagedState.Name=state;Time.time=53;Check(movement.Guard(agent),"later separate interaction rearms");
@@ -115,9 +128,16 @@ door=MakeDoor(EDoorState.Open);system=Scene(door);agent=new();agent.Player.Posit
 Check(Log.Lines.Any(x=>x.Contains("action=timeout")),"timeout diagnostic exists");Check(Log.Lines.Any(x=>x.Contains("action=deferred")),"occupied diagnostic exists");
 Console.WriteLine($"PASS {checks} issue22 production collision, Harmony, bounded recovery and occupied-door checks");
 
-var interopPath = "BepInEx/interop/Assembly-CSharp.dll";
-var live = Path.Combine(Environment.GetEnvironmentVariable("ORBIT_SPT_ROOT") ?? OrbitTestPaths.Spt(""), interopPath);
-var frozen = OrbitTestPaths.Repo("refs/5.0/" + interopPath);
+#if SPT5
+const string version="5.0", clientPath="BepInEx/interop/Assembly-CSharp.dll";
+#else
+const string version="4.1", clientPath="EscapeFromTarkov_Data/Managed/Assembly-CSharp.dll";
+#endif
+var root = Environment.GetEnvironmentVariable("ORBIT_SPT_ROOT")
+    ?? Environment.GetEnvironmentVariable("SPT_ROOT") ?? Environment.GetEnvironmentVariable("SPTPath")
+    ?? AppContext.GetData("Orbit.TestRoot") as string ?? OrbitTestPaths.Spt("");
+var live = Path.Combine(root,clientPath);
+var frozen = OrbitTestPaths.Repo("refs/" + version + "/" + clientPath);
 int contractStart = checks;
 void CheckClientHooks(string file)
 {
@@ -126,16 +146,26 @@ void CheckClientHooks(string file)
     var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
     var type = metadata.TypeDefinitions.Select(h => metadata.GetTypeDefinition(h)).Single(t =>
         metadata.GetString(t.Name) == "MovementContext" && metadata.GetString(t.Namespace) == "EFT");
+#if SPT5
     var colliders = type.GetProperties().Select(h => metadata.GetPropertyDefinition(h))
         .Single(p => metadata.GetString(p.Name) == "_coroutineColliders");
     Check(!colliders.GetAccessors().Getter.IsNil, "readable IL2CPP collider array: " + file);
+#else
+    Check(type.GetFields().Any(h => metadata.GetString(metadata.GetFieldDefinition(h).Name) == "_coroutineColliders"),
+        "managed collider field: " + file);
+#endif
     var methods = type.GetMethods().Select(h => metadata.GetMethodDefinition(h)).ToArray();
     var cleanup = methods.Single(m => metadata.GetString(m.Name) == "IgnoreInteractionCollision");
     Check(cleanup.GetParameters().Select(h => metadata.GetString(metadata.GetParameter(h).Name)).Contains("ignore"),
         "actual Harmony named parameter matches: " + file);
+#if SPT5
     Check(methods.Any(m => metadata.GetString(m.Name) == "StopAnyInteractions" && m.GetParameters().Count == 0),
         "native timeout cancellation available: " + file);
+#else
+    Check(methods.Any(m => metadata.GetString(m.Name) == "UnignoreCollision"),
+        "managed cleanup coroutine available: " + file);
+#endif
 }
 CheckClientHooks(live);
 if (File.Exists(frozen) && Path.GetFullPath(live) != Path.GetFullPath(frozen)) CheckClientHooks(frozen);
-Console.WriteLine($"PASS {checks-contractStart} SPT 5 client hook contract checks");
+Console.WriteLine($"PASS {checks-contractStart} SPT {version} client hook contract checks");

@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using Orbit;
 using Orbit.Entities;
@@ -62,6 +63,7 @@ static class Program
     {
         var(action,bot)=Guard();Next(action);var job=bot.Guard.AreaSweepJob;
         Check(job!=null,"sweep scheduled");
+#if SPT5
         Check(JobHandle.Flushes==0 && JobHandle.Jobs.Count==0,"SPT 5 never schedules native jobs");
         Check(job.Handle.IsCompleted && Physics.Rays==job.Count,"SPT 5 casts every ray at submission");
         var rays=Physics.Rays;
@@ -92,6 +94,36 @@ static class Program
 
         (action,bot)=Guard(true);rays=Physics.Rays;Next(action);
         Check(bot.Guard.Status==GuardStatus.Watch&&Physics.Rays==rays,"Ghost guard does no physics sweep");action.Dispose();
+#else
+        Check(JobHandle.Flushes>0,"scheduled jobs flushed without a blocking Complete");var allocated=Allocations.Total;
+        for(int i=0;i<10;i++)Next(action);
+        Check(job.Handle.State.Completes==0&&bot.Guard.Status==GuardStatus.Sweep,"pending result never forces completion beyond four frames");
+        job.Handle.State.Done=true;Next(action);
+        Check(bot.Guard.Status==GuardStatus.Watch&&bot.Guard.AreaSweepJob==null,"completed result consumed");
+        Check(bot.Guard.WatchDirections.Count==5,"watch directions retained");
+        bot.Guard.Status=GuardStatus.Moving;Next(action);
+        Check(Allocations.Total==allocated,"buffers reused across sweeps");
+        Check(ReferenceEquals(job,bot.Guard.AreaSweepJob),"same safe completed slot reused");
+        var pending=bot.Guard.AreaSweepJob;action.Stop(bot);
+        Check(bot.Guard.AreaSweepJob==null&&pending.Retired,"combat removes bot lease immediately");
+        Next(action);Check(pending.Handle.State.Completes==0,"inactive guard cleanup does not block");
+        pending.Handle.State.Done=true;Next(action);
+        Check(!pending.InUse&&pending.Handle.State.Completes==1,"retired job reclaimed without active guards");
+        action.Dispose();action.Dispose();Next(action);
+        Check(Allocations.Live==0,"idempotent raid teardown");
+
+        (action,bot)=Guard();Next(action);job=bot.Guard.AreaSweepJob;bot.Objective.Location=null;Next(action);
+        Check(bot.Guard.AreaSweepJob==null&&job.Retired&&bot.Guard.Status==GuardStatus.Moving,"lost objective retires pending work");
+        bot.Objective.Location=new();Next(action);Next(action);var replacement=bot.Guard.AreaSweepJob;
+        Check(replacement!=null&&!ReferenceEquals(job,replacement),"restored objective never reuses pending storage");
+        job.Handle.State.Done=true;Next(action);
+        Check(bot.Guard.WatchDirections.Count==0,"retired result not delivered to current objective");
+        JobHandle.AllowBlocking=true;action.Dispose();JobHandle.AllowBlocking=false;
+        Check(job.Handle.State.Done&&replacement.Handle.State.Done&&Allocations.Live==0,"raid teardown completes outstanding leases");
+
+        (action,bot)=Guard(true);allocated=Allocations.Total;Next(action);
+        Check(bot.Guard.Status==GuardStatus.Watch&&Allocations.Total==allocated,"Ghost guard does no physics sweep");action.Dispose();
+#endif
     }
     static void PoolLimits()
     {
@@ -103,6 +135,7 @@ static class Program
             Check(pool.Submit(new(),directions,1)==null,"per-frame submission limit");
         }
         Time.frameCount++;Check(pool.Submit(new(),directions,1)==null,"bounded outstanding job count");
+#if SPT5
         Check(jobs.Select(j=>j.Hits).Distinct().Count()==32,"leases own independent hit buffers");
         Check(jobs.Select(j=>j.Directions).Distinct().Count()==32,"leases own independent direction buffers");
         Check(Physics.Rays-rays==8*4*25,"the cap prevents excess raycasts");
@@ -127,6 +160,22 @@ static class Program
         Check(ReferenceEquals(seed,recovered),"failed submission leaves reusable buffers");
         failurePool.Dispose();
         Check(!recovered.InUse&&Allocations.Total==0&&JobHandle.Jobs.Count==0,"failure recovery does not allocate native storage");
+#else
+        Check(Allocations.Live==64,"32 pairs maximum");
+        foreach(var j in jobs)pool.Retire(j);
+        for(int i=0;i<12;i++)pool.Poll();Check(jobs.All(j=>j.Handle.State.Completes==0),"full retired pool does not block");
+        jobs[3].Handle.State.Done=true;pool.Poll();var total=Allocations.Total;
+        var reused=pool.Submit(new(),directions,1);Check(ReferenceEquals(reused,jobs[3])&&Allocations.Total==total,"only completed retired lease reusable");
+        foreach(var j in jobs)j.Handle.State.Done=true;pool.Poll();
+        reused.Handle.Complete();pool.Release(reused);pool.Dispose();Check(Allocations.Live==0,"bounded pool released");
+        using var failurePool=new AreaSweepPool();Time.frameCount++;
+        Allocations.FailNext=true;try{failurePool.Submit(new(),directions,1);throw new Exception("expected allocation failure");}catch(Exception e) when(e.Message=="allocation failed"){}
+        Check(Allocations.Live==0,"allocation failure leaks nothing");
+        RaycastCommand.FailSchedule=true;try{failurePool.Submit(new(),directions,1);throw new Exception("expected scheduling failure");}catch(InvalidOperationException){}finally{RaycastCommand.FailSchedule=false;}
+        total=Allocations.Total;var recovered=failurePool.Submit(new(),directions,1);
+        Check(recovered!=null&&Allocations.Total==total,"failed schedule leaves reusable buffers");
+        recovered.Handle.State.Done=true;failurePool.Dispose();Check(Allocations.Live==0,"failed scheduling storage disposed");
+#endif
     }
     static void Timings()
     {

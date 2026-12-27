@@ -3,7 +3,11 @@ using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
+#if SPT5
 using SPTushonka.Reflection.Patching;
+#else
+using SPT.Reflection.Patching;
+#endif
 using UnityEngine;
 
 namespace UnityEngine {
@@ -24,9 +28,9 @@ internal static class HarmonyAdapter
     {
         var type = patch.GetType();
         var methods = type.GetMethods(BindingFlags.Static | BindingFlags.Public);
-        var pre = methods.Single(m => m.IsDefined(typeof(PatchPrefixAttribute)));
+        var pre = methods.SingleOrDefault(m => m.IsDefined(typeof(PatchPrefixAttribute)));
         var post = methods.Single(m => m.IsDefined(typeof(PatchPostfixAttribute)));
-        new Harmony(type.FullName).Patch(patch.TargetForTests(), new HarmonyMethod(pre), new HarmonyMethod(post));
+        new Harmony(type.FullName).Patch(patch.TargetForTests(), pre == null ? null : new HarmonyMethod(pre), new HarmonyMethod(post));
     }
 }
 namespace EFT {
@@ -38,7 +42,13 @@ namespace EFT {
  public class Health {public bool IsAlive=true;}
  public class Player {public Controller CharacterController;public Pom POM;public MovementContext MovementContext;public State CurrentManagedState=new();public Health HealthController=new();public Vector3 Position;public bool Execute=true;public Player(){MovementContext=new();CharacterController=MovementContext.CharacterController;POM=MovementContext.POM;}public void ExecuteInteraction(Interactive.Door d,EInteractionType type){if(!Execute)return;d.DoorState=type==EInteractionType.Open?Interactive.EDoorState.Interacting:Interactive.EDoorState.Shut;}}
  public class MovementContext {
-  public Controller CharacterController=new();public Pom POM=new();public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Collider> _coroutineColliders { get; set; } = Array.Empty<Collider>();private readonly HashSet<Collider> _ignoredColliders=new();public IEnumerator Pending;public int Added, Stops;public void StopAnyInteractions()=>Stops++;public void ResetCanUsePropState(){}
+  public Controller CharacterController=new();public Pom POM=new();
+#if SPT5
+  public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Collider> _coroutineColliders { get; set; } = Array.Empty<Collider>();
+#else
+  private Collider[] _coroutineColliders = Array.Empty<Collider>();
+#endif
+  private readonly HashSet<Collider> _ignoredColliders=new();public IEnumerator Pending;public int Added, Stops;public void StopAnyInteractions()=>Stops++;public void ResetCanUsePropState(){}
   [MethodImpl(MethodImplOptions.NoInlining)] public void IgnoreInteractionCollision(Collider c2,bool ignore){if(ignore&&c2!=null){Added++;_ignoredColliders.Add(c2);Physics.IgnoreCollision(POM.Collider,c2);PhysicsExtensions.IgnoreCollision(CharacterController.GetCollider(),c2);return;}foreach(var c in _coroutineColliders){Physics.IgnoreCollision(POM.Collider,c,false);PhysicsExtensions.IgnoreCollision(CharacterController.GetCollider(),c,false);}_coroutineColliders=_ignoredColliders.ToArray();_ignoredColliders.Clear();Pending=UnignoreCollision();}
   [MethodImpl(MethodImplOptions.NoInlining)] public IEnumerator UnignoreCollision(){yield return "half second";foreach(var c in _coroutineColliders){Physics.IgnoreCollision(POM.Collider,c,false);PhysicsExtensions.IgnoreCollision(CharacterController.GetCollider(),c,false);}}
  }
