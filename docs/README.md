@@ -4,7 +4,7 @@
 
 **Objective-driven Raid Bot Intelligence Tactics** gives bots plans for their raid: travel as a squad, search useful places, loot, upgrade equipment and leave through an extract. Ghost Mode keeps distant activity running while reducing the cost of the bots' physical simulation.
 
-This guide covers **ORBIT for SPT 5, version 1.0.0**. It is based on [Chazut's ORBIT wiki](https://github.com/Chazut/ORBIT/wiki) and changed wherever the 5.0 version works differently. If you play on SPT 4.1, use Chazut's wiki instead.
+This guide covers **SPT 5**. For **SPT 4.1**, see the [ORBIT wiki](https://github.com/Chazut/ORBIT/wiki). Both versions share [one repository](https://github.com/Chazut/ORBIT) and [one issue tracker](https://github.com/Chazut/ORBIT/issues).
 
 ## Start here
 
@@ -67,11 +67,11 @@ The full list is in the [changelog](../CHANGELOG.md).
 
 ## Project links
 
-- [GitHub repository](https://github.com/MrFums/ORBIT-for-SPT-5)
-- [Releases](https://github.com/MrFums/ORBIT-for-SPT-5/releases)
-- [Issues](https://github.com/MrFums/ORBIT-for-SPT-5/issues), for anything on SPT 5.0
+- [ORBIT downloads for SPT 4.1 and 5.0](https://github.com/Chazut/ORBIT/releases)
+- [Report a bug](https://github.com/Chazut/ORBIT/issues) · [How to collect a debug ZIP](Debug-reports-and-Raid-Review.md)
+- [ORBIT on Discord](https://discord.com/channels/875684761291599922/1509314495019745451)
+- [Contribute to ORBIT](../contribution-rules.md)
 - [Pathing Fixes](https://github.com/MrFums/PathingFixes-SPT5)
-- [Chazut's ORBIT for SPT 4.1](https://github.com/Chazut/ORBIT)
 - [About ORBIT, project history and credits](About-ORBIT.md)
 - [License](../LICENSE)
 

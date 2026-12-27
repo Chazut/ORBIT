@@ -8,7 +8,7 @@ ORBIT can create a ZIP containing its diagnostics and available context for the 
 2. For frame-time problems, also turn **Performance logging ON** before the raid. It works even with Quiet ON for a performance-only test.
 3. Reproduce the problem and note the bot name, map and approximate raid time.
 4. Press **Create debug ZIP** in F12. Wait for the status to finish, then use **Open debug folder**.
-5. Attach the ZIP to a [new issue](https://github.com/MrFums/ORBIT-for-SPT-5/issues) with a short description and the relevant mod versions. Report 5.0 problems there, not to Chazut.
+5. Attach the ZIP to an [ORBIT issue](https://github.com/Chazut/ORBIT/issues). Use the same tracker for SPT 4.1 and 5.0. Include what happened and which versions of SPT, ORBIT and any related mods you used.
 
 Reports are written under `BepInEx/ORBIT/debug`. Performance journals and captures live under `BepInEx/ORBIT/diagnostics`. Export promptly: the local retained-raid mechanism is not an unlimited history browser.
 

@@ -1,5 +1,7 @@
 # ORBIT on SPT 5.0: changes beyond the port
 
+> These notes document Fums' original SPT 5 port. Since ORBIT 4.0.0 RC2, both versions share [one repository](https://github.com/Chazut/ORBIT). See the [SPT 5 guide](docs/README.md) for current instructions and the [ORBIT issue tracker](https://github.com/Chazut/ORBIT/issues) for support.
+
 The SPT 5.0 port (IL2CPP, BepInEx 6, game 1.3.5) keeps ORBIT's behaviour. These are the changes that go beyond
 making it build and run. Each one is marked `SPT 5.0 port` in the source.
 
@@ -880,8 +882,8 @@ Labs test raids (test headless, 2026-12-15, blackout chance forced to 100% throu
 
 ## Version 1.0.0 (2026-12-15, maintainer's decision)
 
-ORBIT for SPT 5.0 is its own mod on the Forge from now on (Chazut keeps the original at SPT 4.1), so it starts at
-1.0.0 (was 4.0.0): `Plugin.cs` `OrbitVersion`/`ReleaseVersion`, `Orbit.Server/ModMetadata.cs`, `Orbit.Server.csproj`.
+The original SPT 5 port was planned as a separate Forge listing. Its version changed from 4.0.0 to 1.0.0 in
+`Plugin.cs` (`OrbitVersion`/`ReleaseVersion`), `Orbit.Server/ModMetadata.cs` and `Orbit.Server.csproj`.
 GUIDs are unchanged (`com.chazut.orbit`; COMET soft-depends on it). The Updates page keeps Chazut's notes but titles
 them "SPT 4.1 legacy" / "SPT 4.0 legacy"; `UpdateNotes.Note.Legacy` keeps the "Running" chip off Chazut's own 1.0.0.
 Preset and zone exports only record the version, nothing compares it, so the lower number breaks no import.
@@ -1091,7 +1093,7 @@ Chazut's 53 commits since the port's base (48781a8, 2026-12-02) up to f16bee9 (3
   replaced once; moved, disabled and deleted points are respected. The preset library is copied to `library.json.before-map-merge.bak` first.
 - Takeover switches, the hearing options for faction mods, and UNTAR/ISB/Combine as bot types are removed from the config and UI. The client's own
   detection of those mods is untouched and stays idle.
-- Web UI links go to MrFums/ORBIT-5.0.
+- The original Web UI linked to the separate SPT 5 repository.
 - Checked: `LegacyMapsRegression` (157), both real 4.1 configs (every edited point carried over, from the entry that wins), an existing 5.0 config
   on a throwaway server, web pages viewed. Client and server must be updated together.
 
@@ -1099,6 +1101,6 @@ Chazut's 53 commits since the port's base (48781a8, 2026-12-02) up to f16bee9 (3
 
 - `docs/` is Chazut's wiki (33 pages, written for 3.0 beta 9) adapted to 5.0: 3.1 to 3.6 features, 5.0 features, one entry per map, SAIN optional.
   `Settings-reference.md` and `Map-and-rush-catalogue.md` are generated from the real defaults. Update the matching page when a setting changes.
-- The web UI's Guide button opens `docs` on the `main` branch.
+- The Guide button originally opened `docs` on the port's `main` branch.
 - **Rush points checked against the 5.0 server data:** every boss with points spawns on that map. Exception: Sanitar's six resort points on Shoreline. He
   only spawns at the port and greenhouses on 5.0 (4.1 also had the resort). ABPS's default config still uses the resort. Points unchanged for now.

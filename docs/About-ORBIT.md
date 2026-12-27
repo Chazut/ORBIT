@@ -1,6 +1,6 @@
 # About ORBIT
 
-ORBIT is made by [Chazut](https://github.com/Chazut). ORBIT for SPT 5 is their mod moved over to SPT 5.0 by [Fums](https://github.com/MrFums), who looks after this version. Chazut looks after the 4.1 one, so please report 5.0 bugs [here](https://github.com/MrFums/ORBIT-for-SPT-5/issues) and not to them.
+[Chazut](https://github.com/Chazut) created ORBIT and [Fums](https://github.com/MrFums) ported it to SPT 5. They now maintain both SPT versions together. Please [report bugs for either version](https://github.com/Chazut/ORBIT/issues) with your SPT and ORBIT versions.
 
 The 5.0 port was made with AI as well.
 
@@ -49,7 +49,7 @@ That experience changed how I approach sharing my work: check permissions first,
 
 Enjoying ORBIT? [Buy Chazut a coffee](https://ko-fi.com/chazut). Thank you!
 
-Original mod: [source code](https://github.com/Chazut/ORBIT) · [wiki](https://github.com/Chazut/ORBIT/wiki) · [Join the discussion](https://discord.com/channels/875684761291599922/1509314495019745451)
+[Source code](https://github.com/Chazut/ORBIT) · [SPT 4.1 wiki](https://github.com/Chazut/ORBIT/wiki) · [SPT 5 guide](README.md) · [Join the discussion](https://discord.com/channels/875684761291599922/1509314495019745451)
 
 ---
 

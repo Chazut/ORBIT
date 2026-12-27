@@ -6,7 +6,9 @@
 
 ORBIT gives the bots something to do. PMCs go after quests, loot, rush spawns and bosses, camp extracts, hunt airdrops and leave when they've got what they came for. Scavs roam and loot. Ghost Mode puts bots that are far away from you into a much cheaper simulation, so the raid carries on around you without eating your fps.
 
-Both targets build from this source tree. [Fums](https://github.com/MrFums) ported ORBIT to SPT 5 and tested the original release candidate. See the [build and test guide](TESTING.md) and the [changelog](CHANGELOG.md).
+[Chazut](https://github.com/Chazut) and [Fums](https://github.com/MrFums) maintain both versions in this repository. Fums ported ORBIT to SPT 5 and tested the first release candidate.
+
+[Downloads](https://github.com/Chazut/ORBIT/releases) · [Changelog](CHANGELOG.md) · [ORBIT on Discord](https://discord.com/channels/875684761291599922/1509314495019745451) · [Build and test guide](TESTING.md)
 
 Want to help improve ORBIT? See [how to contribute](contribution-rules.md) and the [repository rules](repo-rules.md). New community PRs go to `contributors`.
 
@@ -31,7 +33,7 @@ Your settings, presets and zones carry over. If you had a Customs, Interchange o
 
 ## Settings
 
-See the guides for [4.1](https://github.com/Chazut/ORBIT/wiki) and [5.0](https://github.com/MrFums/ORBIT-for-SPT-5/wiki) for version-specific settings.
+For version-specific settings, see the [SPT 4.1 wiki](https://github.com/Chazut/ORBIT/wiki) or the [SPT 5 guide](docs/README.md).
 
 Everything is in the web page at `https://127.0.0.1:6969/orbit` while the server is running, or press F12 in game and click **Open web config UI**. Most changes apply next raid. The vanilla switches on the Factions page need a game restart.
 
@@ -43,7 +45,7 @@ If you don't want ORBIT touching a faction at all, turn on its Vanilla switch on
 
 ## Reporting a bug
 
-Turn Quiet logging off in F12, play until it happens again, then click **Create debug ZIP** and attach that file to the [issue](https://github.com/Chazut/ORBIT/issues). The map, the bot's name and roughly when it happened help a lot.
+Use the [ORBIT issue tracker](https://github.com/Chazut/ORBIT/issues) for both SPT versions. Include your SPT and ORBIT versions, the map, the bot's name and roughly when it happened. The [debug report guide](docs/Debug-reports-and-Raid-Review.md) explains how to capture a raid and attach the ZIP.
 
 ## Credits
 
