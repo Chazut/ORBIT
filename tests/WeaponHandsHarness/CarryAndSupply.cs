@@ -1,0 +1,71 @@
+using EFT;
+using EFT.InventoryLogic;
+using Orbit.Looting.WeaponSwap;
+
+static class CarryAndSupply
+{
+    internal static async Task Run(Action<bool,string> check)
+    {
+        foreach (var target in new[]{EquipmentSlot.TacticalVest, EquipmentSlot.Backpack})
+        foreach (var scenario in new[]{"success", "no space", "move failure", "cancel", "exchange failure", "return failure", "wrong shape"})
+        {
+            var bot = new BotOwner();
+            var ic = bot.GetPlayer.InventoryController;
+            var equipment = ic.Inventory.Equipment;
+            var current = new CompoundItem(10);
+            var candidate = new CompoundItem(14);
+            var slot = equipment.GetSlot(target);
+            slot.ContainedItem = current;
+            var staging = new CompoundItem(scenario == "no space" ? 4 : 6);
+            equipment.GetSlot(EquipmentSlot.Pockets).ContainedItem = staging;
+            Item[] items = [new Item(), new Magazine(), new Item(), new Ammo(), new Magazine()];
+            foreach (var item in items) current.Grids[0].Add(item);
+            if (scenario == "wrong shape") items[4].Width = 7;
+            if (scenario == "move failure") ic.FailMove = 5;
+            if (scenario == "exchange failure") ic.FailExchange = true;
+            if (scenario == "return failure") ic.FailMove = 8;
+            using var cancel = new CancellationTokenSource();
+            if (scenario == "cancel") ic.OnMove = () => { if (ic.Moves == 4) cancel.Cancel(); };
+            bool swapped = false;
+            try { swapped = await CarryExchange.TrySwapAsync(bot, slot, current, candidate, target, "fixture", cancel.Token); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            check(items.All(i => i.IsChildOf(equipment)), $"all items still owned after {scenario}");
+            check(swapped == (scenario is "success" or "return failure") && slot.ContainedItem == (swapped ? candidate : current),
+                $"correct {target} after {scenario}");
+            if (scenario == "success") check(items.All(i => i.IsChildOf(candidate)), "restored to new equipment");
+        }
+        var b = new BotOwner();
+        var e = b.GetPlayer.Inventory.Equipment;
+        var m4 = new Weapon{AmmoCaliber = "556"};
+        var sks = new Weapon{AmmoCaliber = "762", ReloadMode = Weapon.EReloadMode.InternalMagazine};
+        e.Main.ContainedItem = m4;
+        e.Second.ContainedItem = sks;
+        var secure = new CompoundItem(25);
+        var rig = new CompoundItem(10);
+        e.GetSlot(EquipmentSlot.SecuredContainer).ContainedItem = secure;
+        e.GetSlot(EquipmentSlot.TacticalVest).ContainedItem = rig;
+        secure.Grids[0].Add(new Ammo{Caliber="556",StackObjectsCount=1838});
+        check(!WeaponSupply.CanReload(e, m4) && !WeaponSupply.CanPack(e, m4), "loose stock cannot feed a mounted empty STANAG");
+        check(!WeaponSupply.CanReload(e, sks), "incompatible caliber");
+        rig.Grids[0].Add(new Ammo{Caliber="762", StackObjectsCount=66});
+        check(WeaponSupply.CanReload(e, sks), "fixed SKS accepts loose rounds");
+        check(WeaponSupply.Preferred(e, EquipmentSlot.FirstPrimaryWeapon)==EquipmentSlot.SecondPrimaryWeapon, "draw a reloadable SKS");
+        b.GetPlayer.HandsController = new Player.FirearmController{Item=m4};
+        b.WeaponManager.CurrentWeapon = m4;
+        var selector = b.WeaponManager.Selector;
+        selector.OnDraw = () => { b.GetPlayer.HandsController.Item = sks; b.WeaponManager.CurrentWeapon = sks; };
+        await WeaponSwapper.Finalize(b);
+        check(selector.Requests == 1 && selector.LastSlot == EquipmentSlot.SecondPrimaryWeapon, "dry gun in hands does not block the reserve");
+        var spare = new Magazine();
+        rig.Grids[0].Add(spare);
+        check(WeaponSupply.CanPack(e, m4) && !WeaponSupply.CanReload(e, m4), "empty spare needs packing");
+        spare.Count = 20;
+        check(WeaponSupply.Preferred(e, EquipmentSlot.FirstPrimaryWeapon) == EquipmentSlot.FirstPrimaryWeapon,
+            "loaded spare restores primary");
+        spare.Compatible = false;
+        check(!WeaponSupply.CanReload(e, m4), "incompatible magazine");
+        m4.ChamberAmmoCount = 1;
+        check(WeaponSupply.Preferred(e, EquipmentSlot.FirstPrimaryWeapon) == EquipmentSlot.FirstPrimaryWeapon,
+            "preserve a chambered round");
+    }
+}

@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Orbit/Navigation/LootProximity.cs" />
+    <Compile Include="../../Orbit/Navigation/MemberWaypointRejections.cs" />
     <Compile Include="../../Orbit/Navigation/CorpseApproach.cs" />
     <Compile Include="../../Orbit/Tasks/Actions/CorpseLootRecovery.cs" />
     <Compile Remove="baseline/**/*.cs" />

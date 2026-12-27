@@ -117,7 +117,7 @@ namespace Orbit
 {
     public static class Log
     {
-        public static List<string> Messages=new();
+        public static List<string> Messages=new(); public static bool DebugEnabled => true;
         public static void Info(string s)=>Messages.Add(s);
         public static void Debug(string s)=>Messages.Add(s);
         public static void Warning(string s)=>Messages.Add(s);
@@ -192,7 +192,7 @@ namespace Orbit.Entities
         internal Orbit.Tasks.LootExtractSweep LootExtractSweep;
         internal Queue<Orbit.Systems.UnlockedRoomSearch> UnlockedRooms;
         public float OwnExtractLootThreshold,OwnMiniLootValueThreshold; public string SoloExtractReason;
-        public HashSet<int> ValueSkippedPoiIds=new(); public Vector3 Position;
+        public readonly Orbit.Navigation.MemberWaypointRejections AccessRejectedPoiIds = new(); public HashSet<int> ValueSkippedPoiIds=new(); public Vector3 Position;
         public override string ToString()=>$"Agent(Id: {Id}, BsgId: {Id}, Name: bot{Id})";
     }
     public class Guard { public CoverPoint? CoverPoint; }

@@ -119,20 +119,8 @@ public static class BackpackSwapper
             return Outcome.Skipped;
         }
 
-        // Move items from current bag → candidate bag BEFORE the atomic swap so the bot keeps their carry.
-        // After the Swap, the candidate (now in our Backpack slot) holds our items; the emptied current bag
-        // goes to the candidate's source address (typically the corpse). Leftover value-gated junk inside
-        // the candidate rides along into our inventory — accepted, it came with the bag.
-        // Dry run first: the carry is about to move INTO the candidate, a refused exchange would strand it there.
         if (Refused(bot, candidate, slot)) return Outcome.Skipped;
-        if (!await TransferBackpackContentsAsync(bot, current, candidate, nick, ct))
-        {
-            Log.Info($"BackpackSwap({nick}): SKIP {candidate.LocalizedName()} — could not transfer all items from {current.LocalizedName()}");
-            return Outcome.Skipped;
-        }
-
-        Log.Info($"BackpackSwap({nick}): SWAP {current.LocalizedName()}({currentScore:F1}) → {candidate.LocalizedName()}({candidateScore:F1}, margin {margin:F2})");
-        var ok = await WeaponSwapper.SwapInPlaceAsync(bot, candidate, current, nick, ct);
+        var ok = await CarryExchange.TrySwapAsync(bot, slot, current, candidate, EquipmentSlot.Backpack, nick, ct);
         return ok ? Outcome.Swapped : Outcome.Skipped;
     }
 
@@ -143,61 +131,4 @@ public static class BackpackSwapper
     private static int FreeCells(Item backpack)
         => RigScorer.TotalCells(backpack) - RigScorer.UsedCells(backpack);
 
-    /// <summary>
-    /// Move every item out of <paramref name="oldBag"/>'s grids into <paramref name="newBag"/>'s grids using
-    /// QFAP. Returns false when any item can't be placed — the caller then aborts the swap so nothing is
-    /// lost. Done BEFORE the atomic Swap so the new bag (with the bot's items already inside) ends up in the
-    /// bot's Backpack slot after the exchange.
-    /// </summary>
-    private static async Task<bool> TransferBackpackContentsAsync(BotOwner bot, Item oldBag, Item newBag, string nick, CancellationToken ct)
-    {
-#if SPT5
-        if (oldBag?.TryCast<CompoundItem>() is not { } oldCompound || oldCompound.Grids == null) return true;
-#else
-        if (oldBag is not CompoundItem oldCompound || oldCompound.Grids == null) return true;
-#endif
-        var ic = bot.GetPlayer?.InventoryController;
-        if (ic == null) return false;
-#if SPT5
-        var newGrids = newBag?.TryCast<CompoundItem>() is { } newCompound ? new List<CompoundItem> { newCompound } : null;
-#else
-        var newGrids = newBag is CompoundItem newCompound ? new List<CompoundItem> { newCompound } : null;
-#endif
-        if (newGrids == null) return false;
-
-        var itemsToMove = new List<Item>();
-        for (var g = 0; g < oldCompound.Grids.Length; g++)
-        {
-            var grid = oldCompound.Grids[g];
-            if (grid?.Items == null) continue;
-            foreach (var item in grid.Items)
-                if (item != null) itemsToMove.Add(item);
-        }
-        if (itemsToMove.Count == 0) return true;
-
-        Log.Debug($"BackpackSwap.Transfer({nick}): moving {itemsToMove.Count} item(s) from {oldBag.LocalizedName()} → {newBag.LocalizedName()}");
-        foreach (var item in itemsToMove)
-        {
-            ct.ThrowIfCancellationRequested();
-            var place = ItemManipulator.QuickFindAppropriatePlace(
-#if SPT5
-                item, ic, Il2Cpp.Compounds(newGrids),
-#else
-                item, ic, newGrids,
-#endif
-                ItemManipulator.EMoveItemOrder.Apply, true);
-            if (!place.Succeeded)
-            {
-                Log.Debug($"BackpackSwap.Transfer({nick}): QFAP failed for {item.LocalizedName()} — aborting transfer");
-                return false;
-            }
-            var ok = await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"BackpackTransfer({item.LocalizedName()})", nick, ct);
-            if (!ok)
-            {
-                Log.Debug($"BackpackSwap.Transfer({nick}): network tx failed for {item.LocalizedName()} — aborting transfer");
-                return false;
-            }
-        }
-        return true;
-    }
 }

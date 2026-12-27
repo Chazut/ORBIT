@@ -29,7 +29,7 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
     private const float LootingWatchdogSeconds = 25f;
 
     private readonly Dictionary<int, BotLootState> _states = new();
-    private readonly Dictionary<int, (Waypoint Location, float StartedAt, bool Waiting)> _lootingStartTime = new();
+    private readonly Dictionary<int, (Waypoint Location, float StartedAt, string Reason, float Since)> _lootingStartTime = new();
 
     public override void UpdateScore(int ordinal)
     {
@@ -47,23 +47,31 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
                 continue;
             }
 
-            // A stale medical controller must not keep the whole escort waiting indefinitely.
-            // Give real treatments a longer window, without restarting it on each change of hands.
+            // Keep the full treatment allowance but bound stale inventory events
+            // separately. An active search never enters this pre-start watchdog.
+            var reason = BotLootState.HandsBlocker(agent);
             if (!_lootingStartTime.TryGetValue(agent.Id, out var wait) || wait.Location != agent.Objective.Location)
+                wait = (agent.Objective.Location, now, null, now);
+            if (wait.Reason != reason)
             {
-                _lootingStartTime[agent.Id] = (agent.Objective.Location, now, BotLootState.HandsBusy(agent));
-                continue;
+                if (reason != null && Log.DebugEnabled)
+                    Log.Debug($"LOOT PRESTART: {agent} target={wait.Location?.Id} waiting={reason}");
+                wait.Reason = reason;
+                wait.Since = now;
             }
-            if (!wait.Waiting && BotLootState.HandsBusy(agent))
+            _lootingStartTime[agent.Id] = wait;
+            var age = now - wait.StartedAt;
+            if (reason == null ? now - wait.Since >= LootingWatchdogSeconds :
+                age >= BotLootState.InventoryWaitSeconds ||
+                reason != "medical" && now - wait.Since >= 10f)
             {
-                wait.Waiting = true;
-                _lootingStartTime[agent.Id] = wait;
-            }
-            if (now - wait.StartedAt >= (wait.Waiting ? BotLootState.InventoryWaitSeconds : LootingWatchdogSeconds))
-            {
-                Log.Warning($"{agent} stuck at Status=Looting on {agent.Objective.Location} for {now - wait.StartedAt:F1}s before session start, waitedForHands={wait.Waiting}");
+                Log.Warning($"LOOT PRESTART: {agent} releasing {wait.Location} after {age:F1}s waiting={reason ?? "scheduler"}");
                 if (agent.Objective.Location != null)
+                {
+                    if (reason != null && wait.Location.Category == WaypointCategory.Corpse)
+                        agent.AccessRejectedPoiIds.DeferInventory(wait.Location.Id, agent.Position, now);
                     waypointSystem.ReleaseClaim(agent.Objective.Location.Id, agent.Id);
+                }
                 agent.Objective.Status = ObjectiveStatus.Failed;
                 _lootingStartTime.Remove(agent.Id);
                 agent.TaskScores[ordinal] = 0f;
@@ -1027,16 +1035,24 @@ internal class BotLootState
 
     // Layer changes can clear patrol ownership before EFT has put the kit away.
     internal static bool TreatmentActive(Agent agent) => agent.PatrolCare.OwnsTreatment
-        || !agent.IsDormant && (agent.Bot?.Medecine?.Using == true || agent.Player?.HandsController is EFT.IMedsController);
+        || !agent.IsDormant && (agent.Bot?.Medecine?.Using == true
+#if SPT5
+            || agent.Player?.HandsController?.TryCast<EFT.IMedsController>() != null);
+#else
+            || agent.Player?.HandsController is EFT.IMedsController);
+#endif
 
-    // The native first-aid flag and hands can clear before the equip transaction.
-    // Wait outside the session so those frames cost neither a retry nor a posture change.
-    internal static bool HandsBusy(Agent agent)
+    internal static string HandsBlocker(Agent agent)
     {
+        if (TreatmentActive(agent)) return "medical";
+        if (agent.LootHandler?.TransferPending == true) return "network-transfer";
         var inventory = agent.Player?.InventoryController;
-        return TreatmentActive(agent) || agent.LootHandler?.TransferPending == true
-            || inventory == null || inventory.IsInventoryBlocked() || InventoryEvents.Any(inventory);
+        if (inventory == null) return "missing-inventory";
+        if (inventory.IsInventoryBlocked()) return "blocked-inventory";
+        return InventoryEvents.Any(inventory) ? "inventory-events" : null;
     }
+
+    internal static bool HandsBusy(Agent agent) => HandsBlocker(agent) != null;
 
     internal static bool WaitForHands(Agent agent)
     {

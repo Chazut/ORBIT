@@ -4,9 +4,6 @@ using System.Threading.Tasks;
 using EFT;
 using EFT.InventoryLogic;
 using Orbit.Helpers;
-#if !SPT5
-using System.Linq;
-#endif
 
 namespace Orbit.Looting.WeaponSwap;
 
@@ -53,7 +50,7 @@ public static class RigSwapper
 
         // Capacity guard: never swap into a rig that can't physically hold the bot's current carry — items
         // would be lost in the atomic Swap that follows.
-        var candidateCapacity = RigScorer.TotalCells(candidate);
+        var candidateCapacity = RigScorer.TotalCells(candidate) - RigScorer.UsedCells(candidate);
         var currentUsed = RigScorer.UsedCells(current);
         if (candidateCapacity < currentUsed) return new WouldSwapResult(false, candidateScore);
 
@@ -128,7 +125,7 @@ public static class RigSwapper
             return Outcome.Skipped;
         }
 
-        var candidateCapacity = RigScorer.TotalCells(candidate);
+        var candidateCapacity = RigScorer.TotalCells(candidate) - RigScorer.UsedCells(candidate);
         var currentUsed = RigScorer.UsedCells(current);
         if (candidateCapacity < currentUsed)
         {
@@ -136,114 +133,9 @@ public static class RigSwapper
             return Outcome.Skipped;
         }
 
-        // Move items from current rig → candidate rig BEFORE the atomic swap so the bot keeps their carry.
-        // After the Swap, the candidate (now in our TacticalVest) holds our items; the emptied current rig
-        // goes to the candidate's source address (typically the corpse).
-        // Dry run first: the carry is about to move INTO the candidate, a refused exchange would strand it there.
         if (Refused(bot, candidate, slot)) return Outcome.Skipped;
-        if (!await TransferRigContentsAsync(bot, current, candidate, nick, ct))
-        {
-            Log.Info($"RigSwap({nick}): SKIP {candidate.LocalizedName()} — could not transfer all items from {current.LocalizedName()}");
-            return Outcome.Skipped;
-        }
-
-        Log.Info($"RigSwap({nick}): SWAP {current.LocalizedName()}({currentScore:F1}) → {candidate.LocalizedName()}({candidateScore:F1}, margin {margin:F2})");
-        var ok = await WeaponSwapper.SwapInPlaceAsync(bot, candidate, current, nick, ct);
+        var ok = await CarryExchange.TrySwapAsync(bot, slot, current, candidate, EquipmentSlot.TacticalVest, nick, ct);
         return ok ? Outcome.Swapped : Outcome.Skipped;
     }
 
-    /// <summary>
-    /// Move the carry into the candidate before exchanging the two rigs. Each move
-    /// commits separately, so check the final ownership limits before the first move.
-    /// </summary>
-    private static async Task<bool> TransferRigContentsAsync(BotOwner bot, Item oldRig, Item newRig, string nick, CancellationToken ct)
-    {
-#if SPT5
-        if (oldRig?.TryCast<CompoundItem>() is not { } oldCompound || oldCompound.Grids == null) return true;
-#else
-        if (oldRig is not CompoundItem oldCompound || oldCompound.Grids == null) return true;
-#endif
-        var ic = bot.GetPlayer?.InventoryController;
-        if (ic == null) return false;
-#if SPT5
-        var newGrids = newRig?.TryCast<CompoundItem>() is { } newCompound ? new List<CompoundItem> { newCompound } : null;
-#else
-        var newGrids = newRig is CompoundItem newCompound ? new List<CompoundItem> { newCompound } : null;
-#endif
-        if (newGrids == null) return false;
-
-        var itemsToMove = new List<Item>();
-        for (var g = 0; g < oldCompound.Grids.Length; g++)
-        {
-            var grid = oldCompound.Grids[g];
-            if (grid?.Items == null) continue;
-            foreach (var item in grid.Items)
-                if (item != null) itemsToMove.Add(item);
-        }
-        if (itemsToMove.Count == 0) return true;
-
-        // The dry run sees the incoming rig before it contains the bot's gear.
-        // Check only restricted types in the carry. An unrelated over-limit stack
-        // elsewhere in the inventory must not prevent a legal upgrade.
-#if SPT5
-        var limited = new HashSet<string>();
-#else
-        var limited = new HashSet<MongoID>();
-#endif
-        foreach (var item in oldRig.GetAllItems())
-        {
-#if SPT5
-            if (!Same.Ref(item, oldRig) && ic.IsLimitedAtAddress(item, null, out _))
-#else
-            if (!ReferenceEquals(item, oldRig) && ic.IsLimitedAtAddress(item, null, out _))
-#endif
-                limited.Add(item.TemplateId);
-        }
-        if (limited.Count != 0)
-        {
-            // EFT checks the first address of each type. List owned gear first
-            // while it is still equipped, then add the contents of the incoming rig.
-#if SPT5
-            var projected = new List<Item>();
-            foreach (var item in ic.Inventory.Equipment.GetAllItems())
-                if (!Same.Ref(item, oldRig) && limited.Contains(item.TemplateId)) projected.Add(item);
-            foreach (var item in newRig.GetAllItems())
-                if (limited.Contains(item.TemplateId)) projected.Add(item);
-            if (!ic.CheckOverLimit(Il2Cpp.Enumerable(projected), null, false, out _))
-#else
-            var projected = ic.Inventory.Equipment.GetAllItems().Concat(newRig.GetAllItems())
-                .Where(item => !ReferenceEquals(item, oldRig) && limited.Contains(item.TemplateId));
-            if (!ic.CheckOverLimit(projected, null, false, out _))
-#endif
-            {
-                if (Log.DebugEnabled) Log.Debug($"RigSwap({nick}): incoming rig would exceed an item limit; keeping current gear");
-                return false;
-            }
-        }
-
-        Log.Debug($"RigSwap.Transfer({nick}): moving {itemsToMove.Count} item(s) from {oldRig.LocalizedName()} → {newRig.LocalizedName()}");
-        foreach (var item in itemsToMove)
-        {
-            ct.ThrowIfCancellationRequested();
-            var place = ItemManipulator.QuickFindAppropriatePlace(
-#if SPT5
-                item, ic, Il2Cpp.Compounds(newGrids),
-#else
-                item, ic, newGrids,
-#endif
-                ItemManipulator.EMoveItemOrder.Apply, true);
-            if (!place.Succeeded)
-            {
-                Log.Debug($"RigSwap.Transfer({nick}): QFAP failed for {item.LocalizedName()} — aborting transfer");
-                return false;
-            }
-            var ok = await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"RigTransfer({item.LocalizedName()})", nick, ct);
-            if (!ok)
-            {
-                Log.Debug($"RigSwap.Transfer({nick}): network tx failed for {item.LocalizedName()} — aborting transfer");
-                return false;
-            }
-        }
-        return true;
-    }
 }

@@ -1,5 +1,7 @@
 #if SPT5
 using EFT;
+using EFT.InventoryLogic;
+using Orbit.Looting.WeaponSwap;
 using Orbit.Entities;
 using Orbit.Helpers;
 using Orbit.Systems;
@@ -33,7 +35,7 @@ internal static class PatrolReload
             return;
         }
         var hands = player.HandsController;
-        if (hands == null || hands.IsHandsProcessing() || hands is not Player.FirearmController firearm
+        if (hands == null || hands.IsHandsProcessing() || hands.TryCast<Player.FirearmController>() is not { } firearm
             || firearm.IsInReloadOperation() || firearm.IsInInteraction() || firearm.Item.IsUnderBarrelDeviceActive)
         {
             return;
@@ -46,17 +48,34 @@ internal static class PatrolReload
         {
             return;
         }
-        if (weapons.ShootController?.CanStartReload() != true || !reload.CanReload(true, out var found, out var rounds))
+        if (weapons.ShootController?.CanStartReload() != true) return;
+        var canReload = reload.CanReload(true, out var found, out var rounds);
+        bool hasMagazine = found != null && found.Count > (magazine?.Count ?? 0)
+            && WeaponSupply.SpareFor(weapon, found);
+        bool hasLoose = found == null && rounds?.Count > 0 && WeaponSupply.TopLoad(weapon);
+        if (!canReload || !(hasMagazine || hasLoose))
         {
-            return;
-        }
-        // Only swap for a magazine that holds more than the one in the gun.
-        if (found != null && magazine != null && found.Count <= magazine.Count)
-        {
-            return;
-        }
-        if (found == null && (rounds == null || rounds.Count == 0))
-        {
+            if (loaded > 0 || !agent.IsActive || agent.IsDormant) return;
+            var selector = weapons.Selector;
+            if (selector == null || selector.IsChanging || !selector.IsWeaponReady || player.InventoryController.IsChangingWeapon)
+                return;
+            var equipment = player.Inventory.Equipment;
+            var requested = WeaponSupply.Preferred(equipment, selector._mainWeapon);
+            var reserve = WeaponSupply.Gun(equipment, requested);
+            if (reserve != null && !Same.Ref(reserve, weapon)
+                && (WeaponSupply.Loaded(reserve) || WeaponSupply.CanReload(equipment, reserve)))
+            {
+                var accepted = selector.TryChangeToSlot(requested, true, _ => { });
+                if (Log.DebugEnabled) Log.Debug($"PATROL RESERVE: {agent} dry gun, requested={requested} accepted={accepted}");
+                return;
+            }
+            // Let the game consume its own reserve and pack a compatible
+            // spare. No loose stack is ever injected into a mounted STANAG.
+            if (weapon.ReloadMode == Weapon.EReloadMode.ExternalMagazine && WeaponSupply.CanPack(equipment, weapon))
+            {
+                reload.TryFillMagazines();
+                if (Log.DebugEnabled) Log.Debug($"PATROL RESERVE: {agent} requested native packing of empty spare");
+            }
             return;
         }
         bot.ShootData.EndShoot();

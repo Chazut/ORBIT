@@ -2,6 +2,7 @@ using EFT;
 using System.Collections.Generic;
 using EFT.InventoryLogic;
 using UnityEngine;
+using Orbit.Helpers;
 
 namespace Orbit.Looting.WeaponSwap;
 
@@ -98,7 +99,7 @@ public static class WeaponScorer
     public static AmmoSnapshot CollectUsableAmmo(Weapon weapon, IEnumerable<Item> items)
     {
         var caliber = weapon.AmmoCaliber;
-        var magSlot = weapon.GetMagazineSlot();
+        var hasFeed = WeaponSupply.Loaded(weapon) || WeaponSupply.TopLoad(weapon);
         var totalRounds = 0;
         var fallbackPen = 0;
         var fallbackDmg = 0;
@@ -106,14 +107,8 @@ public static class WeaponScorer
         if (items == null)
             return new AmmoSnapshot(0, 0, 0);
 
-        // Walk descends into mag.Cartridges, so every round is yielded as an Ammo. To count each
-        // round exactly once AND only when it's usable (= loose, or sitting in a mag the weapon accepts),
-        // gate on the cartridge's PARENT:
-        //   - parent is a Magazine → only count if that mag fits this weapon's mag slot.
-        //     Rounds locked in incompatible mag types (e.g. AK 7.62x39 mag vs SKS) stay invisible — a
-        //     bot can't transfer them mid-combat, so they're not "usable" for this weapon.
-        //   - parent is a grid (ammo box, rig pouch, etc.) → loose ammo, always count.
-        //   - parent is the weapon's chamber → counted as loaded, always count.
+        // Count each stack once, excluding rounds committed to another gun.
+        // An external magazine rifle also needs at least one usable feed.
         foreach (var item in items)
         {
 #if SPT5
@@ -122,13 +117,30 @@ public static class WeaponScorer
             if (item is not Ammo ammo) continue;
 #endif
             if (!string.Equals(ammo.Caliber, caliber, System.StringComparison.OrdinalIgnoreCase)) continue;
-            if (!IsAmmoUsableByWeapon(ammo, magSlot)) continue;
+            var parent = ammo.Parent?.Container?.ParentItem;
+#if SPT5
+            var magazine = parent?.TryCast<Magazine>();
+            var ownerGun = (magazine == null ? parent : magazine.Parent?.Container?.ParentItem)?.TryCast<Weapon>();
+            if (ownerGun != null && !Same.Ref(ownerGun, weapon)) continue;
+#else
+            var magazine = parent as Magazine;
+            var ownerGun = (magazine == null ? parent : magazine.Parent?.Container?.ParentItem) as Weapon;
+            if (ownerGun != null && !ReferenceEquals(ownerGun, weapon)) continue;
+#endif
+            if (magazine != null && ownerGun == null)
+            {
+                if (!WeaponSupply.SpareFor(weapon, magazine)) continue;
+                hasFeed = true;
+            }
+            if (!WeaponSupply.Accepts(weapon, ammo)) continue;
             totalRounds += ammo.StackObjectsCount;
             // Track best pen/dmg across the pool as a fallback only — used when the weapon's currently
             // loaded mag is empty (rare). The bot's actual first-mag firing quality comes from the loaded
             // ammo below.
             ConsiderAmmoQuality(ammo, ref fallbackPen, ref fallbackDmg);
         }
+
+        if (!hasFeed) return default;
 
         // Quality reflects what the bot will actually FIRE first — the round currently loaded in their
         // mag. A bot with 5× M61 (pen 70) + 200× M80 (pen 50) but M80 loaded scores as pen=50, because
@@ -148,26 +160,6 @@ public static class WeaponScorer
         var bestDmg = loadedDmg > 0 ? loadedDmg : fallbackDmg;
 
         return new AmmoSnapshot(totalRounds, bestPen, bestDmg);
-    }
-
-    /// <summary>
-    /// True when <paramref name="ammo"/>'s parent container is either NOT a magazine (loose ammo in a
-    /// grid / chamber / etc.) or IS a magazine that physically fits the weapon's mag slot. Rounds locked
-    /// inside an incompatible mag type that happens to share the caliber are NOT usable — the bot has no
-    /// reload-from-other-mag flow in combat — and must be filtered out so the score reflects what the
-    /// weapon can actually feed.
-    /// </summary>
-    private static bool IsAmmoUsableByWeapon(Ammo ammo, Slot weaponMagSlot)
-    {
-        var parent = ammo?.Parent?.Container?.ParentItem;
-#if SPT5
-        if (parent?.TryCast<Magazine>() is not { } mag) return true; // loose ammo (grid / chamber / etc.) — usable
-#else
-        if (parent is not Magazine mag) return true; // loose ammo (grid / chamber / etc.) — usable
-#endif
-        if (weaponMagSlot == null) return false;
-        try { return weaponMagSlot.CheckCompatibility(mag); }
-        catch { return false; }
     }
 
     /// <summary>

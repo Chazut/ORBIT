@@ -30,13 +30,13 @@ public static partial class WeaponSwapper
         return false;
     }
 
-    private static bool MainWeaponReady(BotOwner bot)
+    private static bool MainWeaponReady(BotOwner bot, EquipmentSlot? requested = null)
     {
         var selector = bot?.WeaponManager?.Selector;
         var player = bot?.GetPlayer;
-        var target = selector == null ? null : player?.Inventory?.Equipment?.GetSlot(selector._mainWeapon)?.ContainedItem;
+        var target = selector == null ? null : player?.Inventory?.Equipment?.GetSlot(requested ?? selector._mainWeapon)?.ContainedItem;
 #if SPT5
-        return target?.TryCast<Weapon>() != null && player.HandsController is Player.FirearmController
+        return target?.TryCast<Weapon>() != null && player.HandsController?.TryCast<Player.FirearmController>() != null
             && Orbit.Helpers.Same.Ref(target, player.HandsController.Item) && Orbit.Helpers.Same.Ref(target, bot.WeaponManager.CurrentWeapon)
 #else
         return target is Weapon && player.HandsController is Player.FirearmController
@@ -122,23 +122,24 @@ public static partial class WeaponSwapper
             if (selector == null) return;
             selector.UpdateWeaponsList();
             try { bot.AIData?.CalcPower(); } catch { }
+            var requested = WeaponSupply.Preferred(bot.GetPlayer.Inventory.Equipment, selector._mainWeapon);
             // Acquiring a secondary must not start another draw of the weapon already in hands.
-            if (MainWeaponReady(bot))
-            { Log.Debug($"WeaponSwap.Finalize({nick}): main weapon already ready; redraw skipped"); return; }
+            if (MainWeaponReady(bot, requested))
+            { Log.Debug($"WeaponSwap.Finalize({nick}): {requested} already ready; redraw skipped"); return; }
 #if SPT5
             if (BodyAsleep(bot, nick, "main weapon return")) return;
 #endif
             bool callback = false, succeeded = false;
-            bool accepted = selector.TryChangeToSlot(selector._mainWeapon, true, result => { callback = true; succeeded = result.Succeed; });
+            bool accepted = selector.TryChangeToSlot(requested, true, result => { callback = true; succeeded = result.Succeed; });
             for (int elapsed = 0; accepted && elapsed < 5000; elapsed += 100)
             {
                 LootActorGuard.RequireOrbitOwned(bot, ct);
                 if (callback && !succeeded) break;
-                if (callback && MainWeaponReady(bot))
-                { Log.Debug($"WeaponSwap.Finalize({nick}): main weapon ready confirmed"); return; }
+                if (callback && MainWeaponReady(bot, requested))
+                { Log.Debug($"WeaponSwap.Finalize({nick}): {requested} ready confirmed"); return; }
                 await Task.Delay(100, ct);
             }
-            Log.Warning($"WeaponSwap.Finalize({nick}): main weapon return unconfirmed accepted={accepted} callback={callback} succeeded={succeeded}");
+            Log.Warning($"WeaponSwap.Finalize({nick}): {requested} return unconfirmed accepted={accepted} callback={callback} succeeded={succeeded}");
         }
         catch (System.OperationCanceledException) { throw; }
         catch (System.Exception e)

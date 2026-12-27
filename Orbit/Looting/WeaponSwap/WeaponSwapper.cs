@@ -698,10 +698,7 @@ public static partial class WeaponSwapper
     /// </summary>
     /// <summary>
     /// Dry run of <see cref="SwapInPlaceAsync"/>: builds the same simulated operation and throws it away. The
-    /// rig and backpack swappers move the bot's carry INTO the candidate before swapping, so a swap BSG refuses
-    /// must be known before anything is moved. Customs raid, AlienShooter: a TV-110 armored rig could not go to
-    /// a corpse that wore an armor vest (BSG slot conflict), the build failed AFTER the magazines had been
-    /// moved into the corpse's rig, and the bot walked away without them.
+    /// rig and backpack swappers check legality before reorganizing the bot's own carry.
     /// </summary>
     internal static bool CanSwapInPlace(BotOwner bot, Item itemA, Item itemB, out string error)
     {

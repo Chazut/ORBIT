@@ -8,5 +8,8 @@
   <ItemGroup>
     <Compile Include="../../Orbit/Helpers/InventoryEvents.cs" />
     <Compile Include="../../Orbit/Looting/WeaponSwap/WeaponSwapper.Hands.cs" Link="WeaponSwapper.Hands.cs" />
+    <Compile Include="../../Orbit/Looting/WeaponSwap/CarryExchange.cs" />
+    <Compile Include="../../Orbit/Looting/WeaponSwap/WeaponSupply.cs" />
+    <Compile Include="../../Orbit/Looting/WeaponSwap/MagazineCompatibility.cs" />
   </ItemGroup>
 </Project>

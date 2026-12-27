@@ -9,7 +9,7 @@ public sealed class MemberWaypointRejections
 {
     private const float RetryCooldown = 15f;
     private const float MinimumRetryDelay = 3f;
-    private enum Reason { Route, Door, Temporary, Edge, BlockedEdge, LootRoute }
+    private enum Reason { Route, Door, Temporary, Edge, BlockedEdge, LootRoute, InventoryWait }
     private struct Entry
     {
         public Vector3 Origin, Target;
@@ -119,6 +119,11 @@ public sealed class MemberWaypointRejections
     public int Count => entries.Count;
 #endif
     // Claims and inventory eligibility are not evidence of a broken route.
+    // A body whose hands never became available should not reclaim the same
+    // corpse on the next assignment, even after moving or waking elsewhere.
+    public bool DeferInventory(int id, Vector3 origin, float now)
+        => Record(id, origin, now, 120f, 120f, Reason.InventoryWait);
+
     public bool RejectTemporarily(int id, Vector3 origin, float now)
         => Record(id, origin, now, 1f, 1f, Reason.Temporary);
     private bool Record(int id, Vector3 origin, float now, float delay, float minimum, Reason reason, Vector3 target = default)

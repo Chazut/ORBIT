@@ -162,6 +162,23 @@ static class Program
                 && a.Objective.Status == ObjectiveStatus.Failed && !a.Squad.CompletedPoiIds.Contains(w.Id),
                 "expired retry restores posture and releases the escort without cancelling pending transactions");
         }
+        {
+            var (a, w, wp, action, _) = Setup(false, WaypointCategory.Corpse, treating:true);
+            a.PatrolCare.OwnsTreatment = false;
+            a.Player.InventoryController.HasEvents = true;
+            action.UpdateScore(0);
+            Time.time += 9.9f;
+            action.UpdateScore(0);
+            Check(wp.Claimed(w) && a.LootHandler == null, "normal transaction still has time to settle");
+            Time.time += 0.2f;
+            action.UpdateScore(0);
+            Check(!wp.Claimed(w) && a.Objective.Status == ObjectiveStatus.Failed && a.Player.InventoryController.HasEvents
+                && !a.Squad.CompletedPoiIds.Contains(w.Id), "pre-start timeout leaves the inventory and squad alone");
+            a.AccessRejectedPoiIds.ClearTemporary(w.Id);
+            Check(a.AccessRejectedPoiIds.Contains(w.Id, new Vector3(50,0,50), Time.time + 80)
+                && !a.AccessRejectedPoiIds.Contains(w.Id, a.Position, Time.time + 120),
+                "personal inventory delay survives movement then expires");
+        }
         foreach (bool ghost in new[]{false,true})
         {
             var (a,w,wp,action,h)=Setup(ghost,WaypointCategory.Corpse);

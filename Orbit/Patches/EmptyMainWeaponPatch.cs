@@ -54,13 +54,13 @@ public class EmptyMainWeaponPatch : ModulePatch
             var equipment = owner.GetPlayer?.InventoryController?.Inventory?.Equipment;
             var main = equipment?.GetSlot(__instance._mainWeapon)?.ContainedItem?.TryCast<Weapon>();
             var inHand = equipment?.GetSlot(__instance._supportWeapon)?.ContainedItem?.TryCast<Weapon>();
-            if (main == null || inHand == null || Rounds(main) > 0 || CanFeed(equipment, main))
+            if (main == null || inHand == null || Rounds(main) > 0 || Rounds(inHand) == 0 && WeaponSupply.CanReload(equipment, main))
             {
                 return true;
             }
             if (Logged.Add(owner.Id))
             {
-                Log.Warning($"EMPTY MAIN GUN: {owner.name} keeps {inHand.ShortName.Localized()} ({Rounds(inHand)} rounds); main {main.ShortName.Localized()} is empty with nothing to load");
+                Log.Warning($"EMPTY MAIN GUN: {owner.name} keeps {inHand.ShortName.Localized()} ({Rounds(inHand)} rounds); main {main.ShortName.Localized()} is empty");
             }
             return false;
         }
@@ -73,31 +73,5 @@ public class EmptyMainWeaponPatch : ModulePatch
 
     private static int Rounds(Weapon weapon) => (weapon.GetCurrentMagazine()?.Count ?? 0) + weapon.ChamberAmmoCount;
 
-    // True when any spare magazine with rounds fits the gun, or loose rounds of its caliber sit in a rig, pocket or bag.
-    private static bool CanFeed(InventoryEquipment equipment, Weapon weapon)
-    {
-        foreach (var item in equipment.GetAllItems())
-        {
-            var mag = item.TryCast<Magazine>();
-            var ammo = mag == null ? item.TryCast<Ammo>() : null;
-            if (mag != null)
-            {
-                // A magazine inside a gun (this one or the one in hand) is not a spare: BotReload never takes it.
-                if (mag.Count > 0 && mag.Parent?.Container?.ParentItem?.TryCast<Weapon>() == null && MagazineCompatibility.Fits(weapon, mag))
-                {
-                    return true;
-                }
-            }
-            else if (ammo != null && string.Equals(ammo.Caliber, weapon.AmmoCaliber, StringComparison.OrdinalIgnoreCase))
-            {
-                var holder = ammo.Parent?.Container?.ParentItem;
-                if (holder?.TryCast<Magazine>() == null && holder?.TryCast<Weapon>() == null)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
 }
 #endif

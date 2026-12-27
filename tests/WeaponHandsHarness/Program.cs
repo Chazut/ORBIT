@@ -24,6 +24,7 @@ foreach(bool refused in new[]{true,false}){
 {
  var b=Bot();var ct=new CancellationToken(true);bool cancelled=false;try{await WeaponSwapper.Finalize(b,ct);}catch(OperationCanceledException){cancelled=true;}Check(cancelled&&b.WeaponManager.Selector.Requests==0,"cancelled loot cannot touch hands");
 }
+#if SPT5
 {
     var b = Bot();
     var main = (Weapon)b.GetPlayer.HandsController.Item;
@@ -49,4 +50,6 @@ foreach(bool refused in new[]{true,false}){
     Check(await WeaponSwapper.ClearHandsForSwapAsync(b, main, second, "test", default)
         && selector.Requests == 1, "an unrelated held gun does not trigger a second draw");
 }
+#endif
+await CarryAndSupply.Run(Check);
 Console.WriteLine($"PASS {checks} production weapon finalization checks");
