@@ -102,10 +102,12 @@ public partial class WaypointSystem
     // the world start, then once more 20 s later for anything filled or dropped late, a few objects a frame.
     private const float LateLootRescanDelay = 20f;
     private const int LateLootPerFrame = 24;
-    private readonly Queue<LootableContainer> _lateContainers = new();
+    private readonly LateContainerQueue _lateContainers = new();
     private readonly Queue<LootItem> _lateLooseItems = new();
     private float _lateLootRescanAt = -1f;
     private int _lateLootScans, _lateContainersAdded, _lateLooseAdded;
+
+    internal void TrackLateContainer(LootableContainer container) => _lateContainers.Remember(container);
 
     // Off-mesh loot recheck: every 2 s, a slice of the loot that had no NavMesh (rooms whose floor comes with the door).
     private const float OffMeshRecheckInterval = 2f;
@@ -143,8 +145,7 @@ public partial class WaypointSystem
         {
             _lateLootRescanAt = _lateLootScans == 0 ? Time.time + LateLootRescanDelay : -1f;
             _lateLootScans++;
-            foreach (var container in UnityEngine.Object.FindObjectsOfType<LootableContainer>())
-                _lateContainers.Enqueue(container);
+            _lateContainers.StartPass(rescan, Patches.LateContainerInitPatch.Ready);
             var world = Singleton<GameWorld>.Instance;
             if (world != null)
                 foreach (var entry in world.LootList)
@@ -156,8 +157,11 @@ public partial class WaypointSystem
         {
             if (_lateContainers.Count > 0)
             {
-                if (_waypointGatherer.CollectLateContainer(_lateContainers.Dequeue()) is { } point && AddRuntimeWaypoint(point))
-                    _lateContainersAdded++;
+                var container = _lateContainers.Dequeue();
+                if (container == null) continue;
+                var point = _waypointGatherer.CollectLateContainer(container);
+                if (point == null) _lateContainers.Remember(container);
+                else if (AddRuntimeWaypoint(point)) _lateContainersAdded++;
             }
             else if (_waypointGatherer.CollectLateLooseItem(_lateLooseItems.Dequeue()) is { } point && AddRuntimeWaypoint(point))
                 _lateLooseAdded++;

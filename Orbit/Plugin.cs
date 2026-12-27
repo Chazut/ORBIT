@@ -247,7 +247,9 @@ public class Plugin : BaseUnityPlugin
 
         EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.TriggerWithId), "Awake"));
         EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.ExperienceTrigger), "Awake"));
-#if !SPT5
+#if SPT5
+        EnableSafe(new LateContainerInitPatch());
+#else
         EnableSafe(new QuestTriggerCreatedPatch(typeof(EFT.Interactive.TriggerWithId), nameof(EFT.Interactive.TriggerWithId.SetId)));
 #endif
         EnableSafe(new DoorCarverShrinkPatch());
@@ -590,6 +592,7 @@ public class Plugin : BaseUnityPlugin
             patch.Enable();
             if (patch is NativeGhostDecisionPatch) NativeGhostSystem.DecisionGuardReady = true;
 #if SPT5
+            if (patch is LateContainerInitPatch) LateContainerInitPatch.Ready = true;
             if (patch is DormantBrainThrottlePatch or DormantBrainThrottleDirectPatch) NativeGhostSystem.BrainBridgeReady = true;
 #else
             if (patch is DormantBrainThrottlePatch) NativeGhostSystem.BrainBridgeReady = true;
