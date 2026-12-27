@@ -34,8 +34,12 @@ Check(DoorStateReceiver.Apply(same,State("s",same.Id,2,EDoorState.Open,90))&&sam
 same.PendingUnlock=true;
 Check(DoorStateReceiver.Apply(same,State("s",same.Id,3,EDoorState.Open,90)),"identical snapshot still cancels old unlock");
 same.RunOldCoroutines();Check(same.CurrentAngle==90&&same.DoorState==EDoorState.Open,"identical state not overwritten by unlock");
+#if SPT5
+Check(!DoorStateReceiver.Apply(null,State("s","missing",1,EDoorState.Open,90)),"ignore missing network door");
+#else
 var special=new Door {ForceLocalInteraction=true};
 Check(!DoorStateReceiver.Apply(special,State("s",special.Id,1,EDoorState.Open,90))&&special.Stops==0,"local-only doors untouched");
+#endif
 foreach(float bad in new[]{float.NaN,float.PositiveInfinity,4000})
  Check(!DoorStateReceiver.Apply(new Door(),State("s","door",1,EDoorState.Open,bad)),"reject bad angle "+bad);
 Check(!DoorStateReceiver.Apply(new Door(),State("s","door",1,EDoorState.Interacting,0)),"transitional state is not a snapshot");
@@ -183,8 +187,13 @@ using(var bridge=new DoorSyncBridge(new ManualLogSource())) {
  OrbitInteractionEvents.Raise(power,EInteractionType.Open);switchPacket=switchHost.Sent.Single().packet;
  Check(switchPacket.Kind==DoorMessage.SwitchInteraction&&switchPacket.DoorId==power.Id&&switchPacket.State==(byte)EInteractionType.Open,"host publishes switch activation");
  Check(switchHost.Sent.Single().peer==peer,"switch sent only to compatible peer");switchHost.Sent.Clear();
- OrbitInteractionEvents.Raise(power,EInteractionType.Close);OrbitInteractionEvents.Raise(new Switch{ForceLocalInteraction=true},EInteractionType.Open);OrbitInteractionEvents.Raise(new Door(),EInteractionType.Open);
- Check(switchHost.Sent.Count==0,"local-only, non-switch and unsupported interactions ignored");
+ OrbitInteractionEvents.Raise(power,EInteractionType.Close);
+#if !SPT5
+ OrbitInteractionEvents.Raise(new Switch{ForceLocalInteraction=true},EInteractionType.Open);
+ Check(switchHost.Sent.Count==0,"local-only switch ignored");
+#endif
+ OrbitInteractionEvents.Raise(new Door(),EInteractionType.Open);
+ Check(switchHost.Sent.Count==0,"non-switch and unsupported interactions ignored");
  switchHost.Receive(switchPacket,peer);Check(power.Interactions==0,"clients cannot command host switches");
  OrbitInteractionEvents.Raise(new LootableContainer{Id="Lootable_00004"},EInteractionType.Unlock);
  safeUnlock=switchHost.Sent.Single().packet;

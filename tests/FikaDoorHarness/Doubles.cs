@@ -20,9 +20,16 @@ namespace EFT.Interactive {
  public enum EDoorState : byte { None=0, Shut=1, Open=2, Locked=4, Interacting=8, Breaching=16 }
  public class WorldInteractiveObject {
   public class InteractionState { public bool Break {get;set;} public EDoorState ResultState {get;set;} public float Duration, ResultAngle; }
+#if SPT5
+  public InteractionState _interaction { get; set; } = new();
+#else
   protected InteractionState _interaction=new();
+#endif
   public UnityEngine.Transform transform=new(); public int GetInstanceID()=>GetHashCode();
-  public string Id="door"; public bool ForceLocalInteraction, IsBroken; public bool isActiveAndEnabled=true;
+  public string Id="door"; public bool IsBroken; public bool isActiveAndEnabled=true;
+#if !SPT5
+  public bool ForceLocalInteraction;
+#endif
   public EDoorState DoorState=EDoorState.Shut; public float CurrentAngle;
   public int Stops,Restores; public bool PendingUnlock, PendingSwing;
   public bool BrokenInteraction=>_interaction.Break;

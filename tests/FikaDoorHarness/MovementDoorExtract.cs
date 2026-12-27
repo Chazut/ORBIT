@@ -11,6 +11,8 @@ internal sealed class MovementDoorProbe {
     private static long DoorWatchKey(int agentId,int doorId)=>((long)agentId<<32)|(uint)doorId;
     private void GhostOpenDoor(Agent agent,Door door,string why,bool respectCooldown){ Opens++;door.DoorState=EDoorState.Open;door.CurrentAngle=90; }
     public int Opens;
+    private static void AlignAfterOpening(Agent agent, Door door) { }
+    private static void QueueGhostDoorCarveCheck(Agent agent, Door door) { }
     public int Pending=>_pendingDoorOpens.Count+_ghostPendingDoors.Count;
     public void Watch(Door door)=>StartDoorWatch(new Agent(),door,"Open");
     public void Watch(Agent a,Door d)=>StartDoorWatch(a,d,"Open");
@@ -119,16 +121,7 @@ internal sealed class MovementDoorProbe {
             {
                 try
                 {
-                    var targetAngle = Orbit.Api.OrbitDoorPose.TargetAngle(watch.Door);
-                    watch.Door.DoorState = EDoorState.Open;
-                    // Physically snap the leaf to its open pose: on headless the BSG open animation never
-                    // runs for bot interactions, leaving state Open with a visually shut leaf (and the
-                    // occlusion portal open). Mirrors BSG's breach completion — DoorState + CurrentAngle +
-                    // interaction-result event.
-                    watch.Door.CurrentAngle = targetAngle;
-                    EFT.GlobalEvents.GlobalEventsController.CreateEvent<EFT.GlobalEvents.InteractiveObjectInteractionResultEvent>()
-                        .Invoke(watch.Door, EDoorState.Open);
-                    Orbit.Api.OrbitDoorEvents.Raise(watch.Door, Orbit.Api.OrbitDoorEvents.Operation.Finalize);
+                    SnapDoorState(watch.Door, EDoorState.Open);
                     Log.Debug($"DoorWatch: finalized door Id={watch.Door.Id} Interacting → Open after {watch.Kind} window (bot interactions never finalize door state) — leaf snapped open");
                 }
                 catch (System.Exception e)
@@ -137,6 +130,9 @@ internal sealed class MovementDoorProbe {
                 }
             }
             FinishWatchedDoorInteraction(watch.Agent, watch.Door);
+#if SPT5
+            AlignAfterOpening(watch.Agent, watch.Door);
+#endif
             _doorWatchRemoveBuffer.Add(kv.Key);
         }
         for (var i = 0; i < _doorWatchRemoveBuffer.Count; i++) _pendingDoorOpens.Remove(_doorWatchRemoveBuffer[i]);
@@ -179,6 +175,9 @@ internal sealed class MovementDoorProbe {
                     {
                         Log.Debug($"{pending.Agent} ghost door {door.Id} swung open (BSG animation settled)");
                         _ghostPendingDoors.RemoveAt(i);
+#if SPT5
+                        QueueGhostDoorCarveCheck(pending.Agent, door);
+#endif
                     }
                     else if (Mathf.Abs(Mathf.DeltaAngle(door.CurrentAngle, pending.StartAngle)) > GhostSwingAngleEpsilon)
                     {
@@ -189,6 +188,9 @@ internal sealed class MovementDoorProbe {
                             Log.Debug($"{pending.Agent} ghost open on door {door.Id}: swing started but state still {state} after {GhostOpenTimeoutSeconds + GhostSwingTimeoutSeconds:F0}s, snapping open");
                             SnapDoorOpen(door);
                             _ghostPendingDoors.RemoveAt(i);
+#if SPT5
+                            QueueGhostDoorCarveCheck(pending.Agent, door);
+#endif
                         }
                     }
                     else if (now > pending.Deadline)
@@ -197,10 +199,24 @@ internal sealed class MovementDoorProbe {
                         Log.Debug($"{pending.Agent} ghost open on door {door.Id}: swing never started, state {state} after {GhostOpenTimeoutSeconds:F0}s, snapping open");
                         SnapDoorOpen(door);
                         _ghostPendingDoors.RemoveAt(i);
+#if SPT5
+                        QueueGhostDoorCarveCheck(pending.Agent, door);
+#endif
                     }
                     break;
             }
         }
+    }
+    private static void SnapDoorState(Door door, EDoorState state,
+        Orbit.Api.OrbitDoorEvents.Operation operation = Orbit.Api.OrbitDoorEvents.Operation.Finalize)
+    {
+        // The open pose is the swing's result angle when the interaction set one (OrbitDoorPose), else the door's open angle.
+        var angle = state == EDoorState.Open ? Orbit.Api.OrbitDoorPose.TargetAngle(door) : door.GetAngle(state);
+        door.DoorState = state;
+        door.CurrentAngle = angle;
+        EFT.GlobalEvents.GlobalEventsController.CreateEvent<EFT.GlobalEvents.InteractiveObjectInteractionResultEvent>()
+            .Invoke(door, state);
+        Orbit.Api.OrbitDoorEvents.Raise(door, operation);
     }
     private static void FinishWatchedDoorInteraction(Agent agent, Door door)
     {
@@ -213,7 +229,11 @@ internal sealed class MovementDoorProbe {
         var refusal = agent.IsActive != true || agent.IsDormant || agent.Bot == null || agent.Bot.IsDead ? "not-awake-orbit"
             : agent.Bot.Memory.IsUnderFire || agent.Bot.Memory.GoalEnemy != null ? "combat"
             : agent.Bot.Medecine.Using ? "medicine"
+#if SPT5
+            : !Orbit.Helpers.Same.Ref(context.InteractionInfo.WorldInteractiveObject, door) ? "interaction-changed" : null;
+#else
             : !ReferenceEquals(context.InteractionInfo.WorldInteractiveObject, door) ? "interaction-changed" : null;
+#endif
         if (refusal != null)
         {
             Log.Debug($"DOOR COMPLETION: {agent} door={door.Id} action=release-skipped reason={refusal}");

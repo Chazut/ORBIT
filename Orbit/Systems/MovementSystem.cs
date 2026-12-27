@@ -1272,6 +1272,9 @@ public partial class MovementSystem
                 }
             }
             FinishWatchedDoorInteraction(watch.Agent, watch.Door);
+#if SPT5
+            AlignAfterOpening(watch.Agent, watch.Door);
+#endif
             _doorWatchRemoveBuffer.Add(kv.Key);
         }
         for (var i = 0; i < _doorWatchRemoveBuffer.Count; i++) _pendingDoorOpens.Remove(_doorWatchRemoveBuffer[i]);
@@ -1424,6 +1427,22 @@ public partial class MovementSystem
     }
 
 #if SPT5
+    private static void AlignAfterOpening(Agent agent, Door door)
+    {
+        if (door.DoorState != EDoorState.Open || !agent.IsActive || agent.IsDormant || agent.Player == null
+            || agent.Bot == null || agent.Bot.IsDead || agent.Bot.Memory.IsUnderFire
+            || agent.Bot.Memory.GoalEnemy != null || agent.Bot.Medecine.Using) return;
+
+        var movement = agent.Movement;
+        if (movement.Status != MovementStatus.Moving || !movement.HasPath
+            || !DoorwayCentring.TryAlignOpenedDoor(door, agent.Position, movement.Path, movement.CurrentCorner,
+                movement.HeldCorners, out var route, out var held)) return;
+        movement.Path = route;
+        movement.HeldCorners = held;
+        movement.CurrentCorner = 1;
+        Log.Debug($"DOORWAY REALIGN: {agent} door={door.Id} entry={route[1]:F2} centre={route[2]:F2}");
+    }
+
     private bool TryRealignAtRailGate(Agent agent)
     {
         var movement = agent.Movement;

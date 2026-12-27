@@ -41,7 +41,7 @@ internal static class DoorwayCentring
         public EDoorState State;
         public float MeasuredAt;
         public bool Ok;
-        public Vector3 Centre;   // y = link BottomY or the crossing height
+        public Vector3 Centre;   // y = floor at the threshold
         public Vector3 Along;    // unit, XZ
         public Vector3 Normal;   // unit, XZ
         public float RunStart, RunEnd, CentreS;
@@ -174,7 +174,7 @@ internal static class DoorwayCentring
         if (first)
             Log.Info(gap.Ok
                 ? $"DOORWAY CENTRE: door={door.Id} width={(o2 - o1).magnitude:F2} run=[{gap.RunStart:F2},{gap.RunEnd:F2}] centre={gap.Centre:F2}"
-                : $"DOORWAY CENTRE: door={door.Id} width={(o2 - o1).magnitude:F2} no clear run, path left alone");
+                : $"DOORWAY CENTRE: door={door.Id} width={(o2 - o1).magnitude:F2} no clear run, path left alone bottom={link.BottomY:F2} mid={link.MidOpen:F2}");
         return gap.Ok;
     }
 
@@ -188,6 +188,102 @@ internal static class DoorwayCentring
         return true;
     }
 
+    // The path assigned before opening the door knows nothing about its swung leaf.
+    // Replace only the immediate turn through this opening. Never skip a held corner,
+    // move the goal, or steer through an unverified shortcut to the remaining path.
+    internal static bool TryAlignOpenedDoor(Door door, Vector3 position, Vector3[] path, int current, ulong held,
+        out Vector3[] adjusted, out ulong adjustedHeld)
+    {
+        adjusted = path;
+        adjustedHeld = held;
+        if (door == null || door.DoorState != EDoorState.Open || path == null || current < 0 || current >= path.Length)
+            return false;
+        var link = DoorNavMesh.GetLink(door);
+        if (link == null || Mathf.Abs(link.MidOpen.y - position.y - 1f) > .6f
+            || Flat(link.MidOpen - position).sqrMagnitude > 3f * 3f) return false;
+
+        // A diagonal turn from the backed-off position can run just outside
+        // the jamb. Extend only the detection line, never the clear opening.
+        var line = Flat(link.Open2 - link.Open1);
+        if (line.magnitude < .3f) return false;
+        var jamb = line * (.45f / line.magnitude);
+        // A door can close and reopen in the opposite direction within the cache lifetime.
+        _gaps.Remove(link.GetInstanceID());
+        var from = position;
+        var crossed = false;
+        var remaining = 4f;
+        for (var i = current; i < path.Length && i < current + 6; i++)
+        {
+            if (i < 64 && (held & (1UL << i)) != 0) return false;
+            var to = path[i];
+            if (Mathf.Abs(to.y - position.y) > .55f) return false;
+            var leg = Flat(to - from);
+            var length = leg.magnitude;
+            var end = length > remaining ? from + leg * (remaining / length) : to;
+            crossed |= PathHelper.Segments2dIntersectXZ(from, end, link.Open1 - jamb, link.Open2 + jamb);
+            remaining -= length;
+            from = to;
+            if (!crossed)
+            {
+                if (remaining <= 0f) return false;
+                continue;
+            }
+
+            if (!GetGap(link, door, link.Open1, link.Open2, out var gap)
+                || gap.RunEnd - gap.RunStart > 2f * WideMargin
+                || !OnMesh(gap.Centre, out var centre)) return false;
+            var depth = Vector3.Dot(position - centre, gap.Normal);
+            if (Mathf.Abs(depth) < .15f) return false;
+            var outward = gap.Normal * (depth > 0f ? 1f : -1f);
+            var beyond = Vector3.Dot(centre - to, outward);
+            if (beyond < ApproachMeters && remaining > 0f && i + 1 < path.Length) continue;
+            if (beyond < .25f || Mathf.Abs(centre.y - position.y) > .55f) return false;
+
+            // A lateral approach along the corridor may have to go around the leaf tip first.
+            if (!TryEntry(position, centre, outward, out var entry)
+                || !ClearLeg(entry, centre)) return false;
+            var addExit = beyond > ApproachMeters + .2f;
+            var exit = centre;
+            if (addExit && (!OnMesh(centre - outward * ApproachMeters, out exit) || !ClearLeg(centre, exit)))
+                return false;
+            if (!ClearLeg(exit, to)) return false;
+
+            var prefix = addExit ? 4 : 3;
+            var tail = i < 64 ? held >> i : 0UL;
+            if ((tail >> (64 - prefix)) != 0) return false;
+            adjusted = new Vector3[prefix + path.Length - i];
+            adjusted[0] = position;
+            adjusted[1] = entry;
+            adjusted[2] = centre;
+            if (addExit) adjusted[3] = exit;
+            System.Array.Copy(path, i, adjusted, prefix, path.Length - i);
+            adjustedHeld = ((1UL << prefix) - 2UL) | (tail << prefix);
+            return true;
+        }
+        return false;
+    }
+
+    private static bool TryEntry(Vector3 position, Vector3 centre, Vector3 outward, out Vector3 entry)
+    {
+        // The second sample leaves room for a one-metre leaf plus a body radius.
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var distance = attempt == 0 ? ApproachMeters : 1.55f;
+            if (OnMesh(centre + outward * distance, out entry) && ClearLeg(position, entry)) return true;
+        }
+        entry = default;
+        return false;
+    }
+
+    private static bool ClearLeg(Vector3 from, Vector3 to)
+    {
+        var delta = to - from;
+        var distance = delta.magnitude;
+        if (!Clear(to, Mask()) || NavMeshCompat.Raycast(from, to, out _, NavMesh.AllAreas)) return false;
+        return distance < .01f || !Physics.CapsuleCast(from + Vector3.up * CapsuleLow, from + Vector3.up * CapsuleHigh,
+            BodyRadius, delta / distance, distance, Mask(), QueryTriggerInteraction.Ignore);
+    }
+
     private static Gap Measure(NavMeshDoorLink link, Vector3 o1, Vector3 o2)
     {
         var gap = new Gap();
@@ -196,9 +292,12 @@ internal static class DoorwayCentring
         if (width < 0.3f) return gap;
         gap.Along = line / width;
         gap.Normal = new Vector3(-gap.Along.z, 0f, gap.Along.x);
-        var y = link.BottomY;
-        if (float.IsNaN(y) || Mathf.Abs(y - (o1.y + o2.y) * 0.5f) > 2.5f) y = Mathf.Min(o1.y, o2.y);
-        var baseY = y;
+        // Open1/Open2 are chest-height markers (see WantsPassDoor). Falling back to
+        // their Y puts the capsule through the lintel when BottomY is stale upstairs.
+        var feet = (o1 + o2) * .5f - Vector3.up;
+        var baseY = link.BottomY;
+        if (OnMesh(feet, out var floor)) baseY = floor.y;
+        else if (float.IsNaN(baseY) || Mathf.Abs(baseY - feet.y) > .6f) return gap;
         var mask = Mask();
 
         float bestStart = 0, bestEnd = -1, runStart = float.NaN;
