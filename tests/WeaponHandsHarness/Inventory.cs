@@ -29,6 +29,7 @@ namespace EFT.InventoryLogic
     public class Magazine : Item
     {
         public int Count;
+        public int MaxCount = 20;
         public bool Compatible = true;
         public bool IsAmmoCompatible(Slot[] slots) => Compatible;
     }
@@ -38,6 +39,7 @@ namespace EFT.InventoryLogic
         public EReloadMode ReloadMode;
         public string AmmoCaliber;
         public int ChamberAmmoCount;
+        public bool IsUnderBarrelDeviceActive;
         public Slot[] Chambers = [new()];
         public Magazine Magazine = new();
         public Magazine GetCurrentMagazine() => Magazine;

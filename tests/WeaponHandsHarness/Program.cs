@@ -52,4 +52,7 @@ foreach(bool refused in new[]{true,false}){
 }
 #endif
 await CarryAndSupply.Run(Check);
+#if SPT5
+PatrolChecks.Run(Check);
+#endif
 Console.WriteLine($"PASS {checks} production weapon finalization checks");

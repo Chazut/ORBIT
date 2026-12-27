@@ -4,14 +4,20 @@ namespace EFT.InventoryLogic {public class ItemEventArgs{}
 public class ItemController{public List<ItemEventArgs> ActiveEvents=new();}
 public enum EquipmentSlot{FirstPrimaryWeapon,SecondPrimaryWeapon,Holster,TacticalVest,Backpack,Pockets,SecuredContainer}}
 namespace EFT {
- public class Player {public Inventory Inventory=new();public InventoryController InventoryController;public Player(){InventoryController=new(){Inventory=Inventory};}public Hands HandsController;public class Hands{public object Item;}public class FirearmController:Hands{} }
+ public class Player {public Inventory Inventory=new();public InventoryController InventoryController;public Player(){InventoryController=new(){Inventory=Inventory};}public Hands HandsController;public class Hands{public object Item;public bool IsHandsProcessing()=>false;}
+ public class FirearmController : Hands
+ {
+  public new Weapon Item { get => base.Item as Weapon; set => base.Item = value; }
+  public bool IsInReloadOperation() => false;
+  public bool IsInInteraction() => false;
+ } }
  public class Inventory{public InventoryEquipment Equipment=new();}
- public class Manager {public Selector Selector=new();public object CurrentWeapon;}
+ public partial class Manager {public Selector Selector=new();public object CurrentWeapon;}
  public class Selector {public InventoryLogic.EquipmentSlot _mainWeapon, LastSlot;public bool IsWeaponReady=true,IsChanging,Accept=true,Callback=true,Success=true;public int Requests;public Action OnDraw;
   public void UpdateWeaponsList(){}public bool TryChangeToSlot(InventoryLogic.EquipmentSlot slot,bool main,Action<Result> done){LastSlot=slot;Requests++;if(!Accept)return false;OnDraw?.Invoke();if(Callback)done(new(){Succeed=Success});return true;}}
  public class Result{public bool Succeed;}
  public class Data{public void CalcPower(){}}
- public class Body{public bool activeInHierarchy=true;}public class BotOwner{public Body gameObject=new();public bool OrbitOwned=true;public Player GetPlayer=new();public Manager WeaponManager=new();public Data AIData=new();public bool Valid=true;}
+ public class Body{public bool activeInHierarchy=true;}public partial class BotOwner{public Body gameObject=new();public bool OrbitOwned=true;public Player GetPlayer=new();public Manager WeaponManager=new();public Data AIData=new();public bool Valid=true;}
 }
 namespace Orbit.Helpers {
 #if !SPT5
