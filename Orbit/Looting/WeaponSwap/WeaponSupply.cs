@@ -39,14 +39,15 @@ internal static class WeaponSupply
     }
 
     private static readonly EquipmentSlot[] ReloadSlots =
-        { EquipmentSlot.TacticalVest, EquipmentSlot.Pockets, EquipmentSlot.SecuredContainer };
+        { EquipmentSlot.TacticalVest, EquipmentSlot.Pockets, EquipmentSlot.Backpack, EquipmentSlot.SecuredContainer };
 
     internal static bool CanReload(InventoryEquipment equipment, Weapon weapon)
     {
         bool topLoad = TopLoad(weapon);
         foreach (var key in ReloadSlots)
         {
-            if (key == EquipmentSlot.SecuredContainer && !topLoad) continue;
+            bool quick = key is EquipmentSlot.TacticalVest or EquipmentSlot.Pockets;
+            if (!quick && !topLoad) continue;
             var container = equipment.GetSlot(key)?.ContainedItem;
 #if SPT5
             var grids = container?.TryCast<CompoundItem>()?.Grids;
@@ -60,10 +61,10 @@ internal static class WeaponSupply
                 foreach (var item in grid.Items)
                 {
 #if SPT5
-                    if (key != EquipmentSlot.SecuredContainer && SpareFor(weapon, item?.TryCast<Magazine>())) return true;
+                    if (quick && SpareFor(weapon, item?.TryCast<Magazine>())) return true;
                     if (topLoad && Accepts(weapon, item?.TryCast<Ammo>())) return true;
 #else
-                    if (key != EquipmentSlot.SecuredContainer && SpareFor(weapon, item as Magazine)) return true;
+                    if (quick && SpareFor(weapon, item as Magazine)) return true;
                     if (topLoad && Accepts(weapon, item as Ammo)) return true;
 #endif
                 }
@@ -97,7 +98,7 @@ internal static class WeaponSupply
                     var mag = item as Magazine;
                     var round = item as Ammo;
 #endif
-                    if (key != EquipmentSlot.SecuredContainer && mag?.Count == 0 && MagazineCompatibility.Fits(weapon, mag))
+                    if (key is EquipmentSlot.TacticalVest or EquipmentSlot.Pockets && mag?.Count == 0 && MagazineCompatibility.Fits(weapon, mag))
                         spare = true;
                     if (!loose && Accepts(weapon, round)) loose = true;
                     if (spare && loose) return true;

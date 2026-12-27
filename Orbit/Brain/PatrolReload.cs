@@ -49,13 +49,11 @@ internal static class PatrolReload
             return;
         }
         if (weapons.ShootController?.CanStartReload() != true) return;
-        var canReload = reload.CanReload(true, out var found, out var rounds);
-        bool hasMagazine = found != null && found.Count > (magazine?.Count ?? 0)
-            && WeaponSupply.SpareFor(weapon, found);
-        bool hasLoose = found == null && rounds?.Count > 0 && WeaponSupply.TopLoad(weapon);
-        if (!canReload || !(hasMagazine || hasLoose))
+        // CanReload may itself start a refill or a switch to melee. Request only
+        // one native operation, then let the next patrol check inspect the result.
+        if (loaded == 0)
         {
-            if (loaded > 0 || !agent.IsActive || agent.IsDormant) return;
+            if (!agent.IsActive || agent.IsDormant) return;
             var selector = weapons.Selector;
             if (selector == null || selector.IsChanging || !selector.IsWeaponReady || player.InventoryController.IsChangingWeapon)
                 return;
@@ -69,15 +67,19 @@ internal static class PatrolReload
                 if (Log.DebugEnabled) Log.Debug($"PATROL RESERVE: {agent} dry gun, requested={requested} accepted={accepted}");
                 return;
             }
-            // Let the game consume its own reserve and pack a compatible
-            // spare. No loose stack is ever injected into a mounted STANAG.
-            if (weapon.ReloadMode == Weapon.EReloadMode.ExternalMagazine && WeaponSupply.CanPack(equipment, weapon))
+            if (weapon.ReloadMode == Weapon.EReloadMode.ExternalMagazine && !WeaponSupply.CanReload(equipment, weapon)
+                && WeaponSupply.CanPack(equipment, weapon))
             {
                 reload.TryFillMagazines();
                 if (Log.DebugEnabled) Log.Debug($"PATROL RESERVE: {agent} requested native packing of empty spare");
+                return;
             }
-            return;
         }
+        var canReload = reload.CanReload(true, out var found, out var rounds);
+        bool hasMagazine = found != null && found.Count > (magazine?.Count ?? 0)
+            && WeaponSupply.SpareFor(weapon, found);
+        bool hasLoose = found == null && rounds?.Count > 0 && WeaponSupply.TopLoad(weapon);
+        if (!canReload || !(hasMagazine || hasLoose)) return;
         bot.ShootData.EndShoot();
         reload.Reloading = true;
         if (found != null)

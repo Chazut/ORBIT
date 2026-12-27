@@ -125,6 +125,7 @@ namespace Orbit.Looting.WeaponSwap
     }
     public static partial class WeaponSwapper
     {
+        internal static bool CanRestoreCarry(BotOwner bot) => !Orbit.Helpers.InventoryEvents.Any(bot.GetPlayer.InventoryController);
         internal static string EquipRefusal(BotOwner bot, Item candidate, Slot slot) => null;
         internal static Task<bool> SwapInPlaceAsync(BotOwner bot, Item candidate, Item current, string nick, CancellationToken ct)
         {

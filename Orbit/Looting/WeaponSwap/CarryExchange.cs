@@ -22,11 +22,22 @@ internal static class CarryExchange
             return false;
 
         var items = new List<Item>();
+        List<Item> magazines = null;
         foreach (var grid in source.Grids)
             if (grid?.Items != null)
                 foreach (var item in grid.Items)
-                    if (item != null) items.Add(item);
-        if (items.Count == 0) return await WeaponSwapper.SwapInPlaceAsync(bot, candidate, current, nick, ct);
+                {
+                    if (item == null) continue;
+#if SPT5
+                    if (kind == EquipmentSlot.TacticalVest && item.TryCast<Magazine>() != null)
+#else
+                    if (kind == EquipmentSlot.TacticalVest && item is Magazine)
+#endif
+                        (magazines ??= new()).Add(item);
+                    else
+                        items.Add(item);
+                }
+        if (items.Count == 0 && magazines == null) return await WeaponSwapper.SwapInPlaceAsync(bot, candidate, current, nick, ct);
 
         var equipment = ic.Inventory.Equipment;
         var pockets = Compound(equipment.GetSlot(EquipmentSlot.Pockets)?.ContainedItem);
@@ -34,7 +45,16 @@ internal static class CarryExchange
             ? EquipmentSlot.TacticalVest : EquipmentSlot.Backpack)?.ContainedItem);
         if (Free(pockets) + Free(other) < RigScorer.UsedCells(current)) return false;
 
-        items.Sort((a, b) => (b.Width * b.Height).CompareTo(a.Width * a.Height));
+        // Minimize the interval when a spare is temporarily in the backpack.
+        // Leave magazines in the old rig until the last move and return them first.
+        static int LargerFirst(Item a, Item b) => (b.Width * b.Height).CompareTo(a.Width * a.Height);
+        items.Sort(LargerFirst);
+        int ordinary = items.Count;
+        if (magazines != null)
+        {
+            magazines.Sort(LargerFirst);
+            items.AddRange(magazines);
+        }
         int staged = 0;
         foreach (var item in items)
         {
@@ -42,8 +62,11 @@ internal static class CarryExchange
             if (!Matches(slot.ContainedItem, current) || !item.IsChildOf(current)) return false;
             var destination = Place(item, pockets, ic) ?? Place(item, other, ic);
             if (destination == null) break;
-            // Do not start a second operation on a failed or timed-out transfer.
-            if (!await Move(item, destination, "Stage")) return false;
+            if (!await Move(item, destination, "Stage"))
+            {
+                if (!WeaponSwapper.CanRestoreCarry(bot)) return false;
+                break;
+            }
             staged++;
         }
         if (Log.DebugEnabled) Log.Debug($"CARRY STAGE: {nick} {kind} staged={staged}/{items.Count} on own equipment");
@@ -51,18 +74,19 @@ internal static class CarryExchange
         if (staged == items.Count && Matches(slot.ContainedItem, current) && RigScorer.UsedCells(current) == 0
             && WeaponSwapper.EquipRefusal(bot, candidate, slot) == null)
         {
-            if (!await WeaponSwapper.SwapInPlaceAsync(bot, candidate, current, nick, ct)) return false;
-            swapped = true;
+            swapped = await WeaponSwapper.SwapInPlaceAsync(bot, candidate, current, nick, ct);
+            if (!swapped && !WeaponSwapper.CanRestoreCarry(bot)) return false;
         }
 
         // If a later item did not fit, restore into the old container. A failed
         // return leaves the item in the bot's pockets or alternate container.
         var equipped = swapped ? target : source;
+        int magazineCount = System.Math.Max(0, staged - ordinary);
         for (int i = 0; i < staged; i++)
         {
             LootActorGuard.RequireOrbitOwned(bot, ct);
             if (!Matches(slot.ContainedItem, equipped)) break;
-            var item = items[i];
+            var item = items[i < magazineCount ? ordinary + i : i - magazineCount];
             if (!item.IsChildOf(equipment)) continue;
             var destination = Place(item, equipped, ic);
             if (destination != null && !await Move(item, destination, "Return")) break;

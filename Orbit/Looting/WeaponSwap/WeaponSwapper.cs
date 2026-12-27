@@ -725,6 +725,18 @@ public static partial class WeaponSwapper
         }
     }
 
+    internal static bool CanRestoreCarry(BotOwner bot)
+    {
+        // A refused swap leaves the old rig in place. Never race a still-pending
+        // transaction: EFT may finish it after our local timeout.
+#if SPT5
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+#else
+        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+#endif
+        return agent?.LootHandler?.TransferPending == false && !InventoryEvents.Any(bot.GetPlayer.InventoryController);
+    }
+
     internal static async Task<bool> SwapInPlaceAsync(BotOwner bot, Item itemA, Item itemB, string nick, CancellationToken ct)
     {
         LootActorGuard.RequireOrbitOwned(bot, ct);
