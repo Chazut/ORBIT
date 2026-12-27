@@ -230,7 +230,7 @@ public partial class MovementSystem
     private static PerformanceJournal.WorkScope MeasureMovement(TransitionPhase phase, string operation, Agent agent = null)
         => PerformanceJournal.Enabled
             ? PerformanceJournal.Measure(phase, "movement-operation", operation,
-                agent?.Squad?.Id ?? -1, agent?.Bot?.Profile?.Id)
+                agent?.Squad?.Id ?? -1, agent == null ? null : (agent.Movement.DiagnosticProfileId ??= agent.Bot?.Profile?.Id))
             : default;
 
     private void ProcessMoveJobs()
@@ -948,7 +948,10 @@ public partial class MovementSystem
             bot.Mover.SetTargetMoveSpeed(movementSpeed);
 
         // Path handling
-        var moveVector = movement.Path[movement.CurrentCorner] - agent.Position;
+        // Read the native body transform once for this steering pass. Recovery
+        // below may replace the route or move the body, so take a fresh sample then.
+        var position = agent.Position;
+        var moveVector = movement.Path[movement.CurrentCorner] - position;
         var nextCornerIndex = movement.CurrentCorner + 1;
         var hasNextCorner = nextCornerIndex < movement.Path.Length;
 
@@ -980,9 +983,9 @@ public partial class MovementSystem
             {
                 var nextCorner = movement.Path[nextCornerIndex];
 #if SPT5
-                if (!NavMeshCompat.Raycast(agent.Position, nextCorner, out _, NavMesh.AllAreas))
+                if (!NavMeshCompat.Raycast(position, nextCorner, out _, NavMesh.AllAreas))
 #else
-                if (!NavMesh.Raycast(agent.Position, nextCorner, out _, NavMesh.AllAreas))
+                if (!NavMesh.Raycast(position, nextCorner, out _, NavMesh.AllAreas))
 #endif
                     cornerReached = true;
             }
@@ -990,7 +993,7 @@ public partial class MovementSystem
             if (cornerReached)
             {
                 movement.CurrentCorner = nextCornerIndex;
-                moveVector = movement.Path[movement.CurrentCorner] - agent.Position;
+                moveVector = movement.Path[movement.CurrentCorner] - position;
             }
         }
         else
@@ -1031,7 +1034,7 @@ public partial class MovementSystem
 
         // Calculate a 2D path deviation so the spring pull-back doesn't drag the bot backwards on uneven
         // terrain.
-        var agentPos2d = new Vector2(agent.Position.x, agent.Position.z);
+        var agentPos2d = new Vector2(position.x, position.z);
         var closestPointOnPath = PathHelper.ClosestPointOnLine(
             movement.Path[Math.Max(0, movement.CurrentCorner - 1)].ToVector2(),
             movement.Path[movement.CurrentCorner].ToVector2(),
@@ -1041,19 +1044,25 @@ public partial class MovementSystem
         // Spring force pulling the bot back to the path if they've veered off.
         var pathDeviationSpring = (closestPointOnPath - agentPos2d).ToVector3();
 
-        // Steering
+        // Walking input is planar. Normalizing a small rise in 3D first
+        // throttles the stick as the feet bob near a corner. Keep vertical
+        // distance for arrival, large climbs and the ledge checks.
+        if (Mathf.Abs(moveVector.y) <= .45f) moveVector.y = 0f;
         moveVector.Normalize();
         moveVector += pathDeviationSpring;
         moveVector.Normalize();
 
         var revision = movement.PathRevision;
-        var beforeRecovery = agent.Position;
-        if (agent.Squad?.Rush?.Sniper?.IsPostShift(agent) != true) _stuckRemediation.Update(agent);
-        if (HoldForAirborneMotion(agent)) return;
-        // Recovery can replace the route or body position. Recompute steering on the next tick.
-        if (movement.Path == null || movement.PathRevision != revision
-            || (agent.Position - beforeRecovery).sqrMagnitude > .04f)
-        { StopAwakeInput(agent, "recovery-route-changed"); return; }
+        if (agent.Squad?.Rush?.Sniper?.IsPostShift(agent) != true && _stuckRemediation.Update(agent))
+        {
+            // Only a recovery tick can have issued a jump, replaced the route or moved the body here.
+            if (HoldForAirborneMotion(agent)) return;
+            var recovered = agent.Position;
+            if (movement.Path == null || movement.PathRevision != revision
+                || (recovered - position).sqrMagnitude > .04f)
+            { StopAwakeInput(agent, "recovery-route-changed"); return; }
+            position = recovered;
+        }
 
         // Decide after advancing corners and computing steering, so the old corner does not
         // request sprint while the body needs to turn toward the next segment.
@@ -1062,11 +1071,14 @@ public partial class MovementSystem
         moveVector = SquadTravel.Steer(agent, moveVector, doorsNearby, canSprint);
         var moveDir = CalcMoveDirection(moveVector, player.Rotation);
         var headingDot = moveDir.normalized.y;
-        var distanceSqr = (movement.Target - agent.Position).sqrMagnitude;
+        var distanceSqr = (movement.Target - position).sqrMagnitude;
+        var physical = player.Physical;
+        var sprinting = physical.Sprinting;
+        var nativeCanSprint = physical.CanSprint;
         var shouldSprint = movement.SprintControl.Evaluate(wantsSprint,
-            canSprint && (player.Physical.Sprinting || player.Physical.CanSprint) && !doorsNearby,
-            player.Physical.Sprinting, distanceSqr, headingDot, Time.time,
-            detectStutter: player.Physical.CanSprint && player.MovementContext.CanWalk
+            canSprint && (sprinting || nativeCanSprint) && !doorsNearby,
+            sprinting, distanceSqr, headingDot, Time.time,
+            detectStutter: nativeCanSprint && player.MovementContext.CanWalk
                 && player.PoseLevel >= .99f && movement.Pose >= .99f && !movement.Prone
                 && !bot.Memory.IsUnderFire && bot.Memory.GoalEnemy == null
                 && player.CurrentManagedState?.Name is EPlayerState.Run or EPlayerState.Sprint);
@@ -1090,15 +1102,15 @@ public partial class MovementSystem
                 + $"distanceSqr={distanceSqr:F1} objective={agent.Objective.Location}");
         if (movement.SprintControl.ReportLoop)
             Log.Debug($"SPRINT LOOP: {agent} reason={movement.SprintControl.Reason} requested={wantsSprint} "
-                + $"physical={player.Physical.Sprinting} headingDot={headingDot:F2} distanceSqr={distanceSqr:F1} "
+                + $"physical={sprinting} headingDot={headingDot:F2} distanceSqr={distanceSqr:F1} "
                 + $"indoors={bot.AIData.EnvironmentId != 0} look={agent.Look.Target != null} "
-                + $"nativeAllowed={player.Physical.CanSprint} grounded={player.MovementContext?.IsGrounded == true} "
+                + $"nativeAllowed={nativeCanSprint} grounded={player.MovementContext?.IsGrounded == true} "
                 + $"state={player.CurrentManagedState?.Name ?? EPlayerState.None} "
                 + $"groundEpisodes={movement.AwakeMotion.GroundEpisodes} nativeDrops={movement.AwakeMotion.NativeDrops} "
                 + $"objective={agent.Objective.Location}");
-        if (player.Physical.Sprinting != shouldSprint)
+        if (sprinting != shouldSprint)
         {
-            Log.Debug($"{agent} sprint transition: {player.Physical.Sprinting}->{shouldSprint} "
+            Log.Debug($"{agent} sprint transition: {sprinting}->{shouldSprint} "
                 + $"reason={movement.SprintControl.Reason} headingDot={headingDot:F2} distanceSqr={distanceSqr:F1}");
             if (!shouldSprint) movement.AwakeMotion.TraceStop(agent, movement.SprintControl.Reason.ToString());
             player.EnableSprint(shouldSprint);
@@ -1903,16 +1915,10 @@ public partial class MovementSystem
             _ => 30f
         };
 
-        var bot = agent.Bot;
-        // Don't run indoors (prevalence of complex geometry).
-        var isOutside = bot.AIData.EnvironmentId == 0;
-        var isAbleToSprint = bot.GetPlayer.MovementContext.CanSprint;
-        // Only sprint when there's no explicit look target.
-        var isFreeLook = agent.Look.Target == null;
-        // Skip sprinting through twisty paths.
-        var isPathSmooth = PathHelper.CalculatePathAngleJitter(agent.Movement.Path, agent.Movement.CurrentCorner, 10f) < angleJitterLimit;
-
-        return isOutside && isAbleToSprint && isFreeLook && isPathSmooth;
+        // Avoid inspecting every corner when a cheaper sprint gate already failed.
+        return agent.Look.Target == null && agent.Bot.AIData.EnvironmentId == 0
+            && agent.Player.MovementContext.CanSprint
+            && PathHelper.CalculatePathAngleJitter(agent.Movement.Path, agent.Movement.CurrentCorner, 10f) < angleJitterLimit;
     }
 
     // ── Teleport safety (shared by hard-stuck teleport + idle-island rescue) ──────────────────────────
@@ -2656,16 +2662,13 @@ public partial class MovementSystem
         private readonly SoftStuckRemediation _softRemediation = new(movementSystem, StuckTimerStaleSeconds);
         private readonly HardStuckRemediation _hardRemediation = new(movementSystem, humanPlayers, 0.2f);
 
-        public void Update(Agent agent)
+        public bool Update(Agent agent)
         {
-            var stuck = agent.Stuck;
-
-            if (stuck.Pacing.Blocked())
-                return;
-
-            if (movementSystem.CheckTravelProgress(agent)) return;
+            if (agent.Stuck.Pacing.Blocked()) return false;
+            if (movementSystem.CheckTravelProgress(agent)) return true;
             _softRemediation.Update(agent);
             _hardRemediation.Update(agent);
+            return true;
         }
     }
 

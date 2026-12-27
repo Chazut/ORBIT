@@ -19,9 +19,10 @@ public partial class MovementSystem
     {
         using var timing = MeasureMovement(TransitionPhase.MovementRecovery, "recovery anchor", agent);
         var recovery = agent.Stuck.Recovery;
-        var refreshed = recovery.Observe(agent.Position, agent.Bot?.Mover);
+        var position = agent.Position;
+        var refreshed = recovery.Observe(position, agent.Bot?.Mover);
         // Always tracked, so an airborne episode that begins inside a native jump or vault keeps its clock.
-        var trigger = recovery.ObserveSupport(agent.Player, agent.Position, allowReturn);
+        var trigger = recovery.ObserveSupport(agent.Player, position, allowReturn);
         if (trigger is OrbitMovementRecovery.TriggerUnsupportedFall or OrbitMovementRecovery.TriggerFreefall
             && recovery.ShouldReportSupportLoss())
             Log.Warning($"{agent} SUPPORT LOST: trigger={trigger} left={recovery.AbandonedPoint(trigger)} position={agent.Position} "
@@ -32,7 +33,7 @@ public partial class MovementSystem
         // drops included) are left to ObserveSupport.
         if (trigger == null)
         {
-            if (recovery.BelowAnchor(agent.Position) && StandsUnsupported(agent.Player, recovery.Anchor))
+            if (recovery.BelowAnchor(position) && StandsUnsupported(agent.Player, recovery.Anchor))
                 trigger = OrbitMovementRecovery.TriggerBelowAnchor;
             else if (recovery.StandingOffMesh && !BotGroundPlacement.HasSupport(agent.Player))
                 trigger = OrbitMovementRecovery.TriggerOffMesh;
@@ -80,8 +81,11 @@ public partial class MovementSystem
             && player.MovementContext?.PlayerAnimatorGetIsVaulting() != true);
 
     private static bool IsNativeTraversal(Player player)
+        => IsNativeTraversal(player, player.CurrentManagedState?.Name ?? EPlayerState.None);
+
+    private static bool IsNativeTraversal(Player player, EPlayerState state)
         => player.MovementContext?.PlayerAnimatorGetIsVaulting() == true
-           || player.CurrentManagedState?.Name is EPlayerState.Jump or EPlayerState.FallDown
+           || state is EPlayerState.Jump or EPlayerState.FallDown
                or EPlayerState.JumpLanding or EPlayerState.ClimbOver or EPlayerState.ClimbUp
                or EPlayerState.VaultingFallDown or EPlayerState.VaultingLanding;
 
@@ -97,8 +101,8 @@ public partial class MovementSystem
             return false;
         }
 
-        var traversal = IsNativeTraversal(player);
         var state = player.CurrentManagedState?.Name ?? EPlayerState.None;
+        var traversal = IsNativeTraversal(player, state);
         var held = traversal || player.MovementContext?.IsGrounded != true;
         motion.Observe(agent, held, traversal, state);
         motion.Jump.Observe(agent, state);

@@ -14,7 +14,7 @@ public partial class MovementSystem
             || agent.Movement.Speed <= .01f
             || agent.Objective?.Status is ObjectiveStatus.Looting or ObjectiveStatus.Extracting or ObjectiveStatus.Finished)
         { watch.Reset(); return false; }
-        var action = watch.Observe(agent.Position, Time.time);
+        var action = watch.Observe(agent.Position, Time.time, agent.Movement.Target);
         if (action == 0) return false;
         Log.Always($"MOVEMENT PROGRESS: {agent} action={(action == 1 ? "repath" : "failed-route")} "
             + $"assists={watch.Assists} position={agent.Position} target={agent.Movement.Target} "

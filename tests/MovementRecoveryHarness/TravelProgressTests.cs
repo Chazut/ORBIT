@@ -28,7 +28,49 @@ static class TravelProgressTests
   }
   finally { Physics.RescueWall = oldWall; }
 #endif
+  foreach (float height in new[] { -.3f, .3f, 0f })
+  {
+      var (walker, bot) = SprintTests.Create(new Vector3(0, 0, 5));
+      bot.Movement.Path = [Vector3.zero, new Vector3(0,height,.55f), bot.Movement.Target];
+      UnityEngine.AI.NavMesh.Edge = true;
+      walker.Awake(bot);
+      check(bot.Movement.CurrentCorner == 1 && Mathf.Abs(bot.Player.InputDirection.y-1f) < .001f
+          && bot.Player.CharacterController.Direction.y == 0f && bot.Player.Teleports == 0,
+          "a small height change keeps planar input and preserves the corner");
+  }
+  UnityEngine.AI.NavMesh.Edge = false;
   var watch=new TravelProgressWatch();int retries=0,failures=0;
+  // Customs, Factory Storage. Short reversals around an unchanged target
+  // must not buy another four jump attempts on each repath.
+  var target = new Vector3(476.40f, 2.81f, -52.60f);
+  for (int tick = 0; tick < 140; tick++)
+  {
+      var here = new Vector3(479.5f, 1.05f, -39.38f + (tick % 40) * .06f);
+      var stage = watch.Observe(here, tick * .1f, target);
+      if (stage == 1) retries++;
+      if (stage == 2) failures++;
+      if (tick % 12 == 0) watch.TryAssist();
+  }
+  check(retries == 1 && failures == 1 && watch.Assists == 4, "a 2.3 m backstep cannot renew assists");
+  watch.Observe(default, 14f, new Vector3(0,0,20));
+  check(watch.Seconds == 0 && watch.Assists == 0, "a fresh destination resets the episode");
+  for(int tick = 1; tick < 200; tick++)
+      check(watch.Observe(new Vector3(tick*.08f,0,0), 14f+tick*.1f, new Vector3(0,0,20)) == 0,
+          "continuous lateral detour can initially move away from the destination");
+  watch.Reset(); retries = failures = 0;
+  var stair = new Vector3(108.03f, -1.4f, -73.25f);
+  var origin = stair + new Vector3(.54f, 0, 0);
+  var exit = stair + new Vector3(-3f, 0, 0);
+  var ladder = stair + new Vector3(.17f, 2.76f, 0);
+  var excluded = new AvoidPoints();
+  excluded.AddClimb(stair);
+  check(!excluded.Touches([origin, exit], out _), "walk away across the foot of the stairs");
+  check(excluded.Touches([origin, ladder], out _), "reject the vertical link");
+  check(excluded.Touches([exit, stair, ladder], out _), "reject returning to the vertical link");
+  check(!excluded.Touches([exit, stair, stair + new Vector3(4, 2.76f, 0)],out _), "ordinary stairs remain routable");
+  excluded.Add(stair);
+  excluded.AddClimb(stair);
+  check(excluded.Touches([origin, exit], out _), "a real fall overrides the climb exception");
   // Raid399: little horizontal displacement, repeated jumps and path changes.
   for(int i=0;i<160;i++)
   {

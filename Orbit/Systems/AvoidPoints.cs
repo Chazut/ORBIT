@@ -24,14 +24,16 @@ internal sealed class AvoidPoints
     private readonly Vector3[] _points = new Vector3[Capacity];
     private readonly float[] _until = new float[Capacity];
     private readonly bool[] _hint = new bool[Capacity];
+    private readonly bool[] _climb = new bool[Capacity];
     private int _next;
 
     internal bool Active
     {
         get
         {
+            var now = Time.time;
             for (var i = 0; i < Capacity; i++)
-                if (Time.time < _until[i]) return true;
+                if (now < _until[i]) return true;
             return false;
         }
     }
@@ -42,7 +44,11 @@ internal sealed class AvoidPoints
     internal void Add(Vector3 point) => Record(point, false);
     internal void AddHint(Vector3 point) => Record(point, true);
 
-    private void Record(Vector3 point, bool hint)
+    // A vertical link is unusable, but its foot is still valid floor. A fall or a
+    // wall at the same spot always takes precedence over this narrower restriction.
+    internal void AddClimb(Vector3 point) => Record(point, false, true);
+
+    private void Record(Vector3 point, bool hint, bool climb = false)
     {
         int free = -1, replace = -1;
         float now = Time.time;
@@ -54,10 +60,11 @@ internal sealed class AvoidPoints
                 if (free < 0) free = i;
                 continue;
             }
-            if (_hint[i] && replace < 0) replace = i;
+            if ((_hint[i] || !hint && _climb[i]) && replace < 0) replace = i;
             if (!Near(_points[i], point)) continue;
-            if (hint) return;
-            if (_hint[i]) _points[i] = point;
+            if (hint || climb && !_hint[i] && !_climb[i]) return;
+            if (_hint[i] || _climb[i]) _points[i] = point;
+            _climb[i] = climb;
             _hint[i] = false;
             _until[i] = now + Lifetime;
             return;
@@ -65,12 +72,13 @@ internal sealed class AvoidPoints
         int slot = free >= 0 ? free : replace;
         if (slot < 0)
         {
-            if (hint) return;
+            if (hint || climb) return;
             slot = _next;
         }
         _points[slot] = point;
         _until[slot] = now + (hint ? HintLifetime : Lifetime);
         _hint[slot] = hint;
+        _climb[slot] = climb;
         _next = (slot + 1) % Capacity;
     }
 
@@ -84,6 +92,12 @@ internal sealed class AvoidPoints
     {
         point = default;
         if (path == null || path.Length == 0) return false;
+        var now = Time.time;
+        int active = 0;
+        for (var i = 0; i < Capacity; i++)
+            if (now < _until[i]) active |= 1 << i;
+        if (active == 0) return false;
+
         var arc = 0f;
         for (var i = 1; i < path.Length && arc < ScanArc; i++)
         {
@@ -95,7 +109,7 @@ internal sealed class AvoidPoints
             for (var s = Mathf.Max(0f, SkipArc - arc); s <= scanLength; s += Step)
             {
                 var sample = Vector3.Lerp(from, to, s / length);
-                if (Hit(sample, path, i, arc + s, out point)) return true;
+                if (Hit(sample, path, i, arc + s, active, out point)) return true;
             }
             arc += length;
         }
@@ -114,11 +128,16 @@ internal sealed class AvoidPoints
         return true;
     }
 
-    private bool Hit(Vector3 sample, Vector3[] path, int segment, float arc, out Vector3 point)
+    private bool Hit(Vector3 sample, Vector3[] path, int segment, float arc, int active, out Vector3 point)
     {
         for (var i = 0; i < Capacity; i++)
         {
-            if (Time.time >= _until[i] || !Near(_points[i], sample)) continue;
+            if ((active & (1 << i)) == 0 || !Near(_points[i], sample)) continue;
+            if (_climb[i])
+            {
+                var leg = path[segment] - path[segment - 1];
+                if (leg.y < 1.5f || leg.x * leg.x + leg.z * leg.z > 1f) continue;
+            }
             if (_hint[i] && arc <= 2f && Leaving(path, segment, _points[i])) continue;
             point = _points[i];
             return true;

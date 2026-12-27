@@ -246,6 +246,7 @@ namespace Orbit.Entities
         public QuestPort QuestArrival=new();
 #endif
         public Agent() : base(1,new float[4]) { }
+        public readonly HashSet<int> ValueSkippedPoiIds = new();
         public bool IsActive=true,IsDormant,SoloExtractRequested;
         public float PostCombatHoldUntil;
         internal bool ExtractionInProgress;
@@ -306,6 +307,11 @@ namespace Orbit.Systems
     public partial class WaypointSystem
     {
         public bool FloorReached=true,Claim=true;
+#if !EXTRACTION_HARNESS
+        public void ReleaseClaim(int id, int agent) { Claim = false; }
+#endif
+        internal static bool AllAliveMembersValueSkipped(Squad squad, int id)
+            => squad.Members.Count > 0 && squad.Members.TrueForAll(m => m.ValueSkippedPoiIds.Contains(id));
         public bool HasReachedZoneFloor(Squad s,Waypoint w,Vector3 p) => FloorReached;
         public bool TryClaim(int id,int agentId) => Claim;
     }

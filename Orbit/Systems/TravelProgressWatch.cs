@@ -6,7 +6,8 @@ namespace Orbit.Systems;
 // Vertical bouncing alone is not progress. Intentional waits never add time.
 internal sealed class TravelProgressWatch
 {
-    private Vector3 _anchor;
+    private Vector3 _anchor, _target;
+    private bool _hasTarget;
     private float _last = -1f, _cooldown;
     private int _stage, _assists;
     internal float Seconds { get; private set; }
@@ -18,15 +19,28 @@ internal sealed class TravelProgressWatch
     internal void Reset()
     {
         _last = -1f;
+        _hasTarget = false;
         Seconds = _cooldown = DoorStepUntil = NextDoorStep = 0f;
         _stage = _assists = 0;
     }
-    internal int Observe(Vector3 position, float now)
+    internal int Observe(Vector3 position, float now, Vector3? target = null)
     {
         var offset = position - _anchor;
+        var movedSqr = offset.x * offset.x + offset.z * offset.z;
+        // A short backstep to retry a blocked corner is not progress. Still allow
+        // real detours, even if they initially lead away from the destination.
         if (_last < 0f || now < _last || now - _last > 3f
-            || offset.x * offset.x + offset.z * offset.z > 4f || Mathf.Abs(offset.y) > 2f)
-        { Reset(); _anchor = position; _last = now; return 0; }
+            || target.HasValue != _hasTarget || _hasTarget && (target.Value - _target).sqrMagnitude > 1f
+            || Mathf.Abs(offset.y) > 2f || movedSqr > 16f
+            || movedSqr > 4f && (!_hasTarget || (_target - _anchor).magnitude - (_target - position).magnitude >= 1f))
+        {
+            Reset();
+            _anchor = position;
+            _hasTarget = target.HasValue;
+            _target = target.GetValueOrDefault();
+            _last = now;
+            return 0;
+        }
         var dt = now - _last; _last = now;
         // Paused physics frames and gaps are not extra attempted movement.
         if (dt <= .5f) Seconds += dt;

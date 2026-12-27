@@ -17,7 +17,7 @@ namespace Orbit.Helpers {
 namespace Orbit.Systems {
  public partial class MovementSystem {
   private const float TargetEpsSqr=2.25f,CornerWalkEpsSqr=.35f*.35f,CornerSprintEpsSqr=.6f*.6f,DoorHoldMoveSpeed=.33f;private const int RetryLimit=10;
-  internal class Remediation {internal int Calls;internal Action<Agent> Action;internal void Update(Agent a){Calls++;Action?.Invoke(a);}}
+  internal class Remediation {internal int Calls;internal Action<Agent> Action;internal bool Update(Agent a){Calls++;Action?.Invoke(a);return Action!=null;}}
   internal Remediation Recovery=new();private Remediation _stuckRemediation=>Recovery;
   // These recovery scenarios run away from the Customs rail gate.
 #if SPT5

@@ -118,7 +118,7 @@ public partial class MovementSystem
     /// SPT 5.0 [2026-12-08]: a path that goes straight up (next corner 1.5 m+ above, under 1 m across) is a
     /// ladder or link a bot body cannot climb. Seen on Customs Abandoned Plant: the path took the power-station
     /// ladder (`Abandoned_power_ladder_COLLIDER`, 1.3 m to 4.9 m) and the bot stood at its foot until the
-    /// idle-island rescue moved it. The foot becomes an avoided place, as the ledge gate does with a ledge, and
+    /// idle-island rescue moved it. Only the upward leg is excluded, so the bot can still walk away from the foot, and
     /// the route is asked again: the router goes round it, or the walk fails and the objective picks another
     /// destination if the climb was the only way.
     /// </summary>
@@ -131,7 +131,7 @@ public partial class MovementSystem
         var next = path[Mathf.Clamp(movement.CurrentCorner, 0, path.Length - 1)];
         if (next.y - position.y < 1.5f || FlatDistance(position, next) > 1f) return false;
         var recovery = agent.Stuck.Recovery;
-        recovery.Avoid.Add(position);
+        recovery.Avoid.AddClimb(position);
         Log.Info($"CLIMB AVOIDED: {agent} path climbs {next.y - position.y:F1} m at {position} (ladder or link); asking for a route round it");
         StopAwakeInput(agent, "climb");
         var target = movement.Target;

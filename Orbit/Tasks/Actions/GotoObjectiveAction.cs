@@ -161,6 +161,32 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                 continue;
             }
 
+            // An escort resume or a pending move may predate another member's
+            // loot result. Recheck before dispatch and while walking. Claims for
+            // a live loot session and scripted room visits have their own owners.
+            var point = objective.Location;
+            if (objective.Status is ObjectiveStatus.None or ObjectiveStatus.Moving
+                && point.Category is WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot
+                && point != objective.RoomLootTarget && agent.Squad is { } squad
+                && (agent.ValueSkippedPoiIds.Contains(point.Id) || squad.CompletedPoiIds.Contains(point.Id)))
+            {
+                CancelVoronLoot(agent);
+                waypointSystem.ReleaseClaim(point.Id, agent.Id);
+                if (squad.Objective.Location?.Id == point.Id
+                    && (squad.CompletedPoiIds.Contains(point.Id) || WaypointSystem.AllAliveMembersValueSkipped(squad, point.Id)))
+                    squad.Objective.RepickRequested = true;
+                if (objective.Status == ObjectiveStatus.Moving) MovementSystem.StopAtCorpse(agent);
+                _stuckEnRouteTracker.Remove(agent.Id);
+                ClearLoSBlockedTracking(agent);
+                objective.Location = objective.SplinterParent = null;
+                objective.ArrivalPath = null;
+                objective.WallApproach = null;
+                objective.Status = ObjectiveStatus.None;
+                agent.Guard.CoverPoint = null;
+                Log.Debug($"LOOT RETIRED: {agent} cancelled excluded destination {point}");
+                continue;
+            }
+
             if (objective.Location == objective.RoomLootTarget
                 && waypointSystem.WaitForUnlockedDoorEntry(agent, movementSystem))
             {

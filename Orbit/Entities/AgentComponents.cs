@@ -98,6 +98,9 @@ public enum MovementUrgency
 
 public class Movement
 {
+    // Resolve only when diagnostics are enabled. Re-reading Profile.Id through
+    // IL2CPP would marshal the same string for every phase of every movement tick.
+    internal string DiagnosticProfileId;
     internal readonly Orbit.Systems.BodySpacing Spacing = new();
     internal readonly Orbit.Systems.SquadTravelMotion SquadTravel = new();
     internal readonly Orbit.Systems.MovementFailureHistory Failures = new();

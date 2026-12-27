@@ -13,6 +13,26 @@ using EFT.Interactive;
 
 var checks = 0;
 void Check(bool pass,string message) { if(!pass)throw new Exception(message);checks++; }
+foreach (var moving in new[] { false, true })
+foreach (var shared in new[] { false, true })
+{
+    var stale = new Scenario(false, WaypointCategory.ContainerLoot, 1f);
+    var agent = stale.Bot;
+    var mate = new Agent();
+    var squad = agent.Squad;
+    var point = agent.Objective.Location;
+    squad.Objective.Location = point;
+    squad.Members.Add(agent);
+    squad.Members.Add(mate);
+    if (moving) stale.Run(1, false);
+    agent.ValueSkippedPoiIds.Add(point.Id);
+    if (shared) mate.ValueSkippedPoiIds.Add(point.Id);
+    stale.Run(1, false);
+    Check(agent.Objective.Location == null && !agent.Movement.HasPath
+        && !stale.Waypoints.Claim && stale.Movement.Orders == (moving ? 1 : 0), "obsolete suitcase move retired");
+    Check(squad.Objective.RepickRequested == shared && !squad.CompletedPoiIds.Contains(point.Id),
+        "a personal exclusion preserves the other member's loot");
+}
 if(args.Contains("--airdrop"))
 {
     AirdropArrivalTests.Run(Check);

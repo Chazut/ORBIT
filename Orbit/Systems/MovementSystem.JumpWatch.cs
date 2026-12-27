@@ -14,6 +14,7 @@ internal sealed class JumpWatchState
     internal Vector3 Last;
     internal float LastTime = -1f;
     internal float NextLog;
+    internal float HeightAt, HeightBase, LastChange, LastChangeAt, NextHeightLog;
 }
 
 public partial class MovementSystem
@@ -39,6 +40,8 @@ public partial class MovementSystem
         var dx = position.x - previous.x;
         var dz = position.z - previous.z;
         var flat = dx * dx + dz * dz;
+        if (Log.DebugEnabled && now >= state.HeightAt + .12f && now >= state.NextHeightLog)
+            CheckHeightReversal(agent, state, now, position);
         var limit = Mathf.Max(JumpMinMetres, JumpWalkSpeed * dt);
         if (flat <= limit * limit || now < state.NextLog) return;
         state.NextLog = now + 1f;
@@ -51,6 +54,36 @@ public partial class MovementSystem
             + $" status={agent.Movement.Status} corners={(path != null ? path.Length : 0)}"
             + $" soft={agent.Stuck.Soft.Status} hard={agent.Stuck.Hard.Status} escape={agent.Stuck.LocalEscape.Active}"
             + $" doorRecovery={agent.Movement.DoorRecovery.Held}");
+    }
+
+    // Separate a quick return to the same height from continuous stairs.
+    // Log body and floor heights without moving or correcting the player.
+    private static void CheckHeightReversal(Agent agent, JumpWatchState state, float now, Vector3 position)
+    {
+        var dy = position.y - state.HeightBase;
+        var gap = now - state.HeightAt;
+        state.HeightAt = now;
+        state.HeightBase = position.y;
+        if (gap > .3f || !agent.Movement.HasPath)
+        {
+            state.LastChange = 0;
+            return;
+        }
+        if (Mathf.Abs(dy) < .14f) return;
+        if (state.LastChange * dy < 0f && now - state.LastChangeAt <= .45f)
+        {
+            state.NextHeightLog = now + 10f;
+            var player = agent.Player;
+            var context = player.MovementContext;
+            var floor = context != null && Physics.Raycast(position + Vector3.up * .5f,
+                Vector3.down, out var hit, 2f, context.GroundMask, QueryTriggerInteraction.Ignore)
+                ? $"{hit.collider?.name}@{hit.point.y:F2}" : "none";
+            Log.Debug($"HEIGHT REVERSAL: {agent} position={position} feet={player.Position} "
+                + $"previousDy={state.LastChange:F2} dy={dy:F2} state={player.CurrentManagedState?.Name} "
+                + $"grounded={context?.IsGrounded} floor={floor} steering={agent.Movement.AwakeMotion.Steering}");
+        }
+        state.LastChange = dy;
+        state.LastChangeAt = now;
     }
 
     private EFT.Interactive.Door NearestDoor(Vector3 a, Vector3 b, out float distance)
