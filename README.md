@@ -8,6 +8,8 @@ ORBIT gives the bots something to do. PMCs go after quests, loot, rush spawns an
 
 Both targets build from this source tree. [Fums](https://github.com/MrFums) ported ORBIT to SPT 5 and tested the original release candidate. See the [build and test guide](TESTING.md) and the [changelog](CHANGELOG.md).
 
+Want to help improve ORBIT? See [how to contribute](contribution-rules.md) and the [repository rules](repo-rules.md). New community PRs go to `contributors`.
+
 ## Installing
 
 Choose the package for your SPT installation. Keep the client and server on the same build.
