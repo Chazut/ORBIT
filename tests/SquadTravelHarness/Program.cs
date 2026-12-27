@@ -88,8 +88,13 @@ group = Group(); follower = group[1]; Prepare(follower);
 Time.time = follower.Movement.SquadTravel.NextScan + .01f; Prepare(follower); SquadTravel.TryLook(follower, out _);
 Time.time += 1.5f; Prepare(follower);
 follower.Player.Velocity = Vector3.up;
+#if !SPT5
+// Managed guards keep facing through the action's explicit look target.
+follower.Look.Target = new(8, 2, 8);
+#endif
 LookSystem.Update([follower]);
 Check(follower.Bot.Steering.Calls == 0, "stationary looter keeps its action facing even with vertical drift");
+follower.Look.Target = null;
 follower.Player.Velocity = Vector3.forward;
 LookSystem.Update([follower]);
 Check(follower.Bot.Steering.Direction.x < -.8f, "production look system faces the left watch sector");
@@ -159,7 +164,11 @@ for (int tick = 0; tick < 6000; tick++)
         int slot = a.Movement.SquadTravel.Slot;
         seenLeft[slot] |= look.x < -.7f; seenRight[slot] |= look.x > .7f; seenRear[slot] |= look.z < -.7f;
     }
+#if SPT5
     Check(NavMesh.Rays - raysBefore <= 41 * (NavMesh.Samples - before), "bounded ray sampling per candidate");
+#else
+    Check(NavMesh.Rays - raysBefore <= NavMesh.Samples - before, "at most one native ray per candidate");
+#endif
     Check(NavMesh.Samples - before <= 4, "at most two agents probe up to two widths per frame");
 }
 for (int i = 1; i < group.Length; i++)

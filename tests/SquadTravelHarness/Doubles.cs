@@ -74,6 +74,15 @@ namespace UnityEngine.AI
         public static int Samples, Rays;
         public static float Width = 99, Floor;
         public static bool Disconnected, Missing;
+#if !SPT5
+        public static bool Raycast(Vector3 from, Vector3 to, out NavMeshHit hit, int area)
+        {
+            Rays++;
+            bool blocked = Missing || Disconnected || MathF.Abs(to.x) > Width;
+            hit = new() { position = blocked ? from : to, hit = blocked };
+            return blocked;
+        }
+#endif
         public static bool SamplePosition(Vector3 p, out NavMeshHit hit, float distance, int area)
         {
             // Count lane candidates separately from the port's bounded ray march.
