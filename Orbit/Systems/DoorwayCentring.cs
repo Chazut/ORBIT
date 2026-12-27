@@ -200,7 +200,7 @@ internal static class DoorwayCentring
             return false;
         var link = DoorNavMesh.GetLink(door);
         if (link == null || Mathf.Abs(link.MidOpen.y - position.y - 1f) > .6f
-            || Flat(link.MidOpen - position).sqrMagnitude > 3f * 3f) return false;
+            || Flat(link.MidOpen - position).sqrMagnitude > 3.6f * 3.6f) return false;
 
         // A diagonal turn from the backed-off position can run just outside
         // the jamb. Extend only the detection line, never the clear opening.
@@ -211,7 +211,9 @@ internal static class DoorwayCentring
         _gaps.Remove(link.GetInstanceID());
         var from = position;
         var crossed = false;
-        var remaining = 4f;
+        // Opening the leaf can back the bot 2.9 m from the hinge and
+        // over 3 m from the centre. Allow a short dogleg to the far jamb.
+        var remaining = 5f;
         for (var i = current; i < path.Length && i < current + 6; i++)
         {
             if (i < 64 && (held & (1UL << i)) != 0) return false;

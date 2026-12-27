@@ -45,6 +45,11 @@ void Reject(string reason, Vector3[] path, ulong held = 0)
 
 Align(0f, false);
 Align(float.NaN, true);
+var backOff19 = new Vector3(228.52f, 2.87f, 131.78f);
+Check(DoorwayCentring.TryAlignOpenedDoor(link.Door, backOff19, original, 1, 0, out var second, out _)
+    && second[^1] == goal, "Account for observed backstep at door 19");
+Check(!DoorwayCentring.TryAlignOpenedDoor(link.Door, new(228.8f, 2.87f, 132.7f), original, 1, 0, out _, out _),
+    "Reject a door too far away to be the immediate turn");
 link.Door.DoorState = EDoorState.Shut;
 Reject("Shut door", original);
 link.Door.DoorState = EDoorState.Open;
