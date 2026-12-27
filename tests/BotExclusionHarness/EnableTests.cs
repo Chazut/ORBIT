@@ -7,6 +7,8 @@ using UnityEngine;
 
 static class EnableTests
 {
+    private sealed class MedicalHands : IMedsController { }
+
     internal static void Run(Action<bool,string> check)
     {
         OrbitManager Raid() { Time.time=100; return Singleton<OrbitManager>.Instance=new(); }
@@ -49,6 +51,10 @@ static class EnableTests
         bot.Brain.BaseBrain.Select("Patrol");check(!layer.IsActive(),"post-combat grace retained");
         Time.time+=16;check(layer.IsActive(),"control eligible after grace");
         bot.Medecine.Using=true;check(!layer.IsActive(),"enable retains real medical operation gate");bot.Medecine.Using=false;
+        bot.GetPlayer.HandsController = new MedicalHands();
+        check(!layer.IsActive(), "medical hands retain control after the medicine flag clears");
+        bot.GetPlayer.HandsController = null;
+        check(layer.IsActive(), "patrol resumes once the medical controller releases the hands");
         bot.Memory.IsUnderFire=true;check(!layer.IsActive(),"under-fire gate retained");bot.Memory.IsUnderFire=false;
         // Both directions in one frame. Cleanup stays safe even if loot was retired already.
         OrbitBotControl.ExcludeBot(bot);OrbitBotControl.EnableBot(bot);Tick(m);

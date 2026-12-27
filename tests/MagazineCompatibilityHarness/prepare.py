@@ -11,6 +11,7 @@ start = reserve.index('    internal static List<Item> WantedItems(')
 end = reserve.index('\n    ///',start)
 essentials = (root/'../../Orbit/Looting/WeaponSwap/MagazineReserve.Essentials.cs').read_text(encoding='utf-8')
 helpers = essentials[essentials.index('    private static bool SameCaliber('):essentials.rindex('}')]
-item_tests = reserve.index('#if SPT5\n    private static bool IsLoose(')
+# The portable runner resolves #if SPT5 before extraction. Standalone runs keep both branches.
+item_tests = reserve.index('\n', reserve.index('    #region Item tests'))
 helpers += reserve[item_tests:reserve.index('    #endregion',item_tests)]
 (root/'obj/Reserve.Generated.cs').write_text('using EFT.InventoryLogic; namespace Orbit.Looting.WeaponSwap; internal static class ReserveProbe { const int DefaultReserveRounds=30, MaxReserveRoundStacks=2;\n'+reserve[start:end]+helpers+'\n}',encoding='utf-8')

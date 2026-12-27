@@ -92,8 +92,17 @@ var dependency = plugin.CustomAttributes.Single(a => a.AttributeType.Name == "Be
 Check(Convert.ToInt32(dependency.ConstructorArguments[1].Value) == 2, "Fika is a soft BepInEx dependency");
 bool CallsLoader(MethodDefinition method) => method.Body.Instructions.Any(i =>
     i.Operand is MethodReference m && m.DeclaringType.Name == "EmbeddedFika" && m.Name == "Start");
+#if SPT5
+Check(!CallsLoader(plugin.Methods.Single(m => m.Name == "Load")), "Load defers transport until the first Unity update");
+var started = plugin.Methods.Single(m => m.Name == "Started");
+var tick = main.MainModule.GetType("Orbit.OrbitRunner").Methods.Single(m => m.Name == "Update");
+Check(tick.Body.Instructions.Any(i => i.Operand is MethodReference m && m.FullName == started.FullName),
+    "OrbitRunner forwards the first update to the plugin");
+Check(CallsLoader(started), "transport starts after IL2CPP plugin registration");
+#else
 Check(!CallsLoader(plugin.Methods.Single(m => m.Name == "Awake")), "Awake does not race legacy addon registration");
 Check(CallsLoader(plugin.Methods.Single(m => m.Name == "Start")), "transport starts after all plugin Awake callbacks");
+#endif
 var resource = main.MainModule.Resources.OfType<EmbeddedResource>().Single(r => r.Name == "ORBIT.Fika.Integration.dll");
 var bytes = resource.GetResourceData();
 Check(SHA256.HashData(bytes).SequenceEqual(SHA256.HashData(File.ReadAllBytes(args[1]))),

@@ -10,7 +10,7 @@ Use the **.NET 10 SDK** and **Python 3.10+**. Both `dotnet` and `python` must be
 python tests/run-port-checks.py
 ```
 
-The runner builds 22 console projects and executes 27 cases per version. It runs both targets by default and stops at the first failure. Harnesses that extract methods from source receive a temporary copy with only the selected SPT branches active. The portable suite needs NuGet access on the first restore. It runs without a game installation or private raid captures.
+The runner builds 23 console projects and executes 28 cases per version. It runs both targets by default and stops at the first failure. Harnesses that extract methods from source receive a temporary copy with only the selected SPT branches active. The portable suite needs NuGet access on the first restore. It runs without a game installation or private raid captures.
 
 | What changed in the port? | Start here | What to look for |
 | --- | --- | --- |
@@ -57,6 +57,20 @@ dotnet build Orbit.sln -c Release -p:SPTVersion=5.0 -p:SPTPath='D:\Games\SPT5'
 ```
 
 The build defaults to 4.1 and stages packages in `Build/4.1/Release/` and `Build/5.0/Release/`. It leaves both installations untouched. Building the embedded Fika bridge for 4.1 requires a matching Fika.Core.dll. Install it in the game's Fika plugin folder, build the sibling Fika-Plugin checkout, or supply `-p:FikaRef=<path-to-Fika.Core.dll>`. SPT 5 builds for solo play when no Fika reference is present.
+
+## Check the embedded Fika bridge
+
+After building both packages with matching Fika references, run the bridge checks against the staged client DLLs. The harness checks optional loading, startup order and the actual embedded bytes. Test live co-op separately.
+
+```powershell
+foreach ($v in '4.1', '5.0') {
+    $env:SPT_ROOT = if ($v -eq '4.1') { 'D:\Games\SPT-4.1' } else { 'D:\Games\SPT5' }
+    $client = "Build/$v/Release/BepInEx/plugins/ORBIT/ORBIT.dll"
+    $bridge = "Orbit.Fika/bin/$v/Release/ORBIT.Fika.Integration.dll"
+    dotnet run -c Release --project tests/EmbeddedFikaHarness -p:SPTVersion=$v -- $client $bridge
+    if ($LASTEXITCODE) { throw "Fika checks failed on SPT $v" }
+}
+```
 
 ## Server settings and UI on both versions
 

@@ -29,6 +29,11 @@ for marker in ('    public OrbitBrainLayer(', '    private void AttachAgent(', '
                '    private void OnLayerChanged(', '    public override bool IsActive()'):
     code += method(marker) + '\n'
 code += '}\n'
+# Keep the production medical gate, including both branches in standalone builds.
+care = (root / 'Orbit/Brain/PatrolMedicalCare.cs').read_text(encoding='utf-8-sig')
+start = care.index('    internal static bool HasMedicalHands(')
+end = care.index('\n\n', start)
+code += 'internal static class PatrolMedicalCare {\n' + care[start:end] + '\n}\n'
 (Path(__file__).parent / 'Brain.Generated.cs').write_text(code, encoding='utf-8')
 print('Prepared current production brain lifecycle and control gates.')
 

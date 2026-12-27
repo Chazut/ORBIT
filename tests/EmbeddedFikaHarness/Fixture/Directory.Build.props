@@ -1,0 +1,3 @@
+<Project>
+  <!-- Keep the standalone netstandard fixture free of the test suite's SPT 5 doubles. -->
+</Project>

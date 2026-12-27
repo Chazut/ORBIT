@@ -10,8 +10,29 @@ namespace UnityEngine {
 }
 public class SoundBank {public float ClipLength=1.6f,Rolloff=1500;}
 public class WeaponSoundPlayer {public bool IsAutoWeapon,IsSilenced;public SoundBank Body=new(),BodySilenced=new(),Tail=new(),TailSilenced=new();}
-public class BetterSource {public UnityEngine.AudioSource source1=new(); public int Stops;public double End;public void Stop(float delay)=>Stops++;public void SetScheduledEndTime(double t)=>End=t;}
-public class BetterAudio {public List<(float time,UnityEngine.Vector3 pos,BetterSource source)> Played=new();public BetterSource PlayAtPoint(UnityEngine.Vector3 pos,SoundBank bank,float distance,float volume){if(distance>bank.Rolloff)return null;var s=new BetterSource();Played.Add((UnityEngine.Time.time,pos,s));return s;}}
+public class BetterSource {
+#if SPT5
+ public UnityEngine.AudioSource Source1=new();
+#else
+ public UnityEngine.AudioSource source1=new();
+#endif
+ public int Stops;public double End;public void Stop(float delay)=>Stops++;public void SetScheduledEndTime(double t)=>End=t;
+}
+#if SPT5
+public struct PlayOptions { public static PlayOptions Default => new(); public float volume; }
+#endif
+public class BetterAudio {
+ public List<(float time,UnityEngine.Vector3 pos,BetterSource source)> Played=new();
+#if SPT5
+ public BetterSource PlayAtPoint(UnityEngine.Vector3 pos,SoundBank bank,ref PlayOptions options) {
+  var distance=UnityEngine.Vector3.Distance(pos,Comfort.Common.Singleton<EFT.GameWorld>.Instance.MainPlayer.Position);
+#else
+ public BetterSource PlayAtPoint(UnityEngine.Vector3 pos,SoundBank bank,float distance,float volume) {
+#endif
+  if(distance>bank.Rolloff)return null;
+  var s=new BetterSource();Played.Add((UnityEngine.Time.time,pos,s));return s;
+ }
+}
 namespace EFT.InventoryLogic {
  public class Weapon {public enum EFireMode {fullauto,burst,single} public TemplateData Template=new();public object[] Chambers=new object[1];public int ChamberAmmoCount=1;public Magazine Magazine=new();public Magazine GetCurrentMagazine()=>Magazine;}
  public class Magazine {public int Count=5,MaxCount=5;}
@@ -19,11 +40,25 @@ namespace EFT.InventoryLogic {
 }
 namespace EFT {
  public class Health {public bool IsAlive=true;}
- public class Player {public string ProfileId;public UnityEngine.Vector3 Position;public Health HealthController=new();public Hands HandsController=new();}
+ public class Player {private static int nextId;public int PlayerId=++nextId;public string ProfileId;public UnityEngine.Vector3 Position;public Health HealthController=new();public Hands HandsController=new();}
  public class Hands {public object Item=new InventoryLogic.Weapon();}
  public class BotOwner {public Player GetPlayer;public bool IsDead;}
- public class Bridge {public WeaponSoundPlayer WeaponSoundPlayer=new();}
- public class GameWorld {public Player MainPlayer=new(){ProfileId="human"};public Dictionary<string,Player> Players=new();public Dictionary<string,Bridge> Bridges=new();public Player GetAlivePlayerByProfileID(string p)=>p!=null&&Players.TryGetValue(p,out var x)?x:null;public Bridge GetAlivePlayerBridgeByProfileID(string p)=>p!=null&&Bridges.TryGetValue(p,out var x)?x:null;}
+ public interface IObserverToPlayerBridge { WeaponSoundPlayer WeaponSoundPlayer { get; } }
+ public class Bridge : IObserverToPlayerBridge { public WeaponSoundPlayer WeaponSoundPlayer { get; } = new(); }
+ public class GameWorld {
+  public Player MainPlayer=new(){ProfileId="human"};
+  public Dictionary<string,Player> Players=new();
+  public Dictionary<string,Bridge> Bridges=new();
+  public Player GetAlivePlayerByProfileID(string p)=>p!=null&&Players.TryGetValue(p,out var x)?x:null;
+#if SPT5
+  public IObserverToPlayerBridge GetAlivePlayerBridgeByRaidID(int id) {
+   var player=Players.Values.FirstOrDefault(p=>p.PlayerId==id);
+   return player==null ? null : Bridges.GetValueOrDefault(player.ProfileId);
+  }
+#else
+  public Bridge GetAlivePlayerBridgeByProfileID(string p)=>p!=null&&Bridges.TryGetValue(p,out var x)?x:null;
+#endif
+ }
 }
 namespace Comfort.Common {public static class Singleton<T> {public static T Instance;}}
 namespace BepInEx.Logging {public class ManualLogSource {public void LogInfo(object x){} public void LogError(object x){}}}
@@ -45,7 +80,7 @@ namespace Fika.Core.Networking {
 namespace Fika.Core.Modding.Events {public abstract class FikaEvent { }
  public class FikaNetworkManagerCreatedEvent : FikaEvent {public Networking.IFikaNetworkManager Manager;}public class FikaNetworkManagerDestroyedEvent : FikaEvent { public Networking.IFikaNetworkManager Manager; }}
 namespace Fika.Core.Modding {public static class FikaEventDispatcher {public static event Action<Events.FikaEvent> OnFikaEvent;}}
-namespace Orbit {public static class Plugin {public const string PluginGuid="orbit",OrbitVersion="3.0.0";}public static class Log {public static void Debug(string x){}}}
+namespace Orbit {public static class Plugin {public const string PluginGuid="orbit",OrbitVersion="3.0.0",ReleaseVersion=OrbitVersion+"-test";}public static class Log {public static void Debug(string x){}}}
 namespace Orbit.Fika {public class ScopeSyncBridge(BepInEx.Logging.ManualLogSource log){public void Tick(){}public void Dispose(){}}public class WorldSyncBridge(BepInEx.Logging.ManualLogSource l) { public void Dispose(){} public void Tick(){} } public class DoorSyncBridge(BepInEx.Logging.ManualLogSource l,ScopeSyncBridge s, WorldSyncBridge w){public void Tick(){}public void Dispose(){}}}
 namespace Orbit.Helpers {public static class Log {public static void Debug(string x){}}public enum TransitionPhase {GhostShots,GhostAudioTail,GhostAudioPlay}public static class TransitionPerformance {public static IDisposable Measure(TransitionPhase p)=>new Empty();class Empty:IDisposable{public void Dispose(){}}}}
 namespace Orbit.Systems {
