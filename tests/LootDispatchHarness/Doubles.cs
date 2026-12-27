@@ -61,10 +61,11 @@ namespace Orbit.Navigation
         internal static bool Accepted(Squad squad, Agent agent) => throw new NotSupportedException();
     }
 
+    internal static class InterchangeExitWalk { internal const string Car="ex_interchange_pmc_auto"; }
     public static partial class ExfilArrival
     {
-        public static bool IsSharedTimer(EFT.Interactive.ExfiltrationPoint e)=>false;
-        public static bool IsUnavailable(EFT.Interactive.ExfiltrationPoint e)=>false;
+        public static bool IsSharedTimer(EFT.Interactive.ExfiltrationPoint e)=>e.name==InterchangeExitWalk.Car;
+        public static bool IsUnavailable(EFT.Interactive.ExfiltrationPoint e)=>e.name==InterchangeExitWalk.Car;
 
     }
 }

@@ -37,6 +37,9 @@
   <ItemGroup><Compile Include="../../Orbit/Systems/VoronEntranceRoute.cs" /><Compile Include="../../Orbit/Systems/RushPlan.VoronEntrance.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../../Orbit/Navigation/AirdropAmbushWatch.cs" />
+    <Compile Include="../../Orbit/Systems/OperationPlan.Saferoom.cs" />
+    <Compile Include="../../Orbit/Navigation/InterchangeExitWalk.cs" />
+    <Compile Include="../../Orbit/Navigation/LootProximity.cs" />
     <Compile Include="../AmbushHarness/RaidPorts.cs" />
   </ItemGroup>
 </Project>

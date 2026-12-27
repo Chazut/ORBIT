@@ -13,6 +13,9 @@ public partial class WaypointSystem
 {
     private MultiStepCatalog _operations;
     private readonly NavMeshPath _operationPath = new();
+#if SPT5
+    internal System.Func<Agent, Vector3[], bool> WalkSaferoom;
+#endif
     private float _nextOperationPlan;
 
     private void InitializeOperations()
@@ -195,6 +198,10 @@ public partial class WaypointSystem
         out Vector3 point, out bool final, int expansion, IReadOnlyList<Vector3> history)
     {
         var target = step.Position;
+#if SPT5
+        if (step.Kind == OperationStepKind.Loot && InterchangeExitWalk.MatchesDoor(step.Object))
+            target = InterchangeExitWalk.Outside;
+#endif
         if (step.Kind == OperationStepKind.Access)
         {
             var interaction = step.Object.GetInteractionParameters(actor.Position);

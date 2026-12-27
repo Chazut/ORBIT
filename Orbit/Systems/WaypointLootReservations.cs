@@ -11,6 +11,19 @@ public partial class WaypointSystem
     // different) cannot start a second loot on it. Cleared by ReleaseClaim or automatically on
     // RemoveWaypoint.
     private readonly Dictionary<int, int> _claims = new();
+#if SPT5
+    internal List<Waypoint> SaferoomLoot;
+
+    // Private 11SR points have normal reservations but never appear in the
+    // parking grid, even after the door opens.
+    private bool IsRoomLoot(int id)
+    {
+        if (SaferoomLoot != null)
+            foreach (var item in SaferoomLoot)
+                if (item.Id == id && item.Target != null) return true;
+        return false;
+    }
+#endif
 
     private sealed class LandedAirdrop
     {
@@ -105,7 +118,11 @@ public partial class WaypointSystem
     public bool TryClaim(int waypointId, int agentId)
     {
         LandedAirdrop airdrop = null;
-        if (!_waypointCells.ContainsKey(waypointId))
+        if (!_waypointCells.ContainsKey(waypointId)
+#if SPT5
+            && !IsRoomLoot(waypointId)
+#endif
+            )
         {
             airdrop = FindLandedAirdrop(waypointId);
             if (airdrop == null || airdrop.Retired || airdrop.Container == null)

@@ -36,6 +36,10 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     private bool _holdingGate, _finalLeg;
     private float _nextGateCheck, _lastAdvance;
     private int _bunkerRetries;
+#if SPT5
+    private bool _carWalking;
+    private float _carDeadline;
+#endif
 
     public void ResumeObjectiveWork()
     {
@@ -50,6 +54,9 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     {
         waypoints.CancelOperationWork(this);
         _enabled = _walking = _holdingGate = false;
+#if SPT5
+        _carWalking = false;
+#endif
         _lastTick = 0;
         _lastStall = null;
         ClearSearch();
@@ -88,6 +95,43 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
                 return true;
             }
         }
+#if SPT5
+        if (exit.InterchangeWalk)
+        {
+            if (ExfilArrival.IsInside(agent, exit))
+            {
+                Pause();
+                objective.Status = ObjectiveStatus.Moving;
+                return false;
+            }
+            if (_carWalking)
+            {
+                if (Time.time < _carDeadline && agent.Movement.Status == MovementStatus.Moving) return true;
+                Report("unavailable", "car approach interrupted outside trigger");
+                Pause(); MovementSystem.StopExfilApproach(agent);
+                ExfilArrival.Abandon(agent, exit);
+                return true;
+            }
+            if ((agent.Position - exit.Position).sqrMagnitude <= 4f)
+            {
+                // Recheck the complete walk from the bot's real feet. A parked
+                // vehicle or a newly blocked lane can invalidate the load-time route.
+                Pause();
+                MovementSystem.StopExfilApproach(agent);
+                if (InterchangeExitWalk.TryCarWalk(agent.Position,
+                        ExfilArrival.BunkerVolume((ExfiltrationPoint)exit.Target), out var path)
+                    && movement.TryWalkInterchange(agent, path))
+                {
+                    objective.Status = ObjectiveStatus.Moving;
+                    _carWalking = true;
+                    _carDeadline = Time.time + 45f;
+                    Log.Info($"EXFIL WALK: {agent} {exit.Name} from={agent.Position} to={path[path.Length-1]}");
+                }
+                else ExfilArrival.Abandon(agent, exit);
+                return true;
+            }
+        }
+#endif
         var bunker = KeyedExfilAccess.Applies(exit);
         if (bunker && UpdateBunkerStage(exit)) return true;
         var target = KeyedExfilAccess.Destination(exit);

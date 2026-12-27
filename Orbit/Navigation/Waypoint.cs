@@ -37,6 +37,8 @@ public class Waypoint(
     public readonly string Name = name;
     public readonly Vector3 Position = position;
 #if SPT5
+    // A verified, physical last leg across missing Interchange NavMesh.
+    internal bool InterchangeWalk;
     // Set only on a private recovery patrol confined to the Scav's current storey.
     internal string RecoveryPatrolFloor;
 #endif

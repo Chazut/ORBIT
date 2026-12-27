@@ -42,6 +42,7 @@ namespace UnityEngine
         public override bool Equals(object o)=>o is Vector3 v && this==v;
         public override int GetHashCode()=>HashCode.Combine(x,y,z);
         public static Vector3 up=>new(0,1,0);
+        public static Vector3 right=>new(1,0,0);
         public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z);
         public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);
         public static Vector3 operator *(Vector3 a,float b)=>new(a.x*b,a.y*b,a.z*b); public static Vector3 operator /(Vector3 a,float b)=>a*(1/b);
@@ -84,10 +85,18 @@ namespace UnityEngine
     public static class Physics
     {
         public static bool CheckCapsule(Vector3 a,Vector3 b,float radius,int mask,QueryTriggerInteraction triggers)=>false;
+        public static bool CapsuleCast(Vector3 a,Vector3 b,float radius,Vector3 direction,out RaycastHit result,float distance,int mask,QueryTriggerInteraction triggers)
+        { result=default; return Blocked; }
         public static bool Blocked,Roof; public static Func<Vector3,Vector3,bool> BlockQuery; public static Collider HitCollider;
+        public static float? RoomFloor;
         public static float HitDistance=0;
         public static Func<Vector3,Vector3,float,int,(bool,Collider)> DetailedQuery;
         public static bool Raycast(Vector3 origin,Vector3 direction,out RaycastHit hit,float length,int mask,QueryTriggerInteraction q) {
+            if (RoomFloor.HasValue && direction.y == -1)
+            {
+                hit = new(){ point = new(origin.x, RoomFloor.Value, origin.z), normal = Vector3.up };
+                return true;
+            }
             Calls++; hit=new(){point=origin+direction*(direction.y == -1 ? 9 : HitDistance),distance=HitDistance};
             if(DetailedQuery!=null){var result=DetailedQuery(origin,direction,length,mask);hit.collider=result.Item2;return result.Item1;}
             hit.collider=HitCollider; return BlockQuery?.Invoke(origin,direction) ?? (direction.y == -1 ? Roof : Blocked);
@@ -230,6 +239,8 @@ namespace Orbit.Systems
     public struct Cell { public List<Waypoint> Waypoints; public bool HasWaypoints => Waypoints.Count > 0; }
     public partial class WaypointSystem
     {
+        internal Func<Agent,Vector3[],bool> WalkSaferoom;
+        internal List<Waypoint> SaferoomLoot = new();
         private readonly HashSet<SpatialAudioRoom> _mappedLootRooms = new();
         internal void RegisterUnlockedRoom(Agent agent, EFT.Interactive.Door door) { }
         internal Orbit.Sain.QuestMainPool BuildQuestDraw(Squad squad, List<Waypoint> points, ISet<int> reachable)

@@ -24,6 +24,9 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
     private static int _idCounter;
     internal readonly List<TriggerWithId> LateTriggerCandidates = new();
     internal bool GatherVoronRoom { private get; set; }
+#if SPT5
+    internal List<Waypoint> SaferoomLoot;
+#endif
     private readonly HashSet<int> _seenQuestTriggers = new();
     private readonly HashSet<int> _seenQuestItems = new();
     private readonly HashSet<string> _questNames = new(StringComparer.Ordinal);
@@ -172,6 +175,21 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
                 if (collection.Count == before && ExfilNavigation.TryApproachPoint(exfil.Point, out var approach))
                     collection.Add(CreateBuiltinWaypoint(WaypointCategory.Exfil, exfil.Point.name, approach, exfil.Point));
 #if SPT5
+                if (exfil.Point.name == InterchangeExitWalk.Car && collection.Count > before)
+                {
+                    var car = collection[before];
+                    if (InterchangeExitWalk.TryCarWalk(car.Position, exfilCollider, out var walk))
+                    {
+                        car.InterchangeWalk = true;
+                        Log.Info($"EXFIL NAV: {car.Name} physical approach={car.Position} trigger stand={walk[walk.Length - 1]}");
+                    }
+                    else
+                    {
+                        collection.RemoveAt(before);
+                        Log.Info($"EXFIL NAV: {car.Name} excluded: no walkable route from {car.Position} into {exfilCollider?.bounds}");
+                    }
+                    continue;
+                }
                 var lostBounds = "";
                 if (collection.Count == before && exfilCollider != null)
                 {
@@ -336,6 +354,17 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
             return;
         }
 
+#if SPT5
+        // Store real items independently of the public grid. Projecting 11SR loot to
+        // parking gives ordinary looters targets through a wall even with a locked door.
+        if (SaferoomLoot != null && category is (WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot)
+            && InterchangeExitWalk.InRoom(position) && target is InteractableObject roomItem
+            && InterchangeExitWalk.InRoom(LootVisibility.ItemPosition(roomItem)))
+        {
+            SaferoomLoot.Add(new Waypoint(_idCounter++, category, name, position, 1f, new(), new(), target));
+            return;
+        }
+#endif
         if (NavMesh.SamplePosition(position, out var navTarget, maxDistance, NavMesh.AllAreas))
         {
             var objective = CreateBuiltinWaypoint(category, name, navTarget.position, target);

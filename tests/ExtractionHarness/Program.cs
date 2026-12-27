@@ -194,6 +194,39 @@ for(int i=0;i<200 && u.Objective.Location!=null;i++) unreachable.Tick(i*0.1f);
 Check(u.Objective.Location == null && u.SoloExtractTarget == null && u.Bot.LeaveData.Removals == 0, "outside-trigger timeout abandons car without force-extract loop");
 Check(unreachable.Squad.CompletedPoiIds.Contains(unreachable.Exit.Id), "unreachable car blacklisted");
 
+#if SPT5
+// The final Interchange approach is outside the car's ordinary arrival radius.
+// Only the ground/obstacle probe is doubled here. The path follower, approach,
+// Goto and car countdown still use the real production actions.
+foreach (var blocked in new[] {true,false})
+{
+    var power = new Scenario();
+    var carEdge = new Vector3(31,0,0);
+    var target = new Waypoint(101,WaypointCategory.Exfil,InterchangeExitWalk.Car,carEdge,225f,new(),new(),power.Car)
+        { InterchangeWalk=true };
+    var rider = power.Add(true,carEdge,ObjectiveStatus.None,location:target);
+    InterchangeExitWalk.CheckedCarPath = blocked ? null : new[]{carEdge,new Vector3(14,0,0),default};
+    power.Tick(0);
+    Check(rider.Bot.LeaveData.Removals==0 && rider.Objective.Status!=ObjectiveStatus.Extracting,"no car activation at mesh edge");
+    if (blocked)
+    {
+        Check(rider.SoloExtractTarget==null && power.Squad.CompletedPoiIds.Contains(target.Id),
+            "physical obstruction redirects the driver before payment");
+        continue;
+    }
+    Check(rider.Movement.Status==MovementStatus.Moving && rider.Movement.Target.sqrMagnitude==0f,
+        "physical path starts at the approach");
+    rider.Position=new Vector3(10,0,0);power.Tick(14);
+    Check(rider.Objective.Status==ObjectiveStatus.Moving && rider.SoloExtractTarget==target,
+        "crossing the ordinary radius does not abandon the last leg");
+    rider.Position=new Vector3(4,0,0);power.Tick(18);
+    Check(rider.Objective.Status==ObjectiveStatus.Extracting,"car activates upon entering the trigger");
+    power.Tick(19);power.Tick(80);
+    Check(rider.Bot.LeaveData.Removals==1,"physical approach hands off to the real countdown");
+}
+InterchangeExitWalk.CheckedCarPath=null;
+#endif
+
 var failedPath = new Scenario(); var fp=failedPath.Add(true,new(20,0,0),ObjectiveStatus.None);
 var arrivalFailure = typeof(GotoObjectiveAction).GetMethod("TrackArrivalFailure",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
 for(int i=0;i<3;i++) arrivalFailure.Invoke(failedPath.Goto,new object[]{fp,failedPath.Exit});

@@ -106,8 +106,16 @@ namespace Orbit.Tasks { public struct TaskAssignment { } }
 namespace Orbit.Navigation
 {
     public enum WaypointCategory { Exfil }
+#if SPT5
+    internal static partial class InterchangeExitWalk
+    {
+        internal static bool TryCarWalk(Vector3 from, Collider volume, out Vector3[] path)
+        { path = null; return false; }
+    }
+#endif
     public partial class Waypoint
     {
+        internal bool InterchangeWalk;
         public bool FactoryKeyedExit;
         public string Name; public WaypointCategory Category;
         public Vector3? ExfilGateApproach, ExfilInteriorPosition;
@@ -168,6 +176,7 @@ namespace Orbit.Systems
     }
     public partial class MovementSystem
     {
+        internal bool TryWalkInterchange(Agent a, Vector3[] path) => false;
         private readonly WaypointSystem _waypointSystem = new();
         private readonly Dictionary<int, float> _doorInteractCooldown = new();
         private const float DoorInteractCooldownSeconds = 1.5f;

@@ -10,7 +10,7 @@ using UnityEngine;
 namespace Orbit.Systems;
 
 /// <summary>A persistent squad plan with local interaction checks and bounded Hermetic recovery; combat pauses it.</summary>
-internal sealed class OperationPlan : IObjectiveWork
+internal sealed partial class OperationPlan : IObjectiveWork
 {
     private readonly HermeticSwitchRecovery _hermeticRecovery = new();
     private readonly OperationInteraction _nativeInteraction = new();
@@ -167,6 +167,12 @@ internal sealed class OperationPlan : IObjectiveWork
                 if (member.IsActive && !member.SoloExtractRequested && !CorpseEscort.InFlight(member)) { _actor = member; break; }
             if (_actor == null) return End(squad, waypoints, "no available operator");
         }
+#if SPT5
+        if (_saferoomAccessGranted && (_roomStarted || step.Kind == OperationStepKind.Loot
+            && InterchangeExitWalk.MatchesDoor(step.Object)
+            && InterchangeExitWalk.AtEntrance(_actor.Position)))
+            return TickSaferoom(squad, waypoints);
+#endif
         if (step.Kind is OperationStepKind.Switch or OperationStepKind.Access or OperationStepKind.Loot or OperationStepKind.Extract or OperationStepKind.Regroup)
         {
             // A short leg can pass the exposed lever before its destination. Recheck locally
@@ -514,6 +520,14 @@ internal sealed class OperationPlan : IObjectiveWork
 
     private bool TickLoot(Squad squad, WaypointSystem waypoints)
     {
+#if SPT5
+        // Never start the normal 15 m area search from the parking side of 11SR.
+        if (InterchangeExitWalk.MatchesDoor(Current.Object))
+        {
+            if (_actor.Objective.Status == ObjectiveStatus.Finished) RetryNavigation(squad, waypoints);
+            return true;
+        }
+#endif
         if (_loot != null)
         {
             if (_actor.Objective.Status is not (ObjectiveStatus.Finished or ObjectiveStatus.Failed)) return true;

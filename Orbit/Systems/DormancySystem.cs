@@ -1241,6 +1241,11 @@ public partial class DormancySystem
             // Ghost movement can leave the body marginally off-mesh (or squarely off it when the wake
             // lands mid-segment on a slope); snap back before the mover resumes. Path corners are
             // guaranteed on-mesh, so they are the fallback when the local sample fails.
+#if SPT5
+            if (Orbit.Patches.NavMeshLinkScopePatch.OwnsWalk(agent))
+                BotLandingGuard.Wake(bot, agent.Position, () => _movementSystem.ResumeGroundPlacement(agent));
+            else
+#endif
             if (UnityEngine.AI.NavMesh.SamplePosition(agent.Position, out var hit, 2f, UnityEngine.AI.NavMesh.AllAreas))
             {
                 var snapDist = (hit.position - agent.Position).magnitude;

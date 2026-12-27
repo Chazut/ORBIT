@@ -16,6 +16,7 @@ internal static class RecordedRouteTests
  {
   Time.time=1;Time.frameCount=0;ServerConfig.MultiStep=new();ServerConfig.Rush=new();
   Physics.Blocked=false;Physics.Roof=false;Physics.BlockQuery=null;Physics.DetailedQuery=null;Physics.HitCollider=null;
+  Physics.RoomFloor=null;
   NavMesh.SampleQuery=(p,r)=>(true,p);NavMesh.SampleOffset=default;NavMesh.PathQuery=null;NavMesh.Route=null;NavMesh.Result=null;
   NavMesh.SampleOk=true;NavMesh.Reachable=true;Orbit.Log.Messages.Clear();UnityEngine.Object.Scene=[];MultiStepAccess.Reset();
  }
@@ -100,6 +101,68 @@ internal static class RecordedRouteTests
    Check(!MultiStepAccess.ExitActive(exit),"shared native exfil availability is unchanged");
    exit.Status=EExfiltrationStatus.NotPresent;Check(!MultiStepAccess.ExitActive(exit,s.Leader),"unavailable exit is never reopened");
   }
+#if SPT5
+  foreach (var blocked in new[] {true,false})
+  {
+   Reset();
+   Physics.RoomFloor=21.326f;
+   Physics.Blocked=blocked;
+   var power=new Switch{Id=MultiStepCatalog.Mall+"00055",DoorState=EDoorState.Open};
+   var card=new KeycardDoor{Id=MultiStepCatalog.Mall+"00051",DoorState=EDoorState.Open,transform=new(){position=new(-51.91f,22.29f,45.84f)}};
+   var exit=new ExfiltrationPoint{name=InterchangeExitWalk.Room,Status=EExfiltrationStatus.AwaitsManualActivation,
+    Trigger=new(){bounds=new(new(-47.73f,22.97f,44.055f),new(9.084f,3.27f,3.265f))}};
+   var parking=new Vector3(-49.49f,21.35f,46.27f);
+   var point=new Waypoint(1,WaypointCategory.Exfil,exit.name,parking,225f,new(),new(),exit);
+   MultiStepAccess.Protect(exit);
+   def=new(){Id="saferoom-extract",Extraction=true,Power=power,MapKey="interchange"};
+   def.Steps.Add(new(){Label="Reader",Kind=OperationStepKind.Access,Object=card});
+   def.Steps.Add(new(){Label="Loot",Kind=OperationStepKind.Loot,Object=card});
+   def.Steps.Add(new(){Label="Regroup",Kind=OperationStepKind.Regroup,Exit=point});
+   def.Steps.Add(new(){Label="Extract",Kind=OperationStepKind.Extract,Exit=point});
+   (s,w)=Team(InterchangeExitWalk.Outside);
+   var suitcase=new LootableContainer {transform=new(){position=new(-47.75f,21.98f,46.59f)}};
+   var crate=new LootableContainer {transform=new(){position=new(-47.5f,21.32f,42.92f)}};
+   w.SaferoomLoot.Add(new(71,WaypointCategory.ContainerLoot,"parking",parking,1,new(),new(),suitcase));
+   w.SaferoomLoot.Add(new(72,WaypointCategory.ContainerLoot,"inside",parking,1,new(),new(),crate));
+   var entered=false; var looted=false;
+   w.WalkSaferoom=(agent,path)=> {
+    Check((path[0]-agent.Position).sqrMagnitude<.01f,"walk starts at the current position");
+    Check(InterchangeExitWalk.Entered(path[^1]),"11SR walks end inside the room");
+    if (!entered) Check(path.Length>=3,"the path crosses the actual doorway");
+    entered=true;return true;
+   };
+   plan=new(def,false);s.Operation=plan;plan.Begin(s);
+   for(int i=0;i<60&&plan.Active&&plan.Status!="extracting";i++)
+   {
+    Tick(plan,s,w,false);
+    if (s.Leader.Objective.Location is not {} order || order==point) continue;
+    Check(order.Id!=71,"parking suitcase never selected");
+    Check(plan.OwnsRoomWalk(s.Leader),"validated walker stays on physical floor instead of snapping to parking");
+    Check(!plan.OwnsRoomWalk(new Agent {Position=s.Leader.Position}),"nearby nonparticipants still use native navigation");
+    if (order.Id==72) { Check(InterchangeExitWalk.Entered(s.Leader.Position),"operator entered before looking for loot");looted=true; }
+    s.Leader.Position=order.Position; s.Leader.Objective.Status=ObjectiveStatus.Finished;
+   }
+   if(blocked) Check(!entered&&!looted&&!plan.Active&&s.FailedOperationExits.Contains(def.Id),"blocked door reroutes the squad");
+   else Check(entered&&looted&&plan.Status=="extracting"&&MultiStepAccess.ExitActive(exit,s.Leader),"11SR loot and departure require physical entry");
+   Check(plan.OwnsRoomWalk(s.Leader)==!blocked,"only actual occupants remain protected while extracting");
+   if (!blocked)
+   {
+    exit.Status=EExfiltrationStatus.Countdown;
+    s.Leader.Objective.Status=ObjectiveStatus.Extracting;
+    Check(ExfilArrival.IsInside(s.Leader,point),"live 11SR collider confirms boarding");
+    ExfilArrival.BoardRoom(s.Leader,exit);
+    exit.Status=EExfiltrationStatus.NotPresent;
+    exit.Trigger.bounds=default;
+    ExfilArrival.CaptureRoomDeparture(exit);
+    Tick(plan,s,w,false);
+    Check(plan.Owns(s.Leader)&&plan.Active&&s.Leader.Objective.Status==ObjectiveStatus.Extracting
+       &&s.Leader.Objective.Location==point,"11SR operation keeps the order when the strategy updates before the action");
+   }
+   s.Leader.Position=parking;
+   Check(!plan.OwnsRoomWalk(s.Leader),"room walk guard expires outside the exit");
+   Check(!MultiStepAccess.ExitActive(exit,s.Leader),"no departure outside after a valid regroup");
+  }
+#endif
   // Optional close may fail, but settings cancellation must still end the operation.
   Reset();(s,w)=Team(default);def=new(){Id="saferoom-extract",Extraction=true,Power=new(){DoorState=EDoorState.Open}};
   def.Steps.Add(new(){Label="Close Saferoom",Kind=OperationStepKind.Switch,Object=new Switch(),BestEffort=true});

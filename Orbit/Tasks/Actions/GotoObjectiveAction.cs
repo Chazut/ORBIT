@@ -202,6 +202,19 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                 }
             }
 
+#if SPT5
+            // The operation has already walked the squad into 11SR. Do not
+            // project the operator back onto a parking waypoint before departure.
+            if (objective.Location.Category == WaypointCategory.Exfil
+                && objective.Location.Name == InterchangeExitWalk.Room
+                && objective.Status is ObjectiveStatus.None or ObjectiveStatus.Moving
+                && ExfilArrival.IsInside(agent, objective.Location))
+            {
+                PauseExfilApproach(agent);
+                objective.Status = ObjectiveStatus.Moving;
+            }
+            else
+#endif
             if (objective.Location.Category == WaypointCategory.Exfil
                 && objective.Status is ObjectiveStatus.None or ObjectiveStatus.Moving)
             {
@@ -285,6 +298,10 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                         objective.ArrivalPath = agent.Movement.Path;
 
                     var distanceSqr = (goalPosition - agent.Position).sqrMagnitude;
+#if SPT5
+                    if (objective.Location.Category == WaypointCategory.Exfil && objective.Location.InterchangeWalk
+                        && ExfilArrival.IsInside(agent, objective.Location)) distanceSqr = 0f;
+#endif
                     if (body != null && objective.CorpseApproachPosition is Vector3 previousBody
                         && (previousBody - goalPosition).sqrMagnitude > .4f * .4f && distanceSqr > CorpseApproach.PreferredSqr)
                     {
@@ -482,6 +499,23 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                     }
                     if (inRadius && objective.Location.VoronLootDoor == null)
                     {
+#if SPT5
+                        // The generic four-metre nav-snap fallback can reach through
+                        // the 11SR wall. Require a real indoor looting position.
+                        if (objective.Location.InterchangeWalk
+                            && objective.Location.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot)
+                        {
+                            if (!InterchangeExitWalk.Entered(agent.Position)
+                                || objective.Location.Target is not InteractableObject itemInRoom || itemInRoom == null
+                                || !InterchangeExitWalk.InRoom(LootVisibility.ItemPosition(itemInRoom)))
+                            { objective.Status = ObjectiveStatus.Failed; break; }
+                            if (!LootProximity.IsNearbyStand(agent.Position, LootVisibility.ItemPosition(itemInRoom)))
+                            {
+                                if (agent.Movement.Status != MovementStatus.Moving) objective.Status = ObjectiveStatus.Failed;
+                                break;
+                            }
+                        }
+#endif
                         inRadius = objective.RoomLootTarget == objective.Location && objective.RoomLootStand != null
                             ? objective.RoomLootStand(agent.Position)
                             : waypointSystem.HasReachedObjectiveFloor(agent, objective.Location, agent.Position);
@@ -521,6 +555,10 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                                 objective.Status = ObjectiveStatus.Looting;
                                 // A route to our own feet can still produce lateral input after the
                                 // NavMesh projects them to a nearby point. End corpse travel here.
+#if SPT5
+                                if (objective.Location.InterchangeWalk) MovementSystem.StopExfilApproach(agent);
+                                else
+#endif
                                 if (body != null) MovementSystem.StopAtCorpse(agent);
                                 else movementSystem.MoveToByPath(agent, agent.Position, sprint: false, urgency: MovementUrgency.Low);
                                 Log.Debug($"{agent} arrived at lootable {objective.Location}, claim OK → Looting");
@@ -592,6 +630,11 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                             // then hand off to ExtractAction which waits the countdown and despawns the bot.
                             ActivateExfilForBot(exfil, agent);
                             objective.Status = ObjectiveStatus.Extracting;
+#if SPT5
+                            if (objective.Location.InterchangeWalk || objective.Location.Name == InterchangeExitWalk.Room)
+                                MovementSystem.StopExfilApproach(agent);
+                            else
+#endif
                             movementSystem.MoveToByPath(agent, agent.Position, sprint: false, urgency: MovementUrgency.Low);
                             Log.Info($"{agent} arrived at {objective.Location} → Extracting (exfil status={exfil.Status})");
                         }

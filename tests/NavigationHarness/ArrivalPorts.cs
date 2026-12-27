@@ -6,6 +6,14 @@ using UnityEngine;
 
 namespace Orbit.Navigation
 {
+#if SPT5 && EXTRACTION_HARNESS
+    internal static partial class InterchangeExitWalk
+    {
+        internal static Vector3[] CheckedCarPath;
+        internal static bool TryCarWalk(Vector3 from, Collider volume, out Vector3[] path)
+        { path = CheckedCarPath; return path != null; }
+    }
+#endif
     public static class NoBackpackExfil
     {
         public enum Preparation { Ready, Rejected, Waiting }
@@ -22,8 +30,9 @@ namespace Orbit.Systems
 {
     public static class MultiStepAccess
     {
-        public static bool IsConditional(EFT.Interactive.ExfiltrationPoint e) => false;
-        public static bool ExitActive(EFT.Interactive.ExfiltrationPoint e, Agent a) => true;
+        public static bool IsConditional(EFT.Interactive.ExfiltrationPoint e) => e?.name == "ex_interchange_pmc_saferoom";
+        public static bool ExitActive(EFT.Interactive.ExfiltrationPoint e, Agent a) => !IsConditional(e)
+            || e.Status is EFT.Interactive.EExfiltrationStatus.RegularMode or EFT.Interactive.EExfiltrationStatus.Countdown;
     }
     public partial class MovementSystem { public static bool IsTravelPaused(Agent a) => false; }
     public partial class WaypointSystem { public bool HasReachedObjectiveFloor(Agent a, Waypoint p, Vector3 feet) => FloorReached; }
@@ -43,6 +52,7 @@ namespace Orbit.Systems
     }
     public partial class MovementSystem
     {
+        internal static void StopExfilApproach(Agent a) => StopAtCorpse(a);
         internal static void StopAtCorpse(Agent a)
         {
             a.Movement.Target = a.Position;

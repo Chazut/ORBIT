@@ -127,6 +127,20 @@ public class ExtractAction(AgentData dataset, float hysteresis) : Task<Agent>(hy
             return;
         }
 
+#if SPT5
+        if (loc.Name == InterchangeExitWalk.Room)
+        {
+            if (ExfilArrival.CompletingRoom(agent, exfil))
+            {
+                _footExtractStartTime.Remove(agent.Id);
+                Log.Info($"{agent} ExtractAction: 11SR native departure confirmed inside room");
+                DespawnAgent(agent);
+                return;
+            }
+            if (exfil.Status == EExfiltrationStatus.Countdown && ExfilArrival.IsInside(agent, loc))
+                ExfilArrival.BoardRoom(agent, exfil);
+        }
+#endif
         if ((ExfilArrival.RequiresOpenGate(loc) && !ExfilArrival.IsInside(agent, loc))
             || (Orbit.Systems.MultiStepAccess.IsConditional(exfil)
                 && (!Orbit.Systems.MultiStepAccess.ExitActive(exfil, agent) || !ExfilArrival.IsInside(agent, loc))))

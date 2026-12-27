@@ -885,6 +885,16 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
             }
             if (agent.SoloExtractRequested)
             {
+#if SPT5
+                // The native car can leave before ORBIT's timer. Let ExtractAction
+                // consume its captured riders before selecting another destination.
+                if (agent.IsActive && agentObjective.Status == ObjectiveStatus.Extracting
+                    && agentObjective.Location == agent.SoloExtractTarget && agentObjective.Location?.Name == InterchangeExitWalk.Car)
+                {
+                    finishedCount++;
+                    continue;
+                }
+#endif
                 if (agent.SoloExtractTarget != null && squad.CompletedPoiIds.Contains(agent.SoloExtractTarget.Id))
                     ExfilArrival.Abandon(agent, agent.SoloExtractTarget);
                 if (agent.IsActive && agent.SoloExtractTarget?.Target is EFT.Interactive.ExfiltrationPoint soloExfil

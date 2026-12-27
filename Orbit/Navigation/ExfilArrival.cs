@@ -5,6 +5,27 @@ using UnityEngine;
 
 namespace Orbit.Navigation;
 
+#if SPT5
+internal static partial class InterchangeExitWalk
+{
+    internal const string Car = "ex_interchange_pmc_auto";
+    internal const string Room = "ex_interchange_pmc_saferoom";
+
+    // Recorded 11SR room, south of the entrance plane at z=45.84.
+    // The parking suitcase at z=46.59 and the shop upstairs are not in the room.
+    internal static bool InRoom(Vector3 point) =>
+        point.x >= -52.25f && point.x <= -42.7f && point.z >= 41f && point.z <= 45.62f
+        && point.y >= 21f && point.y <= 23.6f;
+
+    internal static bool Entered(Vector3 feet) => InRoom(feet) && feet.z <= 45.4f && feet.y <= 21.85f;
+
+    // The concrete floor (21.325 m) sits 1 cm below the 11SR trigger (21.335 m).
+    // Check an ankle in the volume without expanding either horizontal edge.
+    internal static bool InTrigger(Collider volume, Vector3 feet) =>
+        Entered(feet) && ExfilArrival.BunkerContains(volume, feet + Vector3.up * .1f);
+}
+#endif
+
 /// <summary>Arrival checks shared by navigation and the car countdown. No scene scans or per-tick allocations.</summary>
 internal static class ExfilArrival
 {
@@ -13,6 +34,10 @@ internal static class ExfilArrival
         public readonly Collider Collider = exfil.GetComponent<Collider>();
         public Bounds LastBounds;
         public bool HasBounds;
+#if SPT5
+        public System.Collections.Generic.List<Agent> RoomRiders;
+        public float DepartedAt = -1f;
+#endif
     }
 
 #if SPT5
@@ -44,12 +69,52 @@ internal static class ExfilArrival
 #if SPT5
     private const float ApproachArrivalSqr = 1.5f * 1.5f;
 
+    // Closing 11SR starts the game's timer before ORBIT begins its own wait.
+    // The trigger is disabled before the native status change is delivered.
+    internal static void BoardRoom(Agent member, ExfiltrationPoint exit)
+    {
+        if (!Triggers.TryGetValue(exit, out var trigger) || !trigger.HasBounds || trigger.DepartedAt >= 0f) return;
+        var riders = trigger.RoomRiders ??= new();
+        if (!riders.Contains(member)) riders.Add(member);
+    }
+
+    internal static void CaptureRoomDeparture(ExfiltrationPoint exit)
+    {
+        if (exit.Status != EExfiltrationStatus.NotPresent || !Triggers.TryGetValue(exit, out var trigger)
+            || trigger.RoomRiders == null || trigger.DepartedAt >= 0f) return;
+        trigger.DepartedAt = Time.time;
+        for (var i = trigger.RoomRiders.Count - 1; i >= 0; i--)
+            if (!WaitingInside(trigger.RoomRiders[i], exit, trigger))
+                trigger.RoomRiders.RemoveAt(i);
+    }
+
+    private static bool WaitingInside(Agent member, ExfiltrationPoint exit, Trigger trigger) =>
+        member.IsActive && member.Objective.Status == ObjectiveStatus.Extracting
+        && member.Objective.Location?.Target == exit && InterchangeExitWalk.Entered(member.Position)
+        && trigger.LastBounds.Contains(member.Position + Vector3.up * .1f);
+
+    internal static bool CompletingRoom(Agent member, ExfiltrationPoint exit) =>
+        exit.Status == EExfiltrationStatus.NotPresent && Triggers.TryGetValue(exit, out var trigger)
+        && trigger.DepartedAt >= 0f && Time.time - trigger.DepartedAt <= 1f
+        && trigger.RoomRiders.Contains(member) && WaitingInside(member, exit, trigger);
+
 #endif
     internal static bool IsInside(Agent agent, Waypoint location)
     {
         if (location?.Target is not ExfiltrationPoint exfil) return false;
         var trigger = Triggers.GetValue(exfil, static point => new Trigger(point));
         var collider = trigger.Collider;
+#if SPT5
+        // A door-side NavMesh sample or a missing collider never proves entry.
+        if (location.Name == InterchangeExitWalk.Room)
+        {
+            if (!InterchangeExitWalk.InTrigger(collider, agent.Position)) return false;
+            trigger.LastBounds = collider.bounds;
+            trigger.HasBounds = true;
+            return true;
+        }
+        if (location.Name == InterchangeExitWalk.Car && collider == null) return false;
+#endif
         if (RequiresOpenGate(location))
         {
             var gate = location.ExfilGate;
@@ -65,6 +130,7 @@ internal static class ExfilArrival
                 trigger.HasBounds = true;
             }
 #if SPT5
+            if (location.Name == InterchangeExitWalk.Car) return BunkerContains(collider, agent.Position);
             if (bounds.Contains(agent.Position)) return true;
             // SPT 5.0 [2026-12-09, Customs ZB-013 on 1.3.5]: a multi-step exit with no NavMesh inside its trigger
             // (`EXFIL NAV: no interior NavMesh point`) is reached only at its approach point, outside the trigger.

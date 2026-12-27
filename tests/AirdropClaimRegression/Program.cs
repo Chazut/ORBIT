@@ -64,4 +64,13 @@ Check(!registry.IsClaimed(other.Id) && !registry.TryClaim(other.Id, mark), "prun
 registry.AddGridPoint(42);
 Check(registry.TryClaim(42, viktor) && !registry.TryClaim(42, mark), "normal grid points still reserve exclusively");
 Check(!registry.TryClaim(9999999, viktor), "an unknown off-grid id is denied");
+#if SPT5
+var roomBox = new LootableContainer();
+registry.SaferoomLoot = new() { new(2060, Orbit.Navigation.WaypointCategory.ContainerLoot, "11SR", 0, 1, new(), new(), roomBox) };
+Check(!registry.InGrid(2060) && registry.TryClaim(2060,viktor), "private 11SR point is reservable outside the parking grid");
+Check(registry.TryClaim(2060,viktor) && !registry.TryClaim(2060,mark), "11SR claims are exclusive and reentrant");
+registry.ReleaseClaim(2060,viktor);
+roomBox.Destroyed = true;
+Check(!registry.TryClaim(2060,mark), "a destroyed room box cannot be reserved");
+#endif
 Console.WriteLine($"PASS: {checks} airdrop and grid reservation checks");

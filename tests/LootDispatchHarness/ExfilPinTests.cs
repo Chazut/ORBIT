@@ -9,6 +9,25 @@ internal static class ExfilPinTests
     static Waypoint Exit(int id)=>new(id,WaypointCategory.Exfil,"exit",new(250,0,0),225,new(),new(),null);
     internal static void Run(Action<bool,string> check)
     {
+#if SPT5
+        foreach (var waiting in new[] {true,false})
+        {
+            Time.time=120;
+            var squad=new Squad();
+            var car=new Waypoint(47,WaypointCategory.Exfil,InterchangeExitWalk.Car,new(-272,20,-375),225,new(),new(),
+                new EFT.Interactive.ExfiltrationPoint {name=InterchangeExitWalk.Car});
+            var bot=new Agent {Squad=squad,SoloExtractRequested=true,SoloExtractTarget=car};
+            bot.Objective.Location=car;
+            bot.Objective.Status=waiting?ObjectiveStatus.Extracting:ObjectiveStatus.Moving;
+            squad.Members.Add(bot);
+            squad.Objective.Location=car;squad.Objective.Status=SquadObjectiveState.Active;squad.Objective.StartTime=120;squad.Objective.Duration=500;
+            var next=Exit(880);
+            var strategy=new GotoObjectiveStrategy(new WaypointSystem{Exfil=next});
+            strategy.Tick(squad);
+            check(waiting?bot.SoloExtractTarget==car&&bot.Objective.Status==ObjectiveStatus.Extracting:bot.SoloExtractTarget==next,
+                "NotPresent defers to the extraction action only for a rider who was already extracting");
+        }
+#endif
         foreach(var ghost in new[]{true,false})
         {
             Time.time=400;var squad=new Squad();var bad=Exit(809);var good=Exit(810);

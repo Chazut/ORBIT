@@ -44,9 +44,10 @@ namespace Orbit.Navigation
     public class Waypoint
     {
         public readonly int Id;
+        public readonly LootableContainer Target;
         public bool IsAirdrop;
         public Waypoint(int id, WaypointCategory category, string name, int position, float radius,
-            List<object> doors, List<object> covers, LootableContainer target) => Id = id;
+            List<object> doors, List<object> covers, LootableContainer target) { Id = id; Target = target; }
     }
 }
 

@@ -7,6 +7,38 @@ static class NativeDepartureTests
 {
     public static void Run(Action<bool, string> check)
     {
+#if SPT5
+        // The switch starts 11SR's countdown before the first extracting tick.
+        // EFT disables the collider just before notifying the loot grid.
+        foreach (var variant in new[] {"inside","left","late","combat","stale","cancelled","wrong-exit"})
+        {
+            var scenario = new Scenario();
+            var room = scenario.Car;
+            room.Settings.ExfiltrationType = EExfiltrationType.Manual;
+            room.name = Orbit.Navigation.InterchangeExitWalk.Room;
+            var inside = new Vector3(-47.9f,21.326f,43.89f);
+            var outside = new Vector3(-49.49f,21.35f,46.27f);
+            room.GetComponent<Collider>().bounds = new() { Spatial=true,min=new(-52.27f,21.335f,42.42f),max=new(-43.18f,24.6f,45.68f) };
+            var target = new Orbit.Navigation.Waypoint(42,Orbit.Navigation.WaypointCategory.Exfil,room.name,outside,225,new(),new(),room);
+            var member = scenario.Add(false,inside,location:target);
+            room.OnStatusChanged += (p,previous) => {
+                if (previous == EExfiltrationStatus.Countdown && p.Status == EExfiltrationStatus.NotPresent)
+                    Orbit.Navigation.ExfilArrival.CaptureRoomDeparture(p);
+            };
+            scenario.Tick(.8f);
+            if (variant is "left" or "late") member.Position=outside;
+            if (variant=="combat") member.IsActive=false;
+            if (variant=="cancelled") room.SetStatusLogged(EExfiltrationStatus.Hidden,"cancelled countdown");
+            Time.time=5;
+            room.SetStatusLogged(EExfiltrationStatus.NotPresent,"native room closed");
+            if (variant=="late") member.Position=inside;
+            if (variant=="wrong-exit") member.Objective.Location=Scenario.NewExit(Scenario.NewCar(),200);
+            if (variant=="stale") Time.time=6.2f;
+            check(Orbit.Navigation.ExfilArrival.CompletingRoom(member,room)==(variant=="inside"), $"11SR departure proof {variant}");
+            scenario.Tick(Time.time+.01f);
+            check(member.Bot.LeaveData.Removals==(variant=="inside"?1:0),$"11SR finish before local timer {variant}");
+        }
+#endif
         // Extract--Rat: native raid time can reach departure before Unity time.
         foreach (var drift in new[] { 0.005f, 0.05f, 0.25f, 5f, 55f })
         foreach (var partySize in new[] { 0, 1, 3 })

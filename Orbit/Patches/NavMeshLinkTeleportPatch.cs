@@ -24,15 +24,26 @@ public class NavMeshLinkScopePatch : ModulePatch
         => typeof(BotMover).GetMethod(nameof(BotMover.SetPlayerToNavMesh));
 
     [PatchPrefix]
-    public static void Prefix(BotMover __instance)
+    public static bool Prefix(BotMover __instance, ref EBotLinkResult __result)
     {
         Pending = null;
         Scope = IntPtr.Zero;
         try
         {
             var roster = OrbitSingleton<BotRoster>.Instance;
-            if (roster != null && roster.IsOrbitActive(__instance._owner) && OrbitMoverHandoffFallbackPatch.Pending(__instance) == null)
+            var owner = __instance._owner;
+            if (roster != null && roster.IsOrbitActive(owner) && OrbitMoverHandoffFallbackPatch.Pending(__instance) == null)
             {
+                var agent = roster.GetAgent(owner);
+                // A verified 11SR or car walk intentionally leaves the mesh.
+                // Blocking Teleport alone still lets SetPosition rewind the walk.
+                if (agent != null && Helpers.Same.Ref(agent.Bot, owner)
+                    && OwnsWalk(agent))
+                {
+                    __instance.PositionOnWayInner = agent.Position;
+                    __result = EBotLinkResult.complete;
+                    return false;
+                }
                 Scope = __instance.Pointer;
             }
         }
@@ -40,6 +51,17 @@ public class NavMeshLinkScopePatch : ModulePatch
         {
             // Never block the game's own correction because of a lookup error.
         }
+        return true;
+    }
+
+    internal static bool OwnsWalk(Agent agent)
+    {
+        if (agent.Squad?.Operation?.OwnsRoomWalk(agent) == true) return true;
+        var target = agent.Objective.Location;
+        if (target?.InterchangeWalk != true || target.Name != InterchangeExitWalk.Car) return false;
+        return (agent.Position - target.Position).sqrMagnitude <= 45f * 45f
+            && (agent.Objective.Status == ObjectiveStatus.Extracting
+                || agent.Objective.Status == ObjectiveStatus.Moving && agent.Movement.Target.x < target.Position.x - 4f);
     }
 
     [PatchPostfix]

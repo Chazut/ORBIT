@@ -44,6 +44,9 @@ public partial class MovementSystem
         _waypointSystem = waypointSystem;
         _waypointSystem.OpenRushDoor = OpenObjectiveDoor;
         _waypointSystem.CrossOpenDoor = TryCrossOpenDoor;
+#if SPT5
+        _waypointSystem.WalkSaferoom = TryWalkInterchange;
+#endif
         _waypointSystem.TrySniperRelocation = TryEnterSniperPost;
         _waypointSystem.TrySniperTransit = TryRecordedSniperTransit;
         _travelWorld = new TravelRouteWorld(waypointSystem);
@@ -338,14 +341,22 @@ public partial class MovementSystem
     // The caller verified the supplied route. Join its first corner from the actual
     // arrival position. Special movement orders still
     // use the normal job pipeline, including grenade detours and sniper path restrictions.
-    internal bool TryFollowPreparedPath(Agent agent, Vector3 destination, Vector3[] corners, bool sprint)
+#if SPT5
+    internal bool TryWalkInterchange(Agent agent, Vector3[] corners)
+    {
+        if (corners == null || corners.Length < 2 || (corners[0] - agent.Position).sqrMagnitude > .01f) return false;
+        return TryFollowPreparedPath(agent, corners[corners.Length - 1], corners, false, true);
+    }
+
+#endif
+    internal bool TryFollowPreparedPath(Agent agent, Vector3 destination, Vector3[] corners, bool sprint, bool physicalOrigin = false)
     {
         if (corners == null || corners.Length < 2 || (corners[0] - agent.Position).sqrMagnitude > 9f
             || (corners[corners.Length - 1] - destination).sqrMagnitude > 1f
             || agent.GrenadeInterruptions?.Armed(Time.time) == true || agent.Squad?.Rush?.Sniper?.IsPostShift(agent) == true
             || agent.Stuck.Recovery.Avoid.Active && agent.Stuck.Recovery.Avoid.Touches(corners, out _)
 #if SPT5
-            || NavMeshCompat.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
+            || !physicalOrigin && NavMeshCompat.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
 #else
             || NavMesh.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
 #endif
@@ -989,6 +1000,9 @@ public partial class MovementSystem
             var objective = agent.Objective;
             // A short approach after waking keeps the corpse claim and the Looting status.
             bool preciseArrival = agent.PatrolCare.Surgery.Requested
+#if SPT5
+                || objective?.Location?.InterchangeWalk == true
+#endif
                 || objective?.Status is ObjectiveStatus.Moving or ObjectiveStatus.Looting
                     && objective.Location?.Category == WaypointCategory.Corpse
                 || objective?.Status == ObjectiveStatus.Moving && objective.WallApproach?.Stand != null;
@@ -1900,6 +1914,10 @@ public partial class MovementSystem
     // part — a player watching a bot blink across the map is the worst-case visual regression.
     private static bool TeleportSafe(Agent agent, List<Player> humanPlayers)
     {
+#if SPT5
+        // A failed physical approach must give up, never jump a door or the road.
+        if (agent.Objective?.Location?.InterchangeWalk == true) return false;
+#endif
         var recovery = agent.Stuck.Recovery;
         if (recovery.TeleportCheckDeferred) return false;
         var agentPos = agent.Position;

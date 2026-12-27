@@ -152,6 +152,10 @@ public partial class WaypointSystem
         Log.Info("Gathering built in waypoints");
         _waypointGatherer = new WaypointGatherer(_cellSize, botsController)
         { GatherVoronRoom = string.Equals(RecordedMap, "Shoreline", System.StringComparison.OrdinalIgnoreCase) };
+#if SPT5
+        if (string.Equals(mapId, "interchange", StringComparison.OrdinalIgnoreCase))
+            _waypointGatherer.SaferoomLoot = SaferoomLoot = new();
+#endif
         if (ServerConfig.MainObjectives.Enabled)
         {
             LoadQuestDestinations();
@@ -1431,6 +1435,16 @@ public partial class WaypointSystem
     {
         if (!_waypointCells.Remove(waypointId, out var coords))
         {
+#if SPT5
+            if (SaferoomLoot != null)
+                for (var i = 0; i < SaferoomLoot.Count; i++)
+                    if (SaferoomLoot[i].Id == waypointId)
+                    {
+                        SaferoomLoot.RemoveAt(i);
+                        _claims.Remove(waypointId);
+                        return true;
+                    }
+#endif
             if (RetireLandedAirdrop(waypointId)) return true;
             Log.Debug($"RemoveWaypoint: id={waypointId} not tracked, no-op");
             return false;
@@ -1475,7 +1489,11 @@ public partial class WaypointSystem
     /// </summary>
     public bool IsUnavailableLooseLoot(Waypoint location)
         => location != null && location.Category == WaypointCategory.LooseLoot
-           && (!_waypointCells.ContainsKey(location.Id) || location.Target == null
+           && (!_waypointCells.ContainsKey(location.Id)
+#if SPT5
+               && !IsRoomLoot(location.Id)
+#endif
+               || location.Target == null
                || (location.Target is LootItem item && item.Item == null));
 
     private void RegisterWaypointInCell(Vector2Int coords, Waypoint loc)
@@ -1506,6 +1524,10 @@ public partial class WaypointSystem
                 Log.Info($"Exfil {point.name} status: {oldStatus} → {point.Status}, entries={entries}");
 
                 if (point.Status != EExfiltrationStatus.NotPresent) return;
+#if SPT5
+                if (loc.Name == InterchangeExitWalk.Room && oldStatus == EExfiltrationStatus.Countdown)
+                    ExfilArrival.CaptureRoomDeparture(point);
+#endif
                 Log.Debug($"Exfil {point.name} became NotPresent, pruning waypoint {locId}");
                 RemoveWaypoint(locId);
                 point.OnStatusChanged -= handler;

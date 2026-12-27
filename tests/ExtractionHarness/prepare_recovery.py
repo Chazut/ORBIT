@@ -11,7 +11,7 @@ for name in (
     "TryIdleIslandRescue", "TryLocalRescuePoint", "IsRescueDestinationHidden",
     "ResetAfterRescue", "ResumeAfterRescue", "CompleteLocalRescue", "ResumeGroundPlacement",
     "RescueTeleportToConnectedPoint", "RescueTeleportNearSquadmate", "StopExfilApproach", "StopAtCorpse",
-    "TryFollowPreparedPath", "StartMovement", "HoldAtRailGate", "OpenObjectiveDoor",
+    "TryFollowPreparedPath", "TryWalkInterchange", "StartMovement", "HoldAtRailGate", "OpenObjectiveDoor",
     "FollowGateSteer", "TryRealignAtRailGate",
 ):
     # A field/expression ends on the declaration line. A block ends at class-member indentation.
@@ -19,6 +19,8 @@ for name in (
                                     r"(?=[ (=])[^\n]*$", source, re.M))
     # The portable runner removes the SPT 5 steering branch before this extractor runs.
     if name in ("FollowGateSteer", "TryRealignAtRailGate") and "RailGateAction.Steer" not in source:
+        continue
+    if name == "TryWalkInterchange" and not declarations:
         continue
     if len(declarations) != 1:
         raise ValueError(f"Expected one MovementSystem declaration for {name}, found {len(declarations)}")
@@ -30,7 +32,7 @@ for name in (
             raise ValueError(f"Missing end of {name}")
         end += closing.end()
     method = source[decl.start():end]
-    if name in ("FollowGateSteer", "TryRealignAtRailGate"):
+    if name in ("FollowGateSteer", "TryRealignAtRailGate", "TryWalkInterchange"):
         method = "#if SPT5\n" + method + "\n#endif"
     members.append(method)
 
