@@ -201,6 +201,13 @@ public partial class WaypointSystem
         for (var i = 0; i < builtinWaypoints.Count; i++)
         {
             var waypoint = builtinWaypoints[i];
+            // Both the local grid and the nearest-exit search use this registration.
+            if (waypoint.Category == WaypointCategory.Exfil && waypoint.Target is ExfiltrationPoint exit
+                && ExfilNavigation.IsBlacklisted(mapId, waypoint.Name, exit.Settings?.Name))
+            {
+                Log.Info($"EXFIL NAV: {waypoint.Name} excluded on {mapId}: bots cannot reach Courtyard Gate");
+                continue;
+            }
             var coords = WorldToCell(waypoint.Position);
 
             if (!IsValidCell(coords))

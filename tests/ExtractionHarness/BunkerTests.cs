@@ -9,6 +9,22 @@ static class BunkerTests
 {
     public static void Run(Action<bool,string> check)
     {
+#if SPT5
+        const bool blockCourtyard = true;
+#else
+        const bool blockCourtyard = false;
+#endif
+        foreach (var map in new[] { "factory4_day", "factory4_night", "factory_event" })
+        {
+            check(ExfilNavigation.IsBlacklisted(map, "exit_o", null) == blockCourtyard,
+                $"{map} Courtyard Gate before exit settings load");
+            check(ExfilNavigation.IsBlacklisted(map, "wrapper", "Gate_o") == blockCourtyard,
+                $"{map} Courtyard Gate by settings name");
+            foreach (var name in new[] { "Gate 0", "Gate 3", "Cellars", "Gate m", "Office Window", "Camera Bunker Door" })
+                check(!ExfilNavigation.IsBlacklisted(map, "exit_0", name), $"{map} keeps {name}");
+        }
+        check(!ExfilNavigation.IsBlacklisted("bigmap", "exit_o", "Gate_o"), "Factory restriction stays local");
+
         foreach (var ghost in new[] { false, true })
             foreach (var name in new[] { "ZB-014", "Cellars", "Gate m" })
                 KeyedExtraction(check, ghost, name);
