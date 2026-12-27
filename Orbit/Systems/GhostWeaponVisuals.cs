@@ -43,6 +43,7 @@ internal static class GhostWeaponVisuals
         {
             if (Time.time >= NextScan)
             {
+                using var scan = TransitionPerformance.Measure(TransitionPhase.GhostVisualScan);
                 NextScan = Time.time + 2f;
 #if SPT5
                 _rootTransform = Root.transform;
@@ -67,6 +68,7 @@ internal static class GhostWeaponVisuals
                     if (light != null && !Lights.ContainsKey(light)) Lights.Add(light, light.enabled);
 #endif
             }
+            using var apply = TransitionPerformance.Measure(TransitionPhase.GhostVisualApply);
             foreach (var pair in Renderers)
 #if SPT5
                 if (Belongs(pair.Key, pair.Value.Transform)) pair.Key.forceRenderingOff = true;

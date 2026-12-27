@@ -32,6 +32,7 @@ internal enum TransitionPhase
     LootResume, LootPrepare, LootEvaluate, NativeExtract, NativeExtractLeave, NativeExtractDeactivate,
     NativeExtractDispose, NativeExtractDespawn, GhostPlayerDamage, GhostWeaponVisuals,
     QuestLateDiscovery, QuestLateRegistration, QuestLateLootSnapshot,
+    ActionScores, ActionPick, ActionTasks, LookSteering, GhostVisualScan, GhostVisualApply,
     Count
 }
 

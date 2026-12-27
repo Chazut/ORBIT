@@ -12,10 +12,19 @@ public partial class DormancySystem
     private bool _spectatorObservedHuman, _spectatorSuspended;
     private int _spectatorWakeErrors;
 
+    // A spectator can wake dozens of bodies at once. Stop simulated fights
+    // immediately but spread the native reactivations over consecutive ticks.
+    private const int SpectatorWakeBatch = 2;
+    private bool _spectatorBacklog;
+
     private bool UpdateSpectatorMode()
     {
         if (!_cfg.WakeForSpectators) return false;
-        if (Time.time < _nextSpectatorPoll) return _spectatorSuspended;
+        if (Time.time < _nextSpectatorPoll)
+        {
+            if (_spectatorSuspended && _spectatorBacklog) WakeSpectatorBatch();
+            return _spectatorSuspended;
+        }
         _nextSpectatorPoll = Time.time + 0.5f;
         _spectatorPlayers ??= new GhostSpectatorPlayers();
         if (!_spectatorPlayers.TryRead(_gameWorld, out var observed, out var active))
@@ -29,7 +38,7 @@ public partial class DormancySystem
             _spectatorEmptySince = -1f;
             if (_spectatorSuspended)
                 Log.Info("GHOST SPECTATOR: human player active again, Ghost Mode resumed");
-            _spectatorSuspended = false;
+            _spectatorSuspended = _spectatorBacklog = false;
             return false;
         }
         // Never wake the map while the host is still waiting for its first player to load.
@@ -57,19 +66,31 @@ public partial class DormancySystem
             _noises.Clear();
             Log.Info($"GHOST SPECTATOR: no active human players, Ghost Mode suspended; waking {_dormantAgents.Count} ORBIT and {_vanillaDormant.Count} native bots");
         }
+        WakeSpectatorBatch();
+        return true;
+    }
+
+    private void WakeSpectatorBatch()
+    {
+        int remaining = SpectatorWakeBatch;
+        _spectatorBacklog = false;
         for (var i = _dormantAgents.Count - 1; i >= 0; i--)
         {
-            try { WakeAgentWithReason(_dormantAgents[i], new(GhostWakeCause.Spectator, "no active human players")); }
+            if (remaining == 0) { _spectatorBacklog = true; return; }
+            var agent = _dormantAgents[i];
+            try { WakeAgentWithReason(agent, new(GhostWakeCause.Spectator, "no active human players")); }
             catch (Exception e) { ReportSpectatorWakeError(e); }
+            // Landing guards may defer a wake. They must not block other sleepers.
+            if (!agent.IsDormant) remaining--;
         }
         _nativeMoveScratch.Clear();
         _nativeMoveScratch.AddRange(_vanillaDormant);
         for (var i = 0; i < _nativeMoveScratch.Count; i++)
         {
-            try { WakeVanillaBotWithReason(_nativeMoveScratch[i], new(GhostWakeCause.Spectator, "no active human players")); }
+            if (remaining == 0) { _spectatorBacklog = true; return; }
+            try { if (WakeVanillaBotWithReason(_nativeMoveScratch[i], new(GhostWakeCause.Spectator, "no active human players"))) remaining--; }
             catch (Exception e) { ReportSpectatorWakeError(e); }
         }
-        return true;
     }
 
     private void ReportSpectatorWakeError(Exception e)

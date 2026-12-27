@@ -14,3 +14,12 @@ namespace EFT {public class Player { public string ProfileId;public Hands HandsC
 namespace Orbit {public static class Log {public static bool DebugEnabled=true;public static void Debug(string s){} public static void Warning(string s)=>throw new Exception(s);} }
 namespace Orbit.Helpers {public static class PerformanceJournal{public static bool Enabled=true;public static List<string> Events=new();public static void Event(string k,string p,string d)=>Events.Add(d);} }
 namespace Orbit.Systems {public static class DormancySystem {public static HashSet<string> Sleeping=new();public static bool IsDormantProfile(string p)=>Sleeping.Contains(p);} }
+
+namespace Orbit.Helpers
+{
+    internal enum TransitionPhase { GhostVisualScan, GhostVisualApply }
+    internal static class TransitionPerformance
+    {
+        internal static IDisposable Measure(TransitionPhase phase) => null;
+    }
+}

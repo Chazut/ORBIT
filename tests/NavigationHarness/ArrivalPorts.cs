@@ -93,7 +93,7 @@ namespace Orbit.Navigation { public static class FlareExfil { public static bool
 namespace Orbit.Helpers { public static class NativeExtractionDiagnostics { public static Timing Begin(string id) => new(); } }
 namespace Orbit.Helpers
 {
-    public enum TransitionPhase { StrategyScores, StrategyTasks, StrategyPick, GuardComplete }
+    public enum TransitionPhase { StrategyScores, StrategyTasks, StrategyPick, GuardComplete, ActionScores, ActionTasks, ActionPick }
     public struct Timing : IDisposable { public void Dispose() { } }
     public static partial class PerformanceJournal { public static Timing Measure(TransitionPhase p, string label, object task, int id=0) => new(); }
     public static class TransitionPerformance { public static Timing Measure(TransitionPhase p) => new(); }

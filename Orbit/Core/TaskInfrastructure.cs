@@ -58,7 +58,8 @@ public class BaseTaskManager<TEntity>(Task<TEntity>[] tasks) where TEntity : Ent
         for (var i = 0; i < Tasks.Length; i++)
         {
             using var timing = typeof(TEntity) == typeof(Squad)
-                ? PerformanceJournal.Measure(TransitionPhase.StrategyScores, "strategy-score", Tasks[i]) : default;
+                ? PerformanceJournal.Measure(TransitionPhase.StrategyScores, "strategy-score", Tasks[i])
+                : PerformanceJournal.Measure(TransitionPhase.ActionScores, "action-score", Tasks[i]);
             Tasks[i].UpdateScore(i);
         }
     }
@@ -69,7 +70,8 @@ public class BaseTaskManager<TEntity>(Task<TEntity>[] tasks) where TEntity : Ent
         for (var i = 0; i < Tasks.Length; i++)
         {
             using var timing = typeof(TEntity) == typeof(Squad)
-                ? PerformanceJournal.Measure(TransitionPhase.StrategyTasks, "strategy-update", Tasks[i]) : default;
+                ? PerformanceJournal.Measure(TransitionPhase.StrategyTasks, "strategy-update", Tasks[i])
+                : PerformanceJournal.Measure(TransitionPhase.ActionTasks, "action-update", Tasks[i]);
             Tasks[i].Update();
         }
     }
@@ -126,7 +128,7 @@ public class ActionManager(AgentData dataset, Task<Agent>[] tasks) : BaseTaskMan
     public void Update()
     {
         UpdateScores();
-        PickTasks();
+        using (TransitionPerformance.Measure(TransitionPhase.ActionPick)) PickTasks();
         UpdateTasks();
     }
 
@@ -134,6 +136,9 @@ public class ActionManager(AgentData dataset, Task<Agent>[] tasks) : BaseTaskMan
     private void PickTasks()
     {
         var agents = dataset.Entities.Values;
+#if SPT5
+        var now = UnityEngine.Time.time;
+#endif
 
         for (var i = 0; i < agents.Count; i++)
         {
@@ -141,7 +146,7 @@ public class ActionManager(AgentData dataset, Task<Agent>[] tasks) : BaseTaskMan
             var assignment = agent.TaskAssignment;
 
 #if SPT5
-            if (!agent.IsActive || UnityEngine.Time.time < agent.PostCombatHoldUntil)
+            if (!agent.IsActive || now < agent.PostCombatHoldUntil)
 #else
             if (!agent.IsActive)
 #endif

@@ -154,3 +154,12 @@ namespace Orbit
 {
     public static class Log { public static bool InfoEnabled; public static int Lines; public static void Info(string line) { Lines++; } }
 }
+
+namespace Orbit.Helpers
+{
+    internal enum TransitionPhase { LookSteering }
+    internal static class TransitionPerformance
+    {
+        internal static IDisposable Measure(TransitionPhase phase) => null;
+    }
+}

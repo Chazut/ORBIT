@@ -22,6 +22,9 @@ public class LookSystem
 
     public static void Update(List<Agent> liveAgents)
     {
+#if SPT5
+        var now = Time.time;
+#endif
         for (var i = 0; i < liveAgents.Count; i++)
         {
             var agent = liveAgents[i];
@@ -35,7 +38,7 @@ public class LookSystem
 
 #if SPT5
             // Post-combat hold: keep the facing SAIN left, so a quick SAIN -> ORBIT -> SAIN hand-back shows nothing.
-            if (Time.time < agent.PostCombatHoldUntil)
+            if (now < agent.PostCombatHoldUntil)
             {
                 agent.Movement.SquadTravel.Suspend();
                 continue;
@@ -52,7 +55,9 @@ public class LookSystem
             if (agent.Look.Target != null)
                 continue;
 
-            if (!movement.HasPath || (movement.Path[^1] - agent.Position).sqrMagnitude <= MoveTargetProxmityDistSqr)
+            if (!movement.HasPath) continue;
+            var position = agent.Position;
+            if ((movement.Path[^1] - position).sqrMagnitude <= MoveTargetProxmityDistSqr)
 #if SPT5
                 continue;
 
@@ -65,9 +70,10 @@ public class LookSystem
 #endif
                 continue;
 
-            var fwdPoint = PathHelper.CalcForwardPoint(movement.Path, agent.Position, movement.CurrentCorner, MoveLookAheadDistSqr);
-            var lookDirection = fwdPoint - agent.Position;
+            var fwdPoint = PathHelper.CalcForwardPoint(movement.Path, position, movement.CurrentCorner, MoveLookAheadDistSqr);
+            var lookDirection = fwdPoint - position;
             lookDirection.Normalize();
+            using var steering = TransitionPerformance.Measure(TransitionPhase.LookSteering);
             if (SquadTravel.TryLook(agent, out var watchDirection))
                 bot.Steering.LookToDirection(watchDirection, 145f);
             else bot.Steering.LookToDirection(lookDirection, 540f);
