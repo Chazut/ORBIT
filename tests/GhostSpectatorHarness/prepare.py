@@ -16,6 +16,6 @@ parts = [extract(source, r'^    (?:public|private) [^\n=]+?\b'+m+r'\([^\n]*\)\s*
 (out/'Lifecycle.Generated.cs').write_text('using EFT; using Orbit.Entities; using Orbit.Helpers; using UnityEngine;\nnamespace Orbit.Systems; public partial class DormancySystem {\n'+'\n'.join(parts)+'\n}', encoding='utf-8')
 source = (root/'Orbit/Helpers/ServerConfig.cs').read_text(encoding='utf-8-sig')
 cfg = extract(source, r'^    public sealed class GhostModeSection')
-(out/'Config.Generated.cs').write_text('using System.Text.Json.Serialization;\nnamespace Orbit.Helpers; public static class ServerConfig {\n'+cfg+'\n}', encoding='utf-8')
+(out/'Config.Generated.cs').write_text('#if SPT5\nusing System.Text.Json.Serialization;\n#else\nusing Newtonsoft.Json;\n#endif\nnamespace Orbit.Helpers; public static class ServerConfig {\n'+cfg+'\n}', encoding='utf-8')
 with (out/'Lifecycle.Generated.cs').open('a', encoding='utf-8') as file:
     file.write('internal static class AwakeVisionDiagnostics { internal static void PollAirdropGuards(List<Agent> agents) { } }')

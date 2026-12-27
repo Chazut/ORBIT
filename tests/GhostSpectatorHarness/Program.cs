@@ -5,7 +5,11 @@ using Fika.Core.Main.Components;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking;
+#if SPT5
 using System.Text.Json;
+#else
+using JsonSerializer = ManagedSerializer;
+#endif
 using Orbit.Entities;
 using Orbit.Helpers;
 using Orbit.Systems;
@@ -142,3 +146,11 @@ Check(batch._dormantAgents.Count==0 && batch._vanillaDormant.Count==1,"Wake budg
 batch.Tick(1.06f);
 Check(batch._vanillaDormant.Count==0 && batch.Suspended,"Last body wakes without a half-second pause");
 Console.WriteLine($"PASS: {checks} Ghost spectator checks (actual sampler, transition handler, Update and pin release; engine doubles).");
+
+#if !SPT5
+internal static class ManagedSerializer
+{
+    internal static T Deserialize<T>(string text) => Newtonsoft.Json.JsonConvert.DeserializeObject<T>(text);
+    internal static string Serialize(object value) => Newtonsoft.Json.JsonConvert.SerializeObject(value);
+}
+#endif

@@ -9,6 +9,9 @@
     <Compile Remove="Config.Generated.cs;Lifecycle.Generated.cs" />
     <Compile Include="Config.Generated.cs;Lifecycle.Generated.cs" />
   </ItemGroup>
+  <ItemGroup Condition="'$(SPTVersion)' == '4.1'">
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
   <Target Name="PrepareHarness" BeforeTargets="CoreCompile">
     <Exec Command="python &quot;$(MSBuildProjectDirectory)/prepare.py&quot;" />
   </Target>
