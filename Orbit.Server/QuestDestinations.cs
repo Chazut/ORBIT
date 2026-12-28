@@ -8,10 +8,18 @@ namespace Orbit.Server;
 internal static class QuestDestinations
 {
     internal static List<QuestDestination> Build(IEnumerable<Quest> quests, IEnumerable<string> specialItems,
-        IReadOnlyDictionary<string, string> locales, Func<Quest, bool> isVanilla)
+        IReadOnlyDictionary<string, string> locales, Func<Quest, bool> isVanilla,
+        IEnumerable<(string Id, string Map)> locations)
     {
         var byId = quests.ToDictionary(q => q.Id.ToString(), StringComparer.OrdinalIgnoreCase);
         var items = specialItems.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var mapNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, map) in locations)
+        {
+            if (string.IsNullOrWhiteSpace(map)) continue;
+            mapNames[map] = map;
+            if (!string.IsNullOrWhiteSpace(id)) mapNames[id] = map;
+        }
         // Propagate minimum levels through required quest chains. Starting at the explicit floor
         // also bounds circular references from addons without depending on their load order.
         var levels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -56,6 +64,7 @@ internal static class QuestDestinations
         } while (changed);
 
         var result = new List<QuestDestination>();
+        var sharedPickups = SharedPickupKeys(byId.Values, items, mapNames);
         foreach (var (id, quest) in byId)
         {
             var vanilla = isVanilla(quest);
@@ -77,7 +86,19 @@ internal static class QuestDestinations
                 }
                 targets.RemoveWhere(string.IsNullOrWhiteSpace);
                 if (targets.Count == 0) continue;
-                result.Add(new QuestDestination {
+                if (condition.ConditionType == "FindItem" && maps.Count == 0
+                    && mapNames.TryGetValue(quest.Location ?? "", out var map))
+                {
+                    var scoped = targets.Where(sharedPickups.Contains).ToArray();
+                    if (scoped.Length > 0)
+                    {
+                        result.Add(Destination(scoped, [map]));
+                        targets.ExceptWith(scoped);
+                    }
+                }
+                if (targets.Count > 0) result.Add(Destination(targets.ToArray(), maps.ToArray()));
+
+                QuestDestination Destination(string[] keys, string[] allowedMaps) => new() {
                     QuestId = id, IsVanilla = vanilla, ConditionId = condition.Id.ToString(), Level = levels[id],
 #if SPT5
                     // SPT 5.0: Quest.QuestName is gone; a quest without a global locale entry carries its own (Localization["en"]).
@@ -85,11 +106,32 @@ internal static class QuestDestinations
 #else
                     Title = locales.GetValueOrDefault(quest.Name ?? "") ?? quest.QuestName ?? id,
 #endif
-                    Targets = targets.ToArray(), Maps = maps.ToArray()
-                });
+                    Targets = keys, Maps = allowedMaps
+                };
             }
         }
         return result;
+    }
+
+    // A quest's display map can differ from its actual steps. Only use it to
+    // disambiguate a pickup shared by different maps (e.g. Secure Folder 0013).
+    private static HashSet<string> SharedPickupKeys(IEnumerable<Quest> quests, HashSet<string> items,
+        Dictionary<string, string> mapNames)
+    {
+        var firstMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var quest in quests)
+        {
+            if (!mapNames.TryGetValue(quest.Location ?? "", out var map)) continue;
+            foreach (var condition in quest.Conditions?.AvailableForFinish ?? [])
+            {
+                if (condition.ConditionType != "FindItem") continue;
+                foreach (var item in Values(condition.Target).Where(items.Contains))
+                    if (!firstMap.TryAdd(item, map) && !string.Equals(firstMap[item], map, StringComparison.OrdinalIgnoreCase))
+                        shared.Add(QuestDestination.ItemKey(item));
+            }
+        }
+        return shared;
     }
 
     private static IEnumerable<string> Values(ListOrT<string>? target) =>

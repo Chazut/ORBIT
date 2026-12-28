@@ -13,7 +13,7 @@ namespace Orbit.Server.Routers;
 
 [Injectable]
 public sealed class QuestDestinationsRouter(JsonUtil json, TemplateTable templates, LocaleService locales, ProfileHelper profiles,
-    VanillaQuestCatalogue vanilla) : StaticRouter(json, [
+    VanillaQuestCatalogue vanilla, LocationTable locations) : StaticRouter(json, [
     new RouteAction<EmptyRequestData>("/orbit/quest-destinations", (_, _, session, _, _) =>
     {
         IEnumerable<Quest> quests = templates.Quests.Values;
@@ -23,9 +23,12 @@ public sealed class QuestDestinationsRouter(JsonUtil json, TemplateTable templat
             if (personal != null)
                 quests = quests.Concat(personal.SelectMany(group => group.ActiveQuests ?? [])).DistinctBy(q => q.Id);
         }
+        var maps = locations.GetDictionary().Values
+            .Where(location => location?.Base != null)
+            .Select(location => (location.Base.IdField.ToString(), location.Base.Id));
         return new ValueTask<string>(JsonSerializer.Serialize(QuestDestinations.Build(quests,
             templates.Items.Values.Where(i => i.Properties?.QuestItem == true).Select(i => i.Id.ToString()),
-            locales.GetLocaleDb(), vanilla.Contains)));
+            locales.GetLocaleDb(), vanilla.Contains, maps)));
     })
 ])
 {

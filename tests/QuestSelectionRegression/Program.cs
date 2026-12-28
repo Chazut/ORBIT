@@ -57,7 +57,7 @@ var rows = QuestDestinations.Build([
     Task(3, "Low level", [threshold with { Value = 5 }], [plant with { ZoneId = "warehouse" }]),
     Task(4, "Turn in", [], [Condition(18,"HandoverItem") with { Target = new(null, "ordinary") }]),
     Task(5, "Special pickup", [], [Condition(19, "FindItem") with { Target = new(["ordinary", Id(90)], null) }])
-], [Id(90)], new Dictionary<string,string> { [Id(2) + " name"] = "Localized mod quest" }, q => q.Id == Id(3));
+], [Id(90)], new Dictionary<string,string> { [Id(2) + " name"] = "Localized mod quest" }, q => q.Id == Id(3), []);
 Check(rows.Count == 4 && rows.Where(r => r.QuestId == Id(2)).All(r => r.Level == 35), "prerequisite level and no generic loot objectives");
 Check(rows.Single(r => r.ConditionId == Id(19)).Targets.SequenceEqual([QuestDestination.ItemKey(Id(90))]), "only physical quest-item templates");
 var modPlant = rows.Single(r => r.QuestId == Id(2) && r.ConditionId == Id(12));
@@ -183,6 +183,55 @@ var itemPoint = system.Points.Single(p => p.Target is LootItem);
 var lootDraw = system.BuildQuestDraw(squad,[itemPoint],null);
 lootDraw.Pick(1,_=>true,Draw,out var itemGoal);
 Check(itemGoal.Title == "Special pickup", "post-start quest item matched by actual template ID");
+// Chemical and Cargo X both use Secure Folder 0013. An active task on the
+// other map must not supply either the displayed quest or its weight.
+const string folder = "5939e5a786f77461f11c0098";
+const string customsId = "56f40101d2720b2a4d8b45d6", shoreId = "5704e554d2720bac5b8b456e";
+var pickup = Condition(41, "FindItem") with { Target = new(null, folder) };
+var chemical = Task(42, "Chemical", [], [pickup]) with { Location = customsId };
+var cargo = Task(43, "Cargo X", [], [pickup with { Id = Id(44) }]) with { Location = shoreId };
+var folderRows = QuestDestinations.Build([chemical, cargo], [folder], new Dictionary<string, string>(), _ => true,
+    [(customsId, "bigmap"), (shoreId, "Shoreline")]);
+void CheckFolder(List<QuestDestination> destinations, string map, string expected, string otherQuestId)
+{
+    RequestHandler.Json = JsonSerializer.Serialize(destinations);
+    var instance = new WaypointSystem(map);
+    instance.Load();
+    var activeElsewhere = new QuestStatusData { Id = otherQuestId, Status = EFT.Quests.EQuestStatus.Started };
+    player.Profile.QuestsData.Add(activeElsewhere);
+    var point = new Waypoint(201, "folder", new LootItem(new EFT.Interactive.Item(folder, true)), new(2));
+    var plan = instance.BuildQuestDraw(squad, [point], null);
+    foreach (float roll in new[] { 0f, .9999f })
+    {
+        var target = plan.Pick(1, _ => true, () => roll, out var selected);
+        Check(target == point && selected.Title == expected && !selected.Active,
+            $"Folder 0013 on {map}: expected {expected}, got {selected.Title}, active={selected.Active}");
+    }
+    player.Profile.QuestsData.Remove(activeElsewhere);
+}
+CheckFolder(folderRows, "bigmap", "Chemical", Id(43));
+CheckFolder(folderRows, "shoreline", "Cargo X", Id(42));
+var alternative = Id(45);
+var secondAlternative = Id(49);
+var mixed = QuestDestinations.Build([
+    Task(42, "Chemical", [], [pickup with { Target = new([folder, alternative, secondAlternative], null) }, plant]) with { Location = customsId },
+    cargo with { Location = "SHORELINE" },
+    Task(46, "Any map", [], [pickup]),
+    Task(47, "Custom map", [], [pickup]) with { Location = "unmapped" },
+    Task(48, "Explicit step", [], [pickup with { Counter = visit.Counter }]) with { Location = shoreId }
+], [folder, alternative, secondAlternative], new Dictionary<string, string>(), _ => true, [(customsId, "bigmap"), (shoreId, "Shoreline")]);
+Check(mixed.Single(r => r.QuestId == Id(42) && r.Targets.Contains(QuestDestination.ItemKey(folder))).Maps.SequenceEqual(["bigmap"])
+    && mixed.Single(r => r.QuestId == Id(43)).Maps.SequenceEqual(["Shoreline"]), "resolve both map IDs and map names");
+var alternatives = mixed.Single(r => r.Targets.Contains(QuestDestination.ItemKey(alternative)));
+Check(alternatives.Targets.Length == 2 && alternatives.Targets.Contains(QuestDestination.ItemKey(secondAlternative)),
+    "unrelated item alternatives stay grouped");
+Check(alternatives.Maps.Length == 0
+    && mixed.Single(r => r.Targets.Contains("custom_zone")).Maps.Length == 0, "unrelated pickups and triggers stay unrestricted");
+Check(mixed.Single(r => r.QuestId == Id(46)).Maps.Length == 0 && mixed.Single(r => r.QuestId == Id(47)).Maps.Length == 0,
+    "any and unknown locations keep their original eligibility");
+Check(mixed.Single(r => r.QuestId == Id(48) && r.Targets.Contains(QuestDestination.ItemKey(folder))).Maps.SequenceEqual(["bigmap"]),
+    "explicit step location takes precedence");
+
 var shoreline = new WaypointSystem();
 world.LootList.Clear();
 var expectedItems = File.ReadAllLines(System.IO.Path.Combine(AppContext.BaseDirectory, "Shoreline-start.txt"))
@@ -289,7 +338,7 @@ if (args.Length > 0)
         templates.AddRange(JsonSerializer.Deserialize<Dictionary<string, Quest>>(File.ReadAllText(path), options)!.Values);
     var data = System.IO.Directory.GetParent(System.IO.Path.GetDirectoryName(args[0])!)!.Parent!.FullName;
     var catalogue = new VanillaQuestCatalogue(data, message => throw new Exception(message));
-    var actual = QuestDestinations.Build(templates, [], new Dictionary<string,string>(), catalogue.Contains);
+    var actual = QuestDestinations.Build(templates, [], new Dictionary<string,string>(), catalogue.Contains, []);
     Check(actual.Any(r => !r.IsVanilla && r.Targets.Contains("lotus_interchange_powerstation_office")), "installed Lotus visit classified as modded");
     Check(actual.Any(r => !r.IsVanilla && r.Targets.Contains("ARTT_LIGHTHOUSE_MEDBED")), "installed Artem medbed classified as modded");
     Check(actual.Any(r => r.IsVanilla && r.Targets.Contains("locked_office")), "installed vanilla visit classified by ID");
