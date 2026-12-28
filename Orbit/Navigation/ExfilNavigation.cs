@@ -6,6 +6,18 @@ namespace Orbit.Navigation;
 
 internal static class ExfilNavigation
 {
+    internal static bool IsBlacklisted(string mapId, string sceneName, string settingsName)
+    {
+        // Bots can stop well short of Factory's Courtyard Gate and extract at the approach.
+        // The scene name is available before EFT loads the exit settings. Gate 0 is a different exit.
+        const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
+        if (string.Equals(mapId, "factory4_day", ignoreCase)
+            || string.Equals(mapId, "factory4_night", ignoreCase)
+            || string.Equals(mapId, "factory_event", ignoreCase))
+            return string.Equals(sceneName, "exit_o", ignoreCase) || string.Equals(settingsName, "Gate_o", ignoreCase);
+        return false;
+    }
+
     // Loading-only fallback for triggers whose pivot/interior has no NavMesh. Keep
     // the nearest approach on the same level; runtime still checks route and entry.
 #if SPT5
