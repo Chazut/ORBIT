@@ -22,7 +22,7 @@ namespace UnityEngine
             TriggerScans++;
             return Scene.Where(t => t.activeInHierarchy).OfType<T>().ToArray();
         }
-        public static T[] FindObjectsOfType<T>() => Scene.OfType<T>().ToArray();
+        public static T[] FindObjectsOfType<T>(bool includeInactive = false) => Scene.OfType<T>().ToArray();
     }
 }
 namespace EFT.Interactive
@@ -37,8 +37,15 @@ namespace EFT.Interactive
     }
     public record Item(string TemplateId, bool QuestItem);
     public record LootItem(Item Item);
-    public record LootableContainer;
+    public record LootableContainer
+    {
+        public LootableContainer gameObject => this;
+        public bool activeInHierarchy = true;
+    }
 }
+#if SPT5
+namespace Orbit.Patches { internal static class LateContainerInitPatch { internal static bool Ready => true; } }
+#endif
 namespace EFT.Quests { public enum EQuestStatus { Started, AvailableForFinish, Success } }
 #if SPT5
 public class QuestStatusData
@@ -103,9 +110,9 @@ namespace Orbit.Systems
         public Waypoint CollectQuestItem(LootItem item) => new(200, "source", item, new(2));
     }
     internal class QuestScavAttraction { public void Register(TriggerWithId t) {} }
-    public partial class WaypointSystem
+    public partial class WaypointSystem(string map = "bigmap")
     {
-        private readonly string _mapId = "bigmap", RecordedMap = "Customs";
+        private readonly string _mapId = map, RecordedMap = map;
         private readonly TestGatherer _waypointGatherer = new();
         private readonly QuestScavAttraction _questScavs = new();
         internal List<Waypoint> Points = [];
