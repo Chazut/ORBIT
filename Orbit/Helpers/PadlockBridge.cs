@@ -39,11 +39,17 @@ internal static class PadlockBridge
     /// SPT 5.0 [2026-12-08]: Pathing Fixes keeps a link through a padlocked doorway, one-way while padlocked and
     /// two-way once the padlock is shot. True while that link exists: the doorway is Pathing Fixes' to cross.
     /// </summary>
-    internal static bool HasThroughLink(WorldInteractiveObject target)
+    internal static bool HasThroughLink(WorldInteractiveObject target) => ThroughMode(target) > 0;
+
+    // Pathing Fixes reports 1 while the padlock still permits entry from one side only,
+    // and 2 after the lock is gone. A closed leaf still needs a normal Open interaction.
+    internal static bool HasTwoWayLink(WorldInteractiveObject target) => ThroughMode(target) == 2;
+
+    private static int ThroughMode(WorldInteractiveObject target)
     {
-        if (ThroughLinkCall == null || target == null) return false;
-        try { return ThroughLinkCall(target, out _, out _) > 0; }
-        catch { return false; }
+        if (ThroughLinkCall == null || target == null) return 0;
+        try { return ThroughLinkCall(target, out _, out _); }
+        catch { return 0; }
     }
 
     private static T Bind<T>(string name) where T : Delegate

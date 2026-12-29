@@ -32,6 +32,10 @@ public partial class MovementSystem
     private readonly DoorSystem _doorSystem;
     internal OldGasRailGate RailGate;
     private readonly NavMeshPath _rescuePath = new();
+    private readonly NavMeshPath _rescueLegPath = new();
+    private NavMeshPathStatus _rescueStatus;
+    private int _rescueQueries;
+    private Vector3[] _rescueCorners;
     private readonly List<Waypoint> _wpScratch = new();
 
     public MovementSystem(NavJobExecutor navJobExecutor, List<Player> humanPlayers, WaypointSystem waypointSystem, DoorSystem doorSystem)
@@ -44,6 +48,7 @@ public partial class MovementSystem
         _waypointSystem = waypointSystem;
         _waypointSystem.OpenRushDoor = OpenObjectiveDoor;
         _waypointSystem.CrossOpenDoor = TryCrossOpenDoor;
+        _waypointSystem.WalkPhysical = TryWalkPhysical;
 #if SPT5
         _waypointSystem.WalkSaferoom = TryWalkInterchange;
 #endif
@@ -342,13 +347,14 @@ public partial class MovementSystem
     // arrival position. Special movement orders still
     // use the normal job pipeline, including grenade detours and sniper path restrictions.
 #if SPT5
-    internal bool TryWalkInterchange(Agent agent, Vector3[] corners)
+    internal bool TryWalkInterchange(Agent agent, Vector3[] corners) => TryWalkPhysical(agent, corners);
+#endif
+    internal bool TryWalkPhysical(Agent agent, Vector3[] corners)
     {
         if (corners == null || corners.Length < 2 || (corners[0] - agent.Position).sqrMagnitude > .01f) return false;
         return TryFollowPreparedPath(agent, corners[corners.Length - 1], corners, false, true);
     }
 
-#endif
     internal bool TryFollowPreparedPath(Agent agent, Vector3 destination, Vector3[] corners, bool sprint, bool physicalOrigin = false)
     {
         if (corners == null || corners.Length < 2 || (corners[0] - agent.Position).sqrMagnitude > 9f
@@ -358,7 +364,7 @@ public partial class MovementSystem
 #if SPT5
             || !physicalOrigin && NavMeshCompat.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
 #else
-            || NavMesh.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
+            || !physicalOrigin && NavMesh.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
 #endif
             return false;
 
@@ -923,12 +929,8 @@ public partial class MovementSystem
 
         // Door handling
         var doorsNearby = HandleDoors(agent);
-#if SPT5
         if (doorsNearby && !(movement.IsHeldCorner(movement.CurrentCorner)
             && RailGate?.WalkThroughOpening(agent.Position) == true))
-#else
-        if (doorsNearby)
-#endif
             moveSpeedMult = 0.25f;
 
         // While a door interaction is in flight, the open animation only plays if the bot stops pushing
@@ -962,7 +964,6 @@ public partial class MovementSystem
             var cornerReachedEps = player.Physical.Sprinting ? CornerSprintEpsSqr : CornerWalkEpsSqr;
             var moveVectorSqrMag = moveVector.sqrMagnitude;
 
-#if SPT5
             // A clear navmesh ray can still clip the jamb. Inside the normal reach radius,
             // require lateral alignment with the next leg while allowing forward travel on slopes.
             if (movement.IsHeldCorner(movement.CurrentCorner))
@@ -974,7 +975,6 @@ public partial class MovementSystem
                     && (lengthSqr < .0001f || lateral * lateral <= .1f * .1f * lengthSqr);
             }
             else
-#endif
             if (moveVectorSqrMag <= cornerReachedEps)
             {
                 cornerReached = true;
@@ -1003,6 +1003,7 @@ public partial class MovementSystem
             var objective = agent.Objective;
             // A short approach after waking keeps the corpse claim and the Looting status.
             bool preciseArrival = agent.PatrolCare.Surgery.Requested
+                || agent.Squad?.Rush?.OwnsRoomWalk(agent) == true || Zb013Walk.OwnsWalk(agent)
 #if SPT5
                 || objective?.Location?.InterchangeWalk == true
 #endif
@@ -1467,6 +1468,8 @@ public partial class MovementSystem
         return true;
     }
 
+#endif
+
     private bool FollowGateSteer(Agent agent, Vector3 target)
     {
         if (!TryFollowPreparedPath(agent, target, RailGate.SteerCorners, false)) return false;
@@ -1475,7 +1478,6 @@ public partial class MovementSystem
         return true;
     }
 
-#endif
     private bool HoldAtRailGate(Agent agent, ref float step)
     {
         if (RailGate == null) return false;
@@ -1486,7 +1488,6 @@ public partial class MovementSystem
         var action = RailGate.Approach(agent.Position, agent.Movement.Path, agent.Movement.CurrentCorner,
             Time.time, ref step);
         if (action == RailGateAction.Walk) return false;
-#if SPT5
         if (action == RailGateAction.Steer)
         {
             var corners = RailGate.SteerCorners;
@@ -1494,12 +1495,13 @@ public partial class MovementSystem
             Log.Info($"RAIL GATE STEER: {agent} through the middle via {corners[corners.Length > 2 ? 1 : 0]} {corners[corners.Length > 3 ? 2 : 1]}");
             return true;
         }
-#endif
 #if SPT5
         if (action == RailGateAction.Wait) agent.Stuck.TravelProgress.Reset();
 #endif
         StopAwakeInput(agent, "old-gas-rail-gate");
-        if (action == RailGateAction.Detour) MoveRetry(agent, agent.Movement.Target);
+        // A linked gate can remain on the replacement path even after the door
+        // refuses to open. Retry once, then let the task pick a different route.
+        if (action == RailGateAction.Detour) RetryShortPath(agent, agent.Position);
         else
         {
             ObserveRescueProgress(agent, paused: true);
@@ -1874,9 +1876,7 @@ public partial class MovementSystem
         if (invalidatePending) agent.Movement.PathRevision++;
         // Explicitly DON'T reset the target — it hasn't changed. Only the path is supposed to be deleted.
         agent.Movement.Path = null;
-#if SPT5
         agent.Movement.HeldCorners = 0;
-#endif
         agent.Movement.Status = status;
         agent.Movement.CurrentCorner = 0;
     }
@@ -1894,6 +1894,7 @@ public partial class MovementSystem
         // Narrow open doorways: route through the middle of the clear gap on held corners (DoorwayCentring).
         movement.Path = DoorwayCentring.Apply(job.Path, agent?.ToString(), out movement.HeldCorners);
 #else
+        movement.HeldCorners = 0;
         movement.Path = job.Path;
 #endif
         movement.Status = MovementStatus.Moving;
@@ -1943,6 +1944,7 @@ public partial class MovementSystem
         // A failed physical approach must give up, never jump a door or the road.
         if (agent.Objective?.Location?.InterchangeWalk == true) return false;
 #endif
+        if (agent.Squad?.Rush?.OwnsRoomWalk(agent) == true || Zb013Walk.OwnsWalk(agent)) return false;
         var recovery = agent.Stuck.Recovery;
         if (recovery.TeleportCheckDeferred) return false;
         var agentPos = agent.Position;
@@ -2149,6 +2151,10 @@ public partial class MovementSystem
 
     private void ResetAfterRescue(Agent agent, bool resume = true)
     {
+        // A relocation lifts the dispatch backoff so the squad re-plans at once. The islanded pin itself is
+        // released by AssignNewObjective once the leader is 3 m from the failure place (raid 117, nine idle
+        // scavs); keeping the failure count lets still-stranded squadmates run their own idle rescue.
+        if (agent.Squad != null) agent.Squad.NextDispatchAttemptAt = 0f;
         CancelSpawnWaypointSearch(agent);
         agent.Movement.Failures.Reset();
         ResetPath(agent);
@@ -2348,8 +2354,7 @@ public partial class MovementSystem
                 // Connected means by a route the body can walk: not through a place this bot already failed at.
                 if (!IsPathCompleteForAgent(agent, point, objectivePos)) continue;
 #else
-                if (!NavMesh.CalculatePath(point, objectivePos, NavMesh.AllAreas, _rescuePath)) continue;
-                if (_rescuePath.status != NavMeshPathStatus.PathComplete) continue;
+                if (!IsPathComplete(point, objectivePos)) continue;
 #endif
 
                 if (!CompleteLocalRescue(agent, point)) continue;
@@ -2625,9 +2630,12 @@ public partial class MovementSystem
         return true;
     }
 
+    // A connection test follows a long route past Unity's search limit (PartialPathChain).
     private bool IsPathComplete(Vector3 from, Vector3 to)
-        => NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _rescuePath)
-           && _rescuePath.status == NavMeshPathStatus.PathComplete;
+    {
+        if (!PartialPathChain.Calculate(from, to, _rescuePath, _rescueLegPath, out _rescueStatus, out _rescueCorners, out _rescueQueries)) return false;
+        return _rescueStatus == NavMeshPathStatus.PathComplete;
+    }
 #if SPT5
 
     // SPT 5.0 [2026-12-06, Customs raid]: a bot went through swamp into a ditch pocket on the patched navmesh at
@@ -2636,7 +2644,7 @@ public partial class MovementSystem
     // there (stuck about 85 s until the raid ended). A landing whose route crosses one of the bot's own avoided
     // places (an abandoned edge, a refused ledge) is not a way out.
     private bool IsPathCompleteForAgent(Agent agent, Vector3 from, Vector3 to)
-        => IsPathComplete(from, to) && !agent.Stuck.Recovery.Avoid.Touches(_rescuePath.corners, out _);
+        => IsPathComplete(from, to) && !agent.Stuck.Recovery.Avoid.Touches(_rescueCorners, out _);
 #endif
 
     private bool IsClearOfPlayersAndBots(Vector3 dest, Agent self, List<Agent> liveAgents)

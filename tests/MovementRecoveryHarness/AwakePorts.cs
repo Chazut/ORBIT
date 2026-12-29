@@ -20,10 +20,8 @@ namespace Orbit.Systems {
   internal class Remediation {internal int Calls;internal Action<Agent> Action;internal bool Update(Agent a){Calls++;Action?.Invoke(a);return Action!=null;}}
   internal Remediation Recovery=new();private Remediation _stuckRemediation=>Recovery;
   // These recovery scenarios run away from the Customs rail gate.
-#if SPT5
   private sealed class TestRailGate { internal bool WalkThroughOpening(Vector3 position) => false; }
   private readonly TestRailGate RailGate = new();
-#endif
   private bool HoldAtRailGate(Agent agent, ref float step) => false;
   internal static bool DoorsNearby, SprintAllowed=true;
   internal static bool DoorOpen;
@@ -32,6 +30,7 @@ namespace Orbit.Systems {
   private static bool HandleDoors(Agent a)=>DoorsNearby;private static bool WantsTravelSprint(Agent a,bool want)=>want;private static bool CanSprint(Agent a)=>SprintAllowed;
   internal static bool ChooseDetour(Agent a, Orbit.Navigation.NavJob job, AvoidPoints avoid, Vector3 edge) => TryDetour(a,job,avoid,edge);
   internal void Awake(Agent a)=>UpdateMovement(a);
+  internal void BlockedGate(Agent a)=>RetryShortPath(a,a.Position);
   internal void AirborneRecovery(Agent a)=>ObserveAwakeRecovery(a,CanRecoverAirborneFall(a.Player));
  }
 }

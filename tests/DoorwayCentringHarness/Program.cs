@@ -79,6 +79,47 @@ Check(Vector3.Distance(updated[2], new(227.88f, 2.91f, 135.09f)) < .06f, "Do not
 Physics.Blocked = true;
 Check(!DoorwayCentring.TryAlignOpenedDoor(link.Door, backedOff, turn, 2, 1UL, out _, out _),
     "A blocked second opening invalidates a cached clear route");
+
+// Pump Station has no polygon on its sill. The pre-open path aimed at x=604.89
+// and wedged against the right side of the frame despite a fully open door.
+link.Door.Id = "door_custom_Pump_Station_00001";
+link.Open1 = new(604.26f, 2.26f, -120.94f);
+link.Open2 = new(605.16f, 2.26f, -120.94f);
+Vector3[] pump = [new(605.17f, 1.19f, -119.84f), new(604.89f, 1.56f, -122.22f), new(601.4f, 1.46f, -122.1f)];
+Physics.Blocked = false;
+Reject("Do not cross a missing floor on a one-way link", pump);
+Orbit.Helpers.PadlockBridge.TwoWay = true;
+Orbit.Navigation.PhysicalWalk.Void = true;
+Reject("A two-way link on its own does not prove a physical floor", pump);
+Orbit.Navigation.PhysicalWalk.Void = false;
+Check(DoorwayCentring.TryAlignOpenedDoor(link.Door, pump[0], pump, 1, 0, out var aligned, out var mask)
+    && mask == 0b1110 && aligned[^1] == pump[^1], "Hold a verified central route over the pump sill");
+Check(MathF.Abs(aligned[2].x - 604.71f) < .055f && MathF.Abs(aligned[2].y - 1.44f) < .025f,
+    "Use the measured centre and the physical floor");
+var reverse = DoorwayCentring.Apply([pump[1], pump[0]], "return", out mask);
+Check(mask == 0b1110 && reverse[^1] == pump[0] && MathF.Abs(reverse[2].x - 604.71f) < .055f,
+    "Centre a new path in the other direction while the door remains open");
+var atSill = new Vector3(604.67f, 1.44f, -120.85f);
+var rewind = new Vector3(604.67f, 1.43f, -120.50f);
+Check(DoorwayCentring.IsPumpBackwardSnap(atSill, aligned[3], rewind),
+    "Ignore repeated snaps to the outside edge while entering");
+Check(DoorwayCentring.IsPumpBackwardSnap(atSill, reverse[3], new(604.67f, 1.44f, -121.21f)),
+    "Protect the reverse walk too");
+Check(!DoorwayCentring.IsPumpBackwardSnap(atSill, reverse[3], rewind),
+    "Keep forward corrections");
+Check(!DoorwayCentring.IsPumpBackwardSnap(atSill, aligned[3], atSill + Vector3.up * .05f),
+    "Keep floor adjustments");
+Check(!DoorwayCentring.IsPumpBackwardSnap(atSill, aligned[3], pump[0]),
+    "Keep long-range recoveries");
+Check(!DoorwayCentring.IsPumpBackwardSnap(atSill, pump[1], rewind),
+    "Do not affect a route outside the proven opening");
+link.Door.DoorState = EDoorState.Shut;
+Check(!DoorwayCentring.IsPumpBackwardSnap(atSill, aligned[3], rewind),
+    "Never protect a shut doorway");
+link.Door.DoorState = EDoorState.Open;
+Physics.Blocked = true;
+Reject("Real obstructions still block the pump doorway", pump);
+Check(!DoorwayCentring.NearPumpSill(atSill), "An obstructed scan invalidates the previous opening");
 Console.WriteLine($"Doorway centring: {passed} checks passed.");
 #else
 Console.WriteLine("Doorway centring requires SPT 5.");

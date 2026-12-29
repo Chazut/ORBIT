@@ -47,6 +47,7 @@
     <Compile Include="../../Orbit/Navigation/AirdropVisibility.cs" Link="AirdropVisibility.cs" />
     <Compile Include="../../Orbit/Systems/RescueProgress.cs" Link="RescueProgress.cs" />
     <Compile Include="../../Orbit/Systems/MovementSystem.GhostDoorCarve.cs" /><Compile Include="../../Orbit/Systems/MovementSystem.LocalEscape.cs" Link="MovementSystem.LocalEscape.cs" />
+    <Compile Include="../../Orbit/Navigation/PartialPathChain.cs" Link="PartialPathChain.cs" />
     <Compile Include="../../Orbit/Systems/QuestArrival.cs" Link="QuestArrival.cs" />
     <Compile Include="../../Orbit/Tasks/QuestObjectiveRecovery.cs" Link="QuestObjectiveRecovery.cs" />
     <Compile Include="../../Orbit/Entities/MainObjective.cs" Link="MainObjective.cs" />
@@ -68,6 +69,7 @@
     <Compile Include="../../Orbit/Tasks/Task.cs" Link="Task.cs" />
     <Compile Include="../../Orbit/Core/TaskInfrastructure.cs" Link="TaskInfrastructure.cs" />
     <Compile Include="../../Orbit/Entities/ObjectiveComponents.cs" Link="ObjectiveComponents.cs" />
+    <Compile Include="../../Orbit/Navigation/Zb013Walk.cs" />
     <Compile Include="../../Orbit/Navigation/ExfilArrival.cs" Link="ExfilArrival.cs" />
     <Compile Include="../../Orbit/Navigation/ExfilNavigation.cs" Link="ExfilNavigation.cs" />
     <Compile Include="../../Orbit/Navigation/Waypoint.cs" Link="Waypoint.cs" />

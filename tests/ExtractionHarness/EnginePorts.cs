@@ -71,8 +71,8 @@ namespace Orbit.Entities
     {
         internal Systems.MovementSystem OrdersOwner;
         public int CurrentCorner;
-#if SPT5
         public ulong HeldCorners;
+#if SPT5
         internal bool RailGateRealigned;
 #endif
         internal readonly Systems.MovementFailureHistory Failures = new();
@@ -92,9 +92,10 @@ namespace Orbit.Helpers
     public static class RoleExtensions { public static bool IsPMC(this int role) => role == 0; }
     public static class PadlockBridge
     {
-        public static bool Locked, Linked;
+        public static bool Locked, Linked, Bidirectional;
         public static bool IsPadlocked(object target) => Locked;
         public static bool HasThroughLink(object target) => Linked;
+        public static bool HasTwoWayLink(object target) => Linked && Bidirectional;
     }
     public static partial class PerformanceJournal
     {

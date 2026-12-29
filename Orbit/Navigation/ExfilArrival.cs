@@ -26,6 +26,23 @@ internal static partial class InterchangeExitWalk
 }
 #endif
 
+// ZB-013 is directly below the warehouse. A projected approach on the upper floor
+// is never evidence that a bot entered the exit, even with no interior NavMesh.
+internal static partial class Zb013Walk
+{
+    internal static bool Matches(string name) =>
+        name is "EXFIL_ZONE_ZB013" or "EXFIL_ZB013" or "ex_customs_pmc_zb1013" or "ZB-013";
+
+    internal const float Floor = -2.81f;
+    internal static bool OnFloor(Vector3 feet) => Mathf.Abs(feet.y - Floor) <= .6f;
+
+    // The trigger can start slightly above the floor. Keep the actual horizontal
+    // boundary and check the lower body instead of widening it to an arrival radius.
+    internal static bool InTrigger(Collider volume, Vector3 feet) => OnFloor(feet)
+        && (ExfilArrival.BunkerContains(volume, feet + Vector3.up * .1f)
+            || ExfilArrival.BunkerContains(volume, feet + Vector3.up * .8f));
+}
+
 /// <summary>Arrival checks shared by navigation and the car countdown. No scene scans or per-tick allocations.</summary>
 internal static class ExfilArrival
 {
@@ -104,6 +121,9 @@ internal static class ExfilArrival
         if (location?.Target is not ExfiltrationPoint exfil) return false;
         var trigger = Triggers.GetValue(exfil, static point => new Trigger(point));
         var collider = trigger.Collider;
+        if (Zb013Walk.Matches(location.Name))
+            return exfil.Status == EExfiltrationStatus.RegularMode && location.ExfilGate != null
+                && location.ExfilGate.DoorState == EDoorState.Open && Zb013Walk.InTrigger(collider, agent.Position);
 #if SPT5
         // A door-side NavMesh sample or a missing collider never proves entry.
         if (location.Name == InterchangeExitWalk.Room)
@@ -132,10 +152,7 @@ internal static class ExfilArrival
 #if SPT5
             if (location.Name == InterchangeExitWalk.Car) return BunkerContains(collider, agent.Position);
             if (bounds.Contains(agent.Position)) return true;
-            // SPT 5.0 [2026-12-09, Customs ZB-013 on 1.3.5]: a multi-step exit with no NavMesh inside its trigger
-            // (`EXFIL NAV: no interior NavMesh point`) is reached only at its approach point, outside the trigger.
-            // Requiring the trigger kept the operator standing there until it died (powered, door open, exit
-            // RegularMode). The approach point counts as arrival for those exits only; ordinary exits never need it.
+            // Retain the approach fallback only for other conditional exits without an interior.
             return location.ExfilInteriorPosition == null && Orbit.Systems.MultiStepAccess.IsConditional(exfil)
                 && (agent.Position - location.Position).sqrMagnitude <= ApproachArrivalSqr;
 #else

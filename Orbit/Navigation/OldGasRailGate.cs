@@ -8,13 +8,11 @@ using Il2CppInterop.Runtime.InteropTypes.Arrays;
 
 namespace Orbit.Navigation;
 
-#if SPT5
 internal enum RailGateAction { Walk, Open, Wait, Detour, Steer }
 
+#if SPT5
 internal sealed partial class OldGasRailGate
 #else
-internal enum RailGateAction { Walk, Open, Wait, Detour }
-
 internal sealed class OldGasRailGate
 #endif
 {
@@ -41,11 +39,12 @@ internal sealed class OldGasRailGate
     private bool _leafInPassage;
     private float _nextSurvey, _deadline, _nextRequest, _retryAfter;
     private int _checkedFrame = -1;
-#if SPT5
     // Set when Approach returns Steer: the route re-laid down the middle of the gateway.
     internal Vector3[] SteerCorners;
     private Vector3 _steerExit;
+#if SPT5
     private float _padlockWaitUntil;
+#endif
 
     // DoorwayCentring can insert more corners between the two surveyed anchors.
     // Protect the back-out step and the crossing, leaving the rest of the route unchanged.
@@ -59,7 +58,6 @@ internal sealed class OldGasRailGate
         }
         return 0;
     }
-#endif
 
     internal OldGasRailGate(Door[] doors)
     {
@@ -76,7 +74,6 @@ internal sealed class OldGasRailGate
         if (now < _nextSurvey || Door == null) return;
         _nextSurvey = now + 1f;
 #if SPT5
-        SyncStaticLeaf();
         if (Open)
         {
             _padlockWaitUntil = 0f;
@@ -207,8 +204,9 @@ internal sealed class OldGasRailGate
             else
             {
                 var delta = feet - previous;
+                // Sweep above the bottom bar of the frame. The floor is sampled separately.
                 if (Mathf.Abs(delta.y) > .28f) return false;
-                int n = Physics.CapsuleCastNonAlloc(previous + Vector3.up * .42f, previous + Vector3.up * 1.5f,
+                int n = Physics.CapsuleCastNonAlloc(previous + Vector3.up * .65f, previous + Vector3.up * 1.5f,
                     .30f, delta.normalized, _hits, delta.magnitude, Mask, QueryTriggerInteraction.Ignore);
                 if (n == _hits.Length) return false;
                 for (int j = 0; j < n; j++)
@@ -222,16 +220,10 @@ internal sealed class OldGasRailGate
         return true;
     }
 
-#if SPT5
     private bool Crossing(Vector3 feet, Vector3[] path, int corner, out float distance, out int index)
-#else
-    private bool Crossing(Vector3 feet, Vector3[] path, int corner, out float distance)
-#endif
     {
         distance = 0;
-#if SPT5
         index = -1;
-#endif
         if (path == null || (feet - Threshold).sqrMagnitude > 64f || Door == null) return false;
         var from = feet;
         float approachLength = 0;
@@ -247,9 +239,7 @@ internal sealed class OldGasRailGate
                 if (Mathf.Abs(lateral.y) < 1f && lateral.x*lateral.x + lateral.z*lateral.z <= .8f*.8f)
                 {
                     distance = approachLength + Vector3.Distance(from, cross);
-#if SPT5
                     index = i;
-#endif
                     return true;
                 }
             }
@@ -262,14 +252,15 @@ internal sealed class OldGasRailGate
 
     internal RailGateAction Approach(Vector3 feet, Vector3[] path, int corner, float now, ref float step)
     {
-#if SPT5
         if (!Crossing(feet, path, corner, out float distance, out int index)) return RailGateAction.Walk;
-        SyncStaticLeaf(); // the gate can open between the once-a-second updates; a steer then hit the static leaf
+#if SPT5
         if (Open)
         {
             _padlockWaitUntil = 0f;
-            if (distance <= 3f && TrySteer(feet, path, corner, index, now, out SteerCorners)) return RailGateAction.Steer;
-            if (PadlockBridge.HasThroughLink(Door)) return RailGateAction.Walk;
+            if (distance <= 3f && TrySteer(feet, path, corner, index, now, out SteerCorners))
+            { ClearOpening(); return RailGateAction.Steer; }
+            if (PadlockBridge.HasThroughLink(Door))
+            { ClearOpening(); return RailGateAction.Walk; }
         }
         else if (Door.DoorState == EDoorState.Locked && PadlockBridge.IsPadlocked(Door))
         {
@@ -285,10 +276,14 @@ internal sealed class OldGasRailGate
             { step = Mathf.Min(step, distance - 1.3f); return RailGateAction.Walk; }
             if (Mathf.Abs(feet.y - Threshold.y) <= 1.1f) return RailGateAction.Wait;
         }
+        // Once the padlock has been shot, another bot can shut the gate again.
+        // Its static leaf blocks our survey, but the existing two-way link still
+        // leads here. Request an ordinary opening instead of repathing every frame.
+        if (!_available && !(Operable && now >= _retryAfter && PadlockBridge.HasTwoWayLink(Door)))
+            return RailGateAction.Detour;
 #else
-        if (!Crossing(feet, path, corner, out float distance)) return RailGateAction.Walk;
-#endif
         if (!_available) return RailGateAction.Detour;
+#endif
         if (!Open && !Operable) { Remove(); ClearOpening(); return RailGateAction.Detour; }
         if (Open)
         {
@@ -305,7 +300,15 @@ internal sealed class OldGasRailGate
                 }
                 _checkedFrame = Time.frameCount;
             }
-            if (!_leafInPassage) { ClearOpening(); return RailGateAction.Walk; }
+            if (!_leafInPassage)
+            {
+                ClearOpening();
+#if !SPT5
+                if (distance <= 3f && TrySteer(feet, path, corner, index, now, out SteerCorners))
+                    return RailGateAction.Steer;
+#endif
+                return RailGateAction.Walk;
+            }
         }
         // A dormant mover can consume several corners in one frame. It must end
         // that step on its own side, within reach for the next update.
@@ -322,7 +325,6 @@ internal sealed class OldGasRailGate
         return RailGateAction.Wait;
     }
 
-#if SPT5
     // SPT 5.0 [2026-12-08]: the gateway is 1 m wide and the open leaf sits on the hinge side. The navmesh
     // route hugs the hinge (corner 0.25 m off the middle), so the bot that shot the padlock jammed on the
     // leaf and frame for 10 s, was hopped back 2 m by the idle rescue, and only got through on its second
@@ -355,8 +357,9 @@ internal sealed class OldGasRailGate
     // A quarter-speed shuffle can fail to clear the concrete lip even on the gap axis.
     // Keep a walking gait on the held crossing only. Sprint remains disabled near doors.
     internal bool WalkThroughOpening(Vector3 feet)
-        => (feet - Threshold).sqrMagnitude <= 1.65f * 1.65f && Open && _staticLeafOff;
+        => (feet - Threshold).sqrMagnitude <= 1.65f * 1.65f && Open;
 
+#if SPT5
     // The navmesh ends on either side of the concrete sill. SetPosition can snap a body
     // back to the bank it just left every few frames, even on a fully aligned crossing.
     internal static bool NearThreshold(Vector3 point) => (point - Threshold).sqrMagnitude <= 1f;
@@ -410,6 +413,8 @@ internal sealed class OldGasRailGate
         return found && delta.sqrMagnitude <= .65f * .65f && delta.x * delta.x + delta.z * delta.z <= .05f * .05f;
     }
 
+#endif
+
     private Vector3[] LayCrossing(Vector3 feet, Vector3[] path, int index, float side, Vector3 near, Vector3 far, bool viaNear)
     {
         int rest = index;
@@ -448,11 +453,14 @@ internal sealed class OldGasRailGate
         var delta = b - a;
         delta.y = 0;
         float length = delta.magnitude;
-        return length > .05f && Physics.CapsuleCast(a + Vector3.up * .5f, a + Vector3.up * 1.5f, .25f,
+        // The bottom bar ends at y=3.98. The east walk starts at y=3.50.
+        // Raise the horizontal sweep only for the verified sill, not the approach.
+        var low = Vector3.Dot(a - Threshold, Normal) * Vector3.Dot(b - Threshold, Normal) <= 0f
+            ? .8f : .5f;
+        return length > .05f && Physics.CapsuleCast(a + Vector3.up * low, a + Vector3.up * 1.5f, .25f,
             delta / length, out hit, length, Mask, QueryTriggerInteraction.Ignore);
     }
 
-#endif
     internal void OpeningStarted() => _nextRequest = _deadline;
 
     private void ClearOpening() => _deadline = _nextRequest = _retryAfter = 0;

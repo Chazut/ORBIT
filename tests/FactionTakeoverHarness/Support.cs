@@ -18,6 +18,10 @@ namespace Orbit.Brain
     public partial class OrbitBrainLayer
     {
         public static bool Excluded(EFT.BotOwner bot)=>IsExcludedRole(bot);
-        public static void Reset() { _excludedRoleSubstrings.Clear();LegacyUntarHunts=false;SetVanillaBlackDivisionExclusion(false);SetVanillaRuafExclusion(false);SetVanillaScavExclusion(false);SetVanillaGoonExclusion(false);SetVanillaCultistExclusion(false);SetVanillaBloodhoundExclusion(false); }
+        public static void Reset() { _excludedRoleSubstrings.Clear();LegacyUntarHunts=false;
+#if SPT5
+            SetVanillaBlackDivisionExclusion(false);SetVanillaRuafExclusion(false);
+#endif
+            SetVanillaScavExclusion(false);SetVanillaGoonExclusion(false);SetVanillaCultistExclusion(false);SetVanillaBloodhoundExclusion(false); }
     }
 }

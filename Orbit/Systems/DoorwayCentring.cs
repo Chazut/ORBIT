@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using EFT.Interactive;
 using Orbit.Helpers;
+using Orbit.Navigation;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -41,6 +42,7 @@ internal static class DoorwayCentring
         public EDoorState State;
         public float MeasuredAt;
         public bool Ok;
+        public bool PumpSill;
         public Vector3 Centre;   // y = floor at the threshold
         public Vector3 Along;    // unit, XZ
         public Vector3 Normal;   // unit, XZ
@@ -52,12 +54,33 @@ internal static class DoorwayCentring
     private static readonly List<Vector3> _out = new();
     private static readonly List<bool> _held = new();
     private static int _mask = -1;
+    private static Door _pumpDoor;
+    private static Gap _pumpGap;
 
     internal static void Clear()
     {
         _gaps.Clear();
         _routeLogs.Clear();
+        _pumpDoor = null;
+        _pumpGap = default;
         _mask = -1;
+    }
+
+    internal static bool NearPumpSill(Vector3 point)
+        => _pumpGap.Ok && (point - _pumpGap.Centre).sqrMagnitude <= 1f;
+
+    // At the missing polygon the native mover keeps returning an aligned body
+    // to the bank behind it. Only ignore short rewinds along a held crossing.
+    internal static bool IsPumpBackwardSnap(Vector3 feet, Vector3 corner, Vector3 correction)
+    {
+        if (!NearPumpSill(feet) || !NearPumpSill(corner)
+            || Mathf.Abs(Vector3.Dot(corner - _pumpGap.Centre, _pumpGap.Along)) > .1f
+            || _pumpDoor == null || _pumpDoor.DoorState != EDoorState.Open) return false;
+        var delta = correction - feet;
+        if (delta.sqrMagnitude > .75f * .75f || Mathf.Abs(delta.y) > .3f) return false;
+        float along = Vector3.Dot(delta, _pumpGap.Normal);
+        float forward = Vector3.Dot(corner - feet, _pumpGap.Normal);
+        return (along > .04f && forward < -.04f) || (along < -.04f && forward > .04f);
     }
 
     private static int Mask()
@@ -97,14 +120,14 @@ internal static class DoorwayCentring
                 var side = Vector3.Dot(Flat(a - gap.Centre), gap.Normal) >= 0f ? 1f : -1f;
                 var crossY = Mathf.Lerp(a.y, b.y, 0.5f);
                 var centre = new Vector3(gap.Centre.x, Mathf.Abs(gap.Centre.y - crossY) < 1f ? gap.Centre.y : crossY, gap.Centre.z);
-                if (OnMesh(centre, out var snapped)) centre = snapped;
+                if (!gap.PumpSill && OnMesh(centre, out var snapped)) centre = snapped;
                 var added = 0;
                 if (Mathf.Abs(Vector3.Dot(Flat(a - gap.Centre), gap.Normal)) > ApproachMeters + 0.2f
-                    && OnMesh(centre + gap.Normal * (side * ApproachMeters), out var approach))
+                    && Surface(centre + gap.Normal * (side * ApproachMeters), gap.PumpSill, out var approach))
                 { _out.Add(approach); _held.Add(true); added++; }
                 _out.Add(centre); _held.Add(true); added++;
                 if (Mathf.Abs(Vector3.Dot(Flat(b - gap.Centre), gap.Normal)) > ApproachMeters + 0.2f
-                    && OnMesh(centre - gap.Normal * (side * ApproachMeters), out var exit))
+                    && Surface(centre - gap.Normal * (side * ApproachMeters), gap.PumpSill, out var exit))
                 { _out.Add(exit); _held.Add(true); added++; }
                 inserts++;
                 LogRoute(doorId, who, gap, added);
@@ -167,7 +190,13 @@ internal static class DoorwayCentring
             return gap.Ok;
 
         var first = !_gaps.ContainsKey(key);
-        gap = Measure(link, o1, o2);
+        var pump = door.Id == "door_custom_Pump_Station_00001";
+        gap = Measure(link, o1, o2, pump && PadlockBridge.HasTwoWayLink(door));
+        if (pump)
+        {
+            _pumpDoor = door;
+            _pumpGap = gap.PumpSill ? gap : default;
+        }
         gap.State = door.DoorState;
         gap.MeasuredAt = now;
         _gaps[key] = gap;
@@ -233,7 +262,7 @@ internal static class DoorwayCentring
 
             if (!GetGap(link, door, link.Open1, link.Open2, out var gap)
                 || gap.RunEnd - gap.RunStart > 2f * WideMargin
-                || !OnMesh(gap.Centre, out var centre)) return false;
+                || !Surface(gap.Centre, gap.PumpSill, out var centre)) return false;
             var depth = Vector3.Dot(position - centre, gap.Normal);
             if (Mathf.Abs(depth) < .15f) return false;
             var outward = gap.Normal * (depth > 0f ? 1f : -1f);
@@ -242,13 +271,14 @@ internal static class DoorwayCentring
             if (beyond < .25f || Mathf.Abs(centre.y - position.y) > .55f) return false;
 
             // A lateral approach along the corridor may have to go around the leaf tip first.
-            if (!TryEntry(position, centre, outward, out var entry)
-                || !ClearLeg(entry, centre)) return false;
+            if (!TryEntry(position, centre, outward, gap.PumpSill, out var entry)
+                || !ClearLeg(entry, centre, gap.PumpSill)) return false;
             var addExit = beyond > ApproachMeters + .2f;
             var exit = centre;
-            if (addExit && (!OnMesh(centre - outward * ApproachMeters, out exit) || !ClearLeg(centre, exit)))
+            if (addExit && (!Surface(centre - outward * ApproachMeters, gap.PumpSill, out exit)
+                || !ClearLeg(centre, exit, gap.PumpSill)))
                 return false;
-            if (!ClearLeg(exit, to)) return false;
+            if (!ClearLeg(exit, to, gap.PumpSill)) return false;
 
             var prefix = addExit ? 4 : 3;
             var tail = i < 64 ? held >> i : 0UL;
@@ -265,28 +295,50 @@ internal static class DoorwayCentring
         return false;
     }
 
-    private static bool TryEntry(Vector3 position, Vector3 centre, Vector3 outward, out Vector3 entry)
+    private static bool TryEntry(Vector3 position, Vector3 centre, Vector3 outward, bool pumpSill, out Vector3 entry)
     {
         // The second sample leaves room for a one-metre leaf plus a body radius.
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var distance = attempt == 0 ? ApproachMeters : 1.55f;
-            if (OnMesh(centre + outward * distance, out entry) && ClearLeg(position, entry)) return true;
+            if (Surface(centre + outward * distance, pumpSill, out entry)
+                && ClearLeg(position, entry, pumpSill)) return true;
         }
         entry = default;
         return false;
     }
 
-    private static bool ClearLeg(Vector3 from, Vector3 to)
+    // The Pump Station link spans a step without a centre polygon. Its BottomY
+    // is zero. Keep the actual floor and hold the line through the measured gap.
+    private static bool Surface(Vector3 point, bool pumpSill, out Vector3 feet) => pumpSill
+        ? PhysicalWalk.Ground(point, out feet) : OnMesh(point, out feet);
+
+    private static bool ClearLeg(Vector3 from, Vector3 to, bool pumpSill)
     {
         var delta = to - from;
         var distance = delta.magnitude;
-        if (!Clear(to, Mask()) || NavMeshCompat.Raycast(from, to, out _, NavMesh.AllAreas)) return false;
+        if (!Clear(to, Mask())) return false;
+        if (pumpSill)
+        {
+            // Validate both sides of the short concrete step without relying on
+            // a mesh ray across the missing polygon.
+            if (distance > 4f) return false;
+            var steps = Mathf.CeilToInt(distance / .4f);
+            var previous = from;
+            for (var i = 1; i <= steps; i++)
+            {
+                if (!PhysicalWalk.Ground(Vector3.Lerp(from, to, i / (float)steps), out var floor)
+                    || Mathf.Abs(floor.y - previous.y) > .36f) return false;
+                previous = floor;
+            }
+            if (Mathf.Abs(previous.y - to.y) > .36f) return false;
+        }
+        else if (NavMeshCompat.Raycast(from, to, out _, NavMesh.AllAreas)) return false;
         return distance < .01f || !Physics.CapsuleCast(from + Vector3.up * CapsuleLow, from + Vector3.up * CapsuleHigh,
             BodyRadius, delta / distance, distance, Mask(), QueryTriggerInteraction.Ignore);
     }
 
-    private static Gap Measure(NavMeshDoorLink link, Vector3 o1, Vector3 o2)
+    private static Gap Measure(NavMeshDoorLink link, Vector3 o1, Vector3 o2, bool pumpSill)
     {
         var gap = new Gap();
         var line = Flat(o2 - o1);
@@ -298,8 +350,9 @@ internal static class DoorwayCentring
         // their Y puts the capsule through the lintel when BottomY is stale upstairs.
         var feet = (o1 + o2) * .5f - Vector3.up;
         var baseY = link.BottomY;
-        if (OnMesh(feet, out var floor)) baseY = floor.y;
-        else if (float.IsNaN(baseY) || Mathf.Abs(baseY - feet.y) > .6f) return gap;
+        gap.PumpSill = pumpSill;
+        if (Surface(feet, pumpSill, out var floor)) baseY = floor.y;
+        else if (pumpSill || float.IsNaN(baseY) || Mathf.Abs(baseY - feet.y) > .6f) return gap;
         var mask = Mask();
 
         float bestStart = 0, bestEnd = -1, runStart = float.NaN;

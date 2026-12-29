@@ -8,6 +8,9 @@ namespace EFT
     {
         public bool HasValue => true;
         public TimeSpan Value => value;
+#if !SPT5
+        public double TotalSeconds => value.TotalSeconds;
+#endif
         public static implicit operator RaidDuration(TimeSpan value) => new(value);
     }
 

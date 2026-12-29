@@ -212,9 +212,15 @@ internal sealed partial class RushPlan : IObjectiveWork
         if (_loot != null)
         {
             if (_actor.Objective.Location == _loot && _actor.Objective.Status is not (ObjectiveStatus.Finished or ObjectiveStatus.Failed)) return true;
+            if (_tarcone != null && _actor.Objective.RoomLootTarget == _loot)
+            {
+                _actor.Objective.RoomLootTarget = null;
+                _actor.Objective.RoomLootStand = null;
+            }
             _attempted.Add(_loot.Id); waypoints.ReleaseClaim(_loot.Id, _actor.Id); _loot = null;
             _roomIdle = 0;
         }
+        if (_tarcone != null) return TickTarcone(squad, waypoints, door);
         if (_inside && _room?.UsesPhysicalLoot == true && Status != "looting")
             return TickVoronRoomEntry(squad, waypoints, site, door);
         if (Status == "looting")
@@ -731,6 +737,7 @@ internal sealed partial class RushPlan : IObjectiveWork
         _pointRepair = null;
         if (!corrected.HasValue)
         {
+            if (_inside && TryStartTarcone(squad, waypoints, door)) return !Main.Completed;
             if (Kind == "Custom" && repair.HasDisconnectedSurface && OperationRouteSearch.CanStageFrom(_actor.Position, seed))
             {
                 // Keep the authored centre, but stop searching at a stale altitude when
@@ -825,6 +832,7 @@ internal sealed partial class RushPlan : IObjectiveWork
     private bool Advance(Squad squad, WaypointSystem waypoints)
     {
         SetStatus(squad, _states[_current]); Release(squad, waypoints); _processed++;
+        _tarcone = null;
         _pointRepair = null; _repairedApproach = _repairedInterior = _stageCustomApproach = false;
 #if SPT5
         _bestDoorGap = float.MaxValue; _legTargetSet = false;
@@ -915,6 +923,11 @@ internal sealed partial class RushPlan : IObjectiveWork
         _preview = Preview.None;
         foreach (var pair in _orders)
         {
+            if (_tarcone != null && pair.Key.Objective.RoomLootTarget == pair.Value)
+            {
+                pair.Key.Objective.RoomLootTarget = null;
+                pair.Key.Objective.RoomLootStand = null;
+            }
             if (pair.Key.Objective.Location == pair.Value)
             { pair.Key.Objective.Location = null; pair.Key.Objective.SplinterParent = null; pair.Key.Objective.Status = ObjectiveStatus.None; pair.Key.Guard.CoverPoint = null; pair.Key.Look.Target = null; }
             if (squad.Objective.Location == pair.Value) squad.Objective.Location = null;

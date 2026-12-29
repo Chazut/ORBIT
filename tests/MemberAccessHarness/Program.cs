@@ -183,7 +183,7 @@ foreach (var (id, destination, end) in new[]
     Check(wp.SharedReachable(p,s) && wp.Queries == 0, "another visitor primed the reachability cache");
     wp.Path = (a,b,path) =>
     {
-        Check(a == m.Position && b == destination, "check from the assigned member to the current target");
+        Check(a == (wp.ExtraLegs == 0 ? m.Position : end) && b == destination, "start at the assigned member, continue at the partial endpoint");
         path.status = ghost ? NavMeshPathStatus.PathComplete : NavMeshPathStatus.PathPartial;
         path.corners = new[]{a,end};
         return true;
@@ -194,6 +194,7 @@ foreach (var (id, destination, end) in new[]
     Time.frameCount++;
     Check(!wp.TryPrepareMemberWaypoint(m,p,null,out pending) && !pending && s.Objective.RepickRequested,
         "a partial or wrongly snapped upper-level path must trigger a new dispatch");
+    Check(wp.ExtraLegs == (ghost ? 0 : 1), "only a partial path needs the continuation probe");
     Check(!wp.PerSquadUnreachable(s,p) && !s.CompletedPoiIds.Contains(p.Id),
         "a single member cannot invalidate a lower-level destination for the squad");
     for (int tick = 0; tick < 30; tick++)
@@ -239,7 +240,7 @@ foreach (bool ghost in new[] { false, true })
     wp.Path = (a,b,path) =>
     {
         Check(b == p.Position, "only the final selected target needs a member query");
-        bool blocked = a == m.Position;
+        bool blocked = a == m.Position || a == new Vector3(-605.14f,8.12f,126.99f);
         path.status = blocked ? NavMeshPathStatus.PathPartial : NavMeshPathStatus.PathComplete;
         path.corners = [a, blocked ? new Vector3(-605.14f,8.12f,126.99f) : b];
         return true;
@@ -315,7 +316,7 @@ foreach (var blocked in new[] { false, true })
     m.Bot.Position = source;
     wp.Path = (a,b,path) =>
     {
-        Check(a == source && b == body, "the initial path targets the live body");
+        Check(a == (wp.ExtraLegs == 0 ? source : stairs) && b == body, "the path and its continuation target the live body");
         path.status = NavMeshPathStatus.PathPartial;
         path.corners = [a, stairs];
         return true;

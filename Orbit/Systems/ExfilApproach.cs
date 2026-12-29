@@ -36,6 +36,8 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     private bool _holdingGate, _finalLeg;
     private float _nextGateCheck, _lastAdvance;
     private int _bunkerRetries;
+    private bool _basementWalking;
+    private float _basementDeadline;
 #if SPT5
     private bool _carWalking;
     private float _carDeadline;
@@ -53,7 +55,7 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
     internal void Pause()
     {
         waypoints.CancelOperationWork(this);
-        _enabled = _walking = _holdingGate = false;
+        _enabled = _walking = _holdingGate = _basementWalking = false;
 #if SPT5
         _carWalking = false;
 #endif
@@ -94,6 +96,42 @@ internal sealed class ExfilApproach(Agent agent, MovementSystem movement, Waypoi
                 ExfilArrival.Abandon(agent, exit);
                 return true;
             }
+        }
+        if (Zb013Walk.Matches(exit.Name) && !exit.ExfilInteriorPosition.HasValue
+            && (_basementWalking || Zb013Walk.CanStart(agent.Position, exit)))
+        {
+            if (ExfilArrival.IsInside(agent, exit))
+            {
+                Pause();
+                MovementSystem.StopExfilApproach(agent);
+                objective.ExfilOutsideTriggerSince = -1f;
+                objective.Status = ObjectiveStatus.Extracting;
+                Report("inside", "ZB-013 basement trigger");
+                return true;
+            }
+            if (_basementWalking)
+            {
+                if (Time.time < _basementDeadline && agent.Movement.Status == MovementStatus.Moving
+                    && exit.ExfilGate != null && exit.ExfilGate.DoorState == EDoorState.Open) return true;
+            }
+            else
+            {
+                Pause();
+                MovementSystem.StopExfilApproach(agent);
+                if (Zb013Walk.TryWalk(agent.Position, exit, out var path) && movement.TryWalkPhysical(agent, path))
+                {
+                    objective.Status = ObjectiveStatus.Moving;
+                    _basementWalking = true;
+                    _basementDeadline = Time.time + 15f;
+                    Log.Info($"EXFIL WALK: {agent} {exit.Name} from={agent.Position} to={path[path.Length-1]}");
+                    return true;
+                }
+            }
+            Report("unavailable", $"ZB-013 basement walk blocked at {agent.Position}");
+            Pause();
+            MovementSystem.StopExfilApproach(agent);
+            ExfilArrival.Abandon(agent, exit);
+            return true;
         }
 #if SPT5
         if (exit.InterchangeWalk)

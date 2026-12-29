@@ -97,7 +97,9 @@ namespace Orbit.Navigation
 }
 namespace Orbit.Entities
 {
-    internal enum ObjectiveStatus { None, Extracting }
+    internal enum ObjectiveStatus { None, Moving, Extracting }
+    internal enum MovementStatus { Stopped, Moving }
+    internal class Movement { public MovementStatus Status; public Vector3 Target; }
     internal class Objective
     {
         public float ExfilOutsideTriggerSince, DispatchTime;
@@ -116,6 +118,7 @@ namespace Orbit.Entities
     internal class Agent
     {
         public bool IsActive = true;
+        public Movement Movement = new();
         public Squad Squad = new();
         public Objective Objective = new();
         public Waypoint SoloExtractTarget;

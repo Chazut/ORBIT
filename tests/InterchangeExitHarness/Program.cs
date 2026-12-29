@@ -43,8 +43,8 @@ volume.Hollow=true;
 Check(!ExfilArrival.IsInside(agent,exit), "bounding box alone cannot grant entry");
 exit.Target=new ExfiltrationPoint(null){Conditional=true};
 Check(!ExfilArrival.IsInside(agent,exit), "missing 11SR collider fails closed");
-exit.Name="ZB-013"; exit.Target=room; agent.Position=parking;
-Check(ExfilArrival.IsInside(agent,exit), "Customs conditional fallback unchanged");
+exit.Name="other conditional"; exit.Target=room; agent.Position=parking;
+Check(ExfilArrival.IsInside(agent,exit), "unrelated conditional fallback unchanged");
 #else
 agent.Position = new Vector3(-47.73f,21.39f,44.055f);
 Check(ExfilArrival.IsInside(agent,exit),"SPT 4.1 keeps a valid room trigger");
@@ -73,4 +73,53 @@ Check(!TryCarWalk(road,car,out _), "no walking over voids");
 agent.Position = car.bounds.center;
 Check(ExfilArrival.IsInside(agent,exit) && ExfilArrival.IsInsideDepartingCar(agent,exit),"SPT 4.1 keeps riders within the car trigger");
 #endif
+// Customs ZB-013 uses the basement on both game versions. Recreate the validated
+// approach, the rejected warehouse sample and the actual underground trigger.
+foreach (var name in new[] { "EXFIL_ZONE_ZB013", "EXFIL_ZB013", "ex_customs_pmc_zb1013", "ZB-013" })
+{
+    var floor = new Vector3(200.88f, -2.81f, -152.67f);
+    var upstairs = new Vector3(201.71f, 1.73f, -151.57f);
+    var doorFeet = new Vector3(199.16f, -2.82f, -144.82f);
+    var trigger = new Collider(new(new(200.88f,-1.7f,-152.67f),new(4f,2.1f,6f)));
+    var point = new ExfiltrationPoint(trigger) { Conditional=true };
+    var gate = new Door { DoorState=EDoorState.Open };
+    exit = new Waypoint { Name=name, Target=point, Position=new(200.88f,1.76f,-152.67f), ExfilGate=gate };
+    agent.Position=upstairs;
+    Check(!ExfilArrival.IsInside(agent,exit), name+" never uses the upstairs approach as arrival");
+    exit.Position=Zb013Walk.Outside;
+    Physics.Floor = _ => -2.81f;
+    Check(!Zb013Walk.TryWalk(upstairs,exit,out _), "cannot walk down through the ceiling");
+    agent.Position=doorFeet;
+    Check(!ExfilArrival.IsInside(agent,exit),"door side is outside the trigger");
+    gate.DoorState=EDoorState.Shut;
+    Check(!Zb013Walk.TryWalk(doorFeet,exit,out _), "no walk through a closed gate");
+    gate.DoorState=EDoorState.Open;
+    Physics.Blocked = p => p.z < -145.9f && p.z > -146.65f;
+    Check(!Zb013Walk.TryWalk(doorFeet,exit,out _), "closed collision still blocks an open gate");
+    Physics.Blocked = _ => false;
+    Physics.Floor = p => p.z < -148f && p.z > -149f ? null : -2.81f;
+    Check(!Zb013Walk.TryWalk(doorFeet,exit,out _), "missing floor interrupts the walk");
+    Physics.Floor = _ => -2.81f;
+    Check(Zb013Walk.TryWalk(doorFeet,exit,out var basement) && basement.Length >= 4
+        && Zb013Walk.InTrigger(trigger,basement[^1]), "open gate leads to real trigger");
+    agent.Objective.Location=exit;
+    agent.Objective.Status=ObjectiveStatus.Moving;
+    agent.Movement.Status=MovementStatus.Moving;
+    agent.Movement.Target=basement[^1];
+    Check(Zb013Walk.OwnsWalk(agent),"protect verified walk from snap-back");
+    agent.Position=upstairs;
+    Check(!Zb013Walk.OwnsWalk(agent),"upstairs agent retains native recovery");
+    agent.Position=floor;
+    Check(ExfilArrival.IsInside(agent,exit),"powered arrival at basement level");
+    trigger.Hollow=true;
+    Check(!ExfilArrival.IsInside(agent,exit),"bounds without collider contact cannot count");
+    trigger.Hollow=false;
+    gate.DoorState=EDoorState.Shut;
+    Check(!ExfilArrival.IsInside(agent,exit),"closed door blocks extraction");
+    gate.DoorState=EDoorState.Open;
+    point.Status=EExfiltrationStatus.AwaitsManualActivation;
+    Check(!ExfilArrival.IsInside(agent,exit),"unpowered arrival rejected");
+    exit.Target=new ExfiltrationPoint(null){Conditional=true};
+    Check(!ExfilArrival.IsInside(agent,exit),"missing collider cannot grant entry");
+}
 Console.WriteLine($"{passed} checks passed.");

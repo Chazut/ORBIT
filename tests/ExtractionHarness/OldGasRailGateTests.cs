@@ -74,13 +74,14 @@ internal static class OldGasRailGateTests
                 "waits for the swinging leaf if the state changes before its collider clears");
             Physics.RailHits = Array.Empty<Collider>();
             Time.frameCount++;
-#if SPT5
             float Flat(Vector3 a, Vector3 b) => (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
             bool Middle(Vector3[] c) => c != null && c.Length == 4
                 && Flat(c[1], centre + normal * Math.Sign(Vector3.Dot(c[0] - centre, normal)) * .8f) < .1f
                 && Flat(c[2], centre - normal * Math.Sign(Vector3.Dot(c[0] - centre, normal)) * .8f) < .1f;
+#if SPT5
             check(Action(-1.3f, 3, 3.1f) != RailGateAction.Steer,
                 "a refused steer (leaf still in the middle at t=3) is not retried within a second");
+#endif
             check(Action(-1.3f, 3, 4.1f) == RailGateAction.Steer && Middle(gate.SteerCorners)
                 && Action(1.3f,-3,4.1f) == RailGateAction.Steer && Middle(gate.SteerCorners),
                 "both bots cross only after the open leaf clears, through the middle of the gateway");
@@ -115,6 +116,7 @@ internal static class OldGasRailGateTests
             // several movement revisions before its objective failed and it turned back east.
             check(gate.WalkThroughOpening(Side(.8f)) && !gate.WalkThroughOpening(Side(2f)),
                 "only use ordinary walking speed within the open crossing");
+#if SPT5
             var atSill = new Vector3(285.580f, 3.682f, -172.035f);
             var eastBank = new Vector3(285.900f, 3.560f, -172.035f);
             check(gate.IsBackwardSnap(atSill, Side(-.8f), eastBank)
@@ -173,11 +175,8 @@ internal static class OldGasRailGateTests
             NavMesh.Sampler = (point, _) => point;
             Orbit.Systems.DoorwayCentring.Centre = null;
             check(!gate.TryRealign(Side(-.3f), westRoute, 0), "an unmeasured gap keeps ordinary recovery");
-            NavMesh.Connected = false;
-#else
-            check(Action(-1.3f, 3, 3.1f) == RailGateAction.Walk && Action(1.3f,-3,3.1f) == RailGateAction.Walk,
-                "both bots cross only after the open leaf clears");
 #endif
+            NavMesh.Connected = false;
             door.DoorState = EDoorState.Shut;
             Physics.RailHits = new[]{leaf};
             check(Action(1.3f, -3, 3.2f) == RailGateAction.Open, "east approach opens after gate is shut again");
@@ -235,7 +234,26 @@ internal static class OldGasRailGateTests
                 door.DoorState = EDoorState.Open;
                 check(Step(5.4f) == RailGateAction.Walk, "a clear linked crossing resumes immediately");
                 door.DoorState = EDoorState.Shut;
-                check(Step(5.5f) == RailGateAction.Detour, "a reclosed gate cannot reuse the previous wait");
+                check(Step(5.5f) == RailGateAction.Detour, "a one-way link cannot reopen the gate or reuse the previous wait");
+                // Customs: the lock was shot, the gate subsequently closed and a second PMC
+                // tried to reach a corpse from the west bank. The static shut leaf blocks the survey.
+                Orbit.Helpers.PadlockBridge.Bidirectional = true;
+                var returnTrip = new OldGasRailGate(new[] { door });
+                var west = new Vector3(283.95f, 3.65f, -172.23f);
+                var corpse = new[] { new Vector3(286.86f, 3.41f, -172.10f), new Vector3(287.32f, 3.33f, -172.43f) };
+                RailGateAction Return(float now) => returnTrip.Approach(west, corpse, 0, now, ref budget);
+                check(Return(6) == RailGateAction.Open, "a reclosed two-way gate receives a normal open request");
+                returnTrip.OpeningStarted();
+                check(Return(6.1f) == RailGateAction.Wait, "the route stays alive until the interaction finishes");
+                door.DoorState = EDoorState.Interacting;
+                check(Return(7) == RailGateAction.Wait, "a two-way link cannot bypass the animation");
+                door.DoorState = EDoorState.Open;
+                check(Return(8) is RailGateAction.Walk or RailGateAction.Steer, "the open gate resumes the route");
+                door.DoorState = EDoorState.Shut;
+                check(Return(9) == RailGateAction.Open, "successful passage resets the opening deadline");
+                check(Return(16.1f) == RailGateAction.Detour && Return(16.2f) == RailGateAction.Detour,
+                    "a failed interaction times out and respects the cooldown");
+                Orbit.Helpers.PadlockBridge.Bidirectional = false;
                 door.DoorState = EDoorState.Locked;
                 Orbit.Helpers.PadlockBridge.Locked = true;
                 Step(6);
@@ -268,7 +286,7 @@ internal static class OldGasRailGateTests
             }
             finally
             {
-                Orbit.Helpers.PadlockBridge.Locked = Orbit.Helpers.PadlockBridge.Linked = false;
+                Orbit.Helpers.PadlockBridge.Locked = Orbit.Helpers.PadlockBridge.Linked = Orbit.Helpers.PadlockBridge.Bidirectional = false;
             }
 #endif
             door.DoorState = EDoorState.Shut;
@@ -342,6 +360,25 @@ internal static class OldGasRailGateTests
             check(NavMesh.RailLinks == 1, "floor beneath moving door trim supports the planned crossing");
             gate.Remove(); gate.Remove();
             check(NavMesh.RailLinks == 0, "raid cleanup is idempotent");
+
+            // Customs 4.1: both static frame meshes hit at y=3.98 across the
+            // bottom only. The east walk starts at y=3.50 on the pallets.
+            gate = new OldGasRailGate(new[]{door});
+            door.DoorState = EDoorState.Open;
+            NavMesh.Sampler = (point, _) => new(point.x, point.x < centre.x ? 3.68f : 3.50f, point.z);
+            Physics.SegmentHit = (a,b) => new RaycastHit
+            {
+                point = new(a.x, a.x <= centre.x + .1f ? 3.68f : 3.51f, a.z), normal = Vector3.up
+            };
+            Physics.RailHits = new[]{jamb};
+            Physics.FrameTop = 3.98f;
+            Tick(52);
+            check(NavMesh.RailLinks == 1, "the surveyed bottom bar does not break the link");
+            check(Action(-1.3f,3,53) == RailGateAction.Steer && Action(1.3f,-3,53) == RailGateAction.Steer,
+                "both approaches clear the lip and steer along the opening");
+            Physics.FrameTop = 4.9f;
+            Tick(54);
+            check(NavMesh.RailLinks == 0, "a chest-high obstacle still prevents crossing");
         }
         finally
         {
@@ -350,6 +387,7 @@ internal static class OldGasRailGateTests
             NavMesh.Sampler = null;
             NavMesh.Route = null;
             Physics.SegmentHit = null;
+            Physics.FrameTop = float.PositiveInfinity;
             Physics.RailHits = Array.Empty<Collider>();
             Physics.SightQueries = 0;
             NavMesh.Queries = 0;
@@ -377,8 +415,14 @@ namespace UnityEngine
     public static partial class Physics
     {
         internal static Collider[] RailHits = Array.Empty<Collider>();
-        private static bool CrossesLeaf(Vector3 start, Vector3 dir, float distance, float radius) =>
-            start.x <= 285.435f + radius && start.x + dir.x * distance >= 285.435f - radius;
+        internal static float FrameTop = float.PositiveInfinity;
+        private static bool CrossesLeaf(Vector3 start, Vector3 dir, float distance, float radius)
+        {
+            float end = start.x + dir.x * distance;
+            if (Math.Min(start.x, end) > 285.435f + radius || Math.Max(start.x, end) < 285.435f - radius) return false;
+            float hit = dir.x == 0 ? 0 : Math.Clamp((285.435f - start.x) / dir.x, 0, distance);
+            return start.y + dir.y * hit - radius <= FrameTop;
+        }
         public static bool CheckCapsule(Vector3 a, Vector3 b, float radius, int mask,
             QueryTriggerInteraction triggers) => CrossesLeaf(a, default, 0, radius) && RailHits.Length > 0;
         public static bool CapsuleCast(Vector3 a, Vector3 b, float radius, Vector3 dir, float distance, int mask,

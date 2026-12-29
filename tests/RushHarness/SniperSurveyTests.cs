@@ -161,7 +161,9 @@ static class SniperSurveyTests
     }
     internal static void FloorAudit()
     {
-        var config=OrbitJson.ParseObject(File.ReadAllText(OrbitTestPaths.Spt("SPT_Runtime/user/mods/ORBIT/config.json")));var report=new JsonArray();
+        var config=JsonNode.Parse(File.ReadAllText(OrbitTestPaths.Spt("SPT_Runtime/user/mods/ORBIT/config.json")), documentOptions: new()
+            { AllowTrailingCommas = true, CommentHandling = System.Text.Json.JsonCommentHandling.Skip }).AsObject();
+        var report=new JsonArray();
         foreach(var pair in (JsonObject)config["rush"]["maps"])
         foreach(var p in pair.Value.AsArray())
         {

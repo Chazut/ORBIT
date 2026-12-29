@@ -14,6 +14,17 @@ namespace Orbit.Navigation
         { path = CheckedCarPath; return path != null; }
     }
 #endif
+#if EXTRACTION_HARNESS
+    internal static class PhysicalWalk
+    {
+        internal static bool Append(List<Vector3> corners, Vector3 goal)
+        {
+            if (Physics.Blocked) return false;
+            corners.Add(goal);
+            return true;
+        }
+    }
+#endif
     public static class NoBackpackExfil
     {
         public enum Preparation { Ready, Rejected, Waiting }

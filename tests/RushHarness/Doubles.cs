@@ -1,3 +1,4 @@
+global using LayersMaskController = EFT.LayersMaskController;
 using Orbit.Entities;
 using Orbit.Navigation;
 using Orbit.Settings;
@@ -90,6 +91,9 @@ namespace UnityEngine
     public static class Physics
     {
         public static bool SphereBlocked;
+        public static Func<Vector3,Vector3,bool> WalkBlocked;
+        public static bool CapsuleCast(Vector3 from,Vector3 top,float radius,Vector3 direction,out RaycastHit hit,float distance,int mask,QueryTriggerInteraction trigger)
+        { hit=default; return WalkBlocked?.Invoke(from,from+direction*distance)==true; }
         public static bool CheckCapsule(Vector3 a,Vector3 b,float r,int mask,QueryTriggerInteraction q)=>false;
         public static bool SphereCast(Vector3 o,float radius,Vector3 direction,out RaycastHit hit,float length,int mask,QueryTriggerInteraction q){Calls++;hit=new();return SphereBlocked;}
         public static bool Blocked,Roof;
@@ -124,7 +128,7 @@ namespace UnityEngine.AI
 namespace EFT
 {
     public enum EExfiltrationStatus { RegularMode,Countdown,NotPresent,Hidden,UncompleteRequirements,AwaitsManualActivation,Pending }
-    public static class LayersMaskController { public const int HighPolyWithTerrainMask=1,Foliage=2; }
+    public static class LayersMaskController { public const int HighPolyWithTerrainMask=1,Foliage=2,DoorLayer=4; }
     public class Health { public bool IsAlive=true; }
     public class Hands {public EFT.InventoryLogic.Weapon Item;}
     public class Player { public GuardBones PlayerBones = new(); public Vector3 Position;public Hands HandsController=new();public Profile Profile=new(); public Health HealthController=new(); }

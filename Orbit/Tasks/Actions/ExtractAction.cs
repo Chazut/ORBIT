@@ -141,7 +141,7 @@ public class ExtractAction(AgentData dataset, float hysteresis) : Task<Agent>(hy
                 ExfilArrival.BoardRoom(agent, exfil);
         }
 #endif
-        if ((ExfilArrival.RequiresOpenGate(loc) && !ExfilArrival.IsInside(agent, loc))
+        if (((ExfilArrival.RequiresOpenGate(loc) || Zb013Walk.Matches(loc.Name)) && !ExfilArrival.IsInside(agent, loc))
             || (Orbit.Systems.MultiStepAccess.IsConditional(exfil)
                 && (!Orbit.Systems.MultiStepAccess.ExitActive(exfil, agent) || !ExfilArrival.IsInside(agent, loc))))
         {
@@ -384,7 +384,7 @@ public class ExtractAction(AgentData dataset, float hysteresis) : Task<Agent>(hy
     {
         // Also protect stale targets and every arrival/watchdog fallback.
         if (RejectFlareExit(agent)) return false;
-        if (ExfilArrival.RequiresOpenGate(agent.Objective.Location)
+        if ((ExfilArrival.RequiresOpenGate(agent.Objective.Location) || Zb013Walk.Matches(agent.Objective.Location?.Name))
             && !ExfilArrival.IsInside(agent, agent.Objective.Location)) return false;
         // Also protects emergency watchdog and arrival-fallback callers from bypassing backpack requirements.
         if (!(recoverNoBackpack ? NoBackpackExfil.CanRecover(agent, agent.Objective.Location)

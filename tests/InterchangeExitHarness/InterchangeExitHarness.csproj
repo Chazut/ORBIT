@@ -6,7 +6,9 @@
     <NoWarn>CS0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Orbit/Navigation/Zb013Walk.cs" />
     <Compile Include="../../Orbit/Navigation/ExfilArrival.cs" />
     <Compile Include="../../Orbit/Navigation/InterchangeExitWalk.cs" />
+    <Compile Include="../../Orbit/Navigation/PhysicalWalk.cs" />
   </ItemGroup>
 </Project>

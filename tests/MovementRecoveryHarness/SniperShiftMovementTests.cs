@@ -5,7 +5,12 @@ using UnityEngine;
 using UnityEngine.AI;
 namespace Orbit.Systems
 {
-    public class RushStub { public ShiftStub Sniper=new(); }
+    public class RushStub
+    {
+        public ShiftStub Sniper = new();
+        public bool WalkingRoom;
+        public bool OwnsRoomWalk(Agent agent) => WalkingRoom;
+    }
     public class ShiftStub
     {
         public bool Active=true, Allow=true; public int Checks;
