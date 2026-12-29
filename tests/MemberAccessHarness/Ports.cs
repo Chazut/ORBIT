@@ -105,6 +105,24 @@ namespace Orbit.Systems
         public int Queries;
         public Func<Vector3,Vector3,NavMeshPath,bool> Path=(a,b,p)=>{p.status=NavMeshPathStatus.PathComplete;p.corners=new[]{a,b};return true;};
         private bool CalculateTimedPath(Vector3 from,Vector3 to,NavMeshPath path,TransitionPhase phase,string detail,int squad){Queries++;return Path(from,to,path);}
+        private readonly NavMeshPath _reachabilityLegPath=new();
+        private PartialPathChain StartReachabilityPath(Vector3 from,Vector3 to,string detail,int squad)
+        {
+            Queries++;
+            var saved = NavMesh.Query;
+            NavMesh.Query = Path;
+            try { var chain = default(PartialPathChain); chain.Start(from,to,_reachabilityScratchPath); return chain; }
+            finally { NavMesh.Query = saved; }
+        }
+        public int ExtraLegs;
+        private void ContinueReachabilityPath(ref PartialPathChain chain,string detail,int squad)
+        {
+            ExtraLegs++;
+            var saved = NavMesh.Query;
+            NavMesh.Query = Path;
+            try { chain.Continue(_reachabilityLegPath); }
+            finally { NavMesh.Query = saved; }
+        }
         internal void ScheduleFrameSearch(IFrameSearch s)=>_queue.Add(s);
         internal void CancelFrameSearch(IFrameSearch s)=>_queue.Remove(s);
         internal void PumpFrameSearches()=>_queue.Pump(Time.frameCount);

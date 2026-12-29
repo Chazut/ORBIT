@@ -17,7 +17,7 @@ fields = source[start:source.index('\n', source.index('internal static bool Lega
 policy = source[source.index('    public static void AddExcludedRoleSubstring', start):end]
 (out/'Policy.Generated.cs').write_text('using EFT; using Orbit.Helpers;\nnamespace Orbit.Brain; public partial class OrbitBrainLayer {\n'+fields + policy+'\n}',encoding='utf-8')
 source=(root/'Orbit/Helpers/ServerConfig.cs').read_text(encoding='utf-8-sig')
-(out/'Config.Generated.cs').write_text('using System.Text.Json.Serialization;\nnamespace Orbit.Helpers; public static class ServerConfig {\n'+block(source,r'^    public sealed class FactionsSection')+'\n}',encoding='utf-8')
+(out/'Config.Generated.cs').write_text('using System.Text.Json.Serialization;\n#if !SPT5\nusing Newtonsoft.Json;\n#endif\nnamespace Orbit.Helpers; public static class ServerConfig {\n'+block(source,r'^    public sealed class FactionsSection')+'\n}',encoding='utf-8')
 source=(root/'Orbit/Helpers/BotTypeUtils.cs').read_text(encoding='utf-8-sig')
 methods=[]
 for name in ['IsScav','IsGoon','IsCultist','IsBloodhound','IsRaider','IsBlackDivision','IsRuaf']:

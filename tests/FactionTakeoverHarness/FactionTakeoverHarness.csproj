@@ -3,6 +3,9 @@
   <ItemGroup>
     <Compile Include="../../Orbit/Helpers/HuntFactionPolicy.cs" Link="HuntFactionPolicy.cs" />
     <Compile Include="../../Orbit/Helpers/IsbRolePolicy.cs" Link="IsbRolePolicy.cs" />
+    <Reference Include="Newtonsoft.Json" Condition="'$(SPTVersion)' == '4.1'">
+      <HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath>
+    </Reference>
     <Compile Include="../../Orbit/Helpers/OrbitJson.cs" Link="OrbitJson.cs" />
     <Compile Include="../LoggingSettingsHarness/UnityJsonDoubles.cs" Link="UnityJsonDoubles.cs" />
   </ItemGroup>

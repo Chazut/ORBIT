@@ -72,18 +72,18 @@ public partial class MovementSystem
         if (progress.Ready && Time.time >= progress.NextRouteCheck)
         {
             RefreshEscapeBudget();
-            if (_escapePaths < EscapeQueryBudget)
+            if (_escapePaths + PartialPathChain.MaxQueries <= EscapeQueryBudget)
             {
-                _escapePaths++;
                 progress.NextRouteCheck = Time.time + 5f;
                 var complete = IsPathComplete(agent.Position, target);
+                _escapePaths += _rescueQueries;
                 if (complete)
                 {
                     Log.Info($"{agent} RESCUE VERIFY: confirmed objective={goal.Id} target={target} travelled={progress.Distance:F1}m failures={progress.Failures}");
                     progress.Confirm();
                     return;
                 }
-                Log.Debug($"{agent} RESCUE VERIFY: route-rejected objective={goal.Id} target={target} path={_rescuePath.status}");
+                Log.Debug($"{agent} RESCUE VERIFY: route-rejected objective={goal.Id} target={target} path={_rescueStatus}");
             }
         }
         if (!paused && progress.Expired)
@@ -247,11 +247,12 @@ public partial class MovementSystem
         // one cannot reach any external reference. Share the existing path budget.
         if (!objective.HasValue && search.Cursor == 0)
         {
-            if (_escapePaths + search.ReferenceCount > EscapeQueryBudget) return EscapeResult.Pending;
+            if (_escapePaths + search.ReferenceCount * PartialPathChain.MaxQueries > EscapeQueryBudget) return EscapeResult.Pending;
             for (int i = 0; i < search.ReferenceCount; i++)
             {
-                _escapePaths++;
-                if (!IsPathComplete(agent.Position, search.References[i])) continue;
+                var complete = IsPathComplete(agent.Position, search.References[i]);
+                _escapePaths += _rescueQueries;
+                if (!complete) continue;
                 search.Complete = true;
                 search.CompletedAt = Time.time;
                 return EscapeResult.Exhausted;
@@ -265,7 +266,7 @@ public partial class MovementSystem
         // A ledge at the bot's feet warrants only the two closest rings on the same floor.
         int limit = localEdge ? 16 : EscapeCandidateCount;
         while (search.Cursor < limit && _escapeSamples < EscapeQueryBudget
-            && _escapePaths + search.ReferenceCount <= EscapeQueryBudget)
+            && _escapePaths + search.ReferenceCount * PartialPathChain.MaxQueries <= EscapeQueryBudget)
         {
             var index = search.Cursor++;
             var alternateFloor = index >= 32;
@@ -305,14 +306,17 @@ public partial class MovementSystem
                         // A weak (body-only) landing is already held: only a strong reference can improve on it.
                         if (i >= search.StrongCount && search.HasWeak) break;
 #endif
-                        _escapePaths++;
 #if SPT5
-                        if (IsPathCompleteForAgent(agent, point, search.References[i])) { connected = i; break; }
+                        var complete = IsPathCompleteForAgent(agent, point, search.References[i]);
+                        _escapePaths += _rescueQueries;
+                        if (complete) { connected = i; break; }
                     }
                     if (connected < 0) rejectedRoute++;
 #else
-                        if (IsPathComplete(point, search.References[i])
-                            && (!localEdge || !agent.Stuck.Recovery.Avoid.Touches(_rescuePath.corners, out _)))
+                        var complete = IsPathComplete(point, search.References[i]);
+                        _escapePaths += _rescueQueries;
+                        if (complete
+                            && (!localEdge || !agent.Stuck.Recovery.Avoid.Touches(_rescueCorners, out _)))
                         { connected = true; onward = search.Repeat && !alternateFloor && i == 0; break; }
                     }
                     if (!connected) rejectedRoute++;
