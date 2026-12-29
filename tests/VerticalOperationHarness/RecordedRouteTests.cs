@@ -48,6 +48,12 @@ internal static class RecordedRouteTests
   var operation=new MultiStepCatalog("bigmap",[point]).Operations.Single(o=>o.Id=="zb013");
   Check(point.ExfilGate==gate && MultiStepAccess.IsConditional(exit),"ZB-013 is tied to its powered Factory gate");
   var (squad,world)=Team(new(199.16f,-2.82f,-144.82f));
+  var waiting=new Agent{Id=12,Squad=squad,Position=new(197.83f,-2.82f,-143.98f)};
+  var walking=new Agent{Id=13,Squad=squad,Position=waiting.Position};
+  var blocked=new Agent{Id=14,Squad=squad,Position=waiting.Position};
+  squad.Members.Add(blocked);
+  squad.Members.Add(walking);
+  squad.Members.Add(waiting);
   var plan=new OperationPlan(operation,false);
   squad.Operation=plan;
   plan.Begin(squad);
@@ -55,6 +61,26 @@ internal static class RecordedRouteTests
   Check(squad.Leader.Objective.Location==point,"ZB-013 dispatches the basement waypoint after the gate opens");
   squad.Leader.Position=new(200.35f,-2.82f,-149.89f);
   Check(ExfilArrival.IsInside(squad.Leader,point),"basement entry starts the timer in the powered trigger");
+  // Removal can put a failed approach ahead of a member still counting down.
+  waiting.Position=new(200.51f,-2.82f,-150.71f);
+  Check(waiting.Objective.Location==point && ExfilArrival.IsInside(waiting,point)
+      && walking.Objective.Location==point && !ExfilArrival.IsInside(walking,point),"staggered arrivals at ZB-013");
+  Check(blocked.Objective.Location==point,"the blocked member was also ordered to the exit");
+  blocked.Objective.Status=ObjectiveStatus.Failed;
+  waiting.Objective.Status=ObjectiveStatus.Extracting;
+  walking.Objective.Status=ObjectiveStatus.Moving;
+  squad.Members.RemoveAt(0);
+  var calls=NavMesh.Calls;
+  for(int i=0;i<12;i++) Tick(plan,squad,world,false);
+  Check(plan.Active && waiting.Objective.Location==point && waiting.Objective.Status==ObjectiveStatus.Extracting
+      && NavMesh.Calls==calls,"losing the operator preserves the active countdown without routing back to the entrance");
+  Check(walking.Objective.Location==point && walking.Objective.Status==ObjectiveStatus.Moving,
+      "the member outside still has to enter the trigger");
+  squad.Members.Remove(blocked);
+  squad.Members.Remove(waiting);
+  Tick(plan,squad,world,false);
+  Check(walking.Objective.Location==point && walking.Objective.Status==ObjectiveStatus.Moving,
+      "the last member keeps its approach after the second departure");
   squad.Leader.Position=new(201.71f,1.73f,-151.57f);
   Check(!ExfilArrival.IsInside(squad.Leader,point),"warehouse upstairs cannot keep the timer running");
   ExfilArrival.Abandon(squad.Leader,point);

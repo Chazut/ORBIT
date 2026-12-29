@@ -159,13 +159,16 @@ internal sealed partial class OperationPlan : IObjectiveWork
         }
         if (_actor == null || !squad.Members.Contains(_actor) || !_actor.IsActive || _actor.SoloExtractRequested)
         {
-            ReleaseOrders(squad, waypoints);
-            _actor = null;
             _route.Reset();
             _recorded.ResetSearch(); _searchingRecorded = false;
-            foreach (var member in squad.Members)
-                if (member.IsActive && !member.SoloExtractRequested && !CorpseEscort.InFlight(member)) { _actor = member; break; }
-            if (_actor == null) return End(squad, waypoints, "no available operator");
+            if (!TryHandOffExit(squad, waypoints))
+            {
+                ReleaseOrders(squad, waypoints);
+                _actor = null;
+                foreach (var member in squad.Members)
+                    if (member.IsActive && !member.SoloExtractRequested && !CorpseEscort.InFlight(member)) { _actor = member; break; }
+                if (_actor == null) return End(squad, waypoints, "no available operator");
+            }
         }
 #if SPT5
         if (_saferoomAccessGranted && (_roomStarted || step.Kind == OperationStepKind.Loot
@@ -542,6 +545,35 @@ internal sealed partial class OperationPlan : IObjectiveWork
         _loot = waypoints.OperationLoot(_actor, Current.Position, _attemptedLoot, out var exhausted);
         if (_loot == null) return !exhausted || Advance(squad, waypoints);
         SetOrder(_actor, _loot, waypoints);
+        return true;
+    }
+
+    private bool TryHandOffExit(Squad squad, WaypointSystem waypoints)
+    {
+        // After the operator leaves, keep each survivor's own approach or countdown.
+        // Replaying the approach from inside ZB-013 would route them back out of the bunker.
+        if (Current.Kind != OperationStepKind.Extract || _actor == null || squad.Members.Contains(_actor)
+            || !_orders.TryGetValue(_actor, out var exit) || exit != Current.Exit) return false;
+        Agent successor = null;
+        foreach (var member in squad.Members)
+        {
+            if (!member.IsActive || member.SoloExtractRequested || CorpseEscort.InFlight(member)
+                || member.Objective.Location != exit || member.Objective.Status is ObjectiveStatus.Failed or ObjectiveStatus.Finished
+                || !_orders.TryGetValue(member, out var order) || order != exit)
+                continue;
+            // A member already inside the trigger takes priority over one still approaching.
+            if (member.Objective.Status == ObjectiveStatus.Extracting)
+            {
+                successor = member;
+                break;
+            }
+            successor ??= member;
+        }
+        if (successor == null) return false;
+        waypoints.ReleaseClaim(exit.Id, _actor.Id);
+        _orders.Remove(_actor);
+        _actor = successor;
+        _progress.Reset();
         return true;
     }
 
