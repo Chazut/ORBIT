@@ -37,13 +37,17 @@ internal sealed class TarconeWalk
         && point.x >= -207.2f && point.x <= -200.2f && point.z >= -109.8f && point.z <= -98.2f;
 
     internal static bool Local(Vector3 feet) => Mathf.Abs(feet.y - 7f) <= .6f
-        && (InRoom(feet) || feet.x >= -207.5f && feet.x <= -204.5f && feet.z >= -113f && feet.z <= -109.8f);
+        && (InRoom(feet) || feet.x >= -207.5f && feet.x <= -204.5f && feet.z >= -113.75f && feet.z <= -109.8f);
 
     internal static bool Landing(Vector3 feet, out Vector3 position)
     {
         position = default;
-        if (!Local(feet) || feet.z > -110.25f || !NavMesh.SamplePosition(feet, out var hit, .55f, NavMesh.AllAreas)
-            || hit.position.z > -110.25f || !Local(hit.position)) return false;
+        // An already open door can start the search at the back of the landing.
+        // Confirm the top floor underfoot instead of accepting a nearby stair.
+        if (!Local(feet) || feet.z > -110.25f || !PhysicalWalk.Ground(feet, out var floor)
+            || Mathf.Abs(floor.y - 6.94f) > .16f || Mathf.Abs(feet.y - floor.y) > .25f
+            || !NavMesh.SamplePosition(feet, out var hit, .55f, NavMesh.AllAreas)
+            || hit.position.z > -110.25f || !Local(hit.position) || Mathf.Abs(hit.position.y - floor.y) > .16f) return false;
         position = hit.position;
         return true;
     }

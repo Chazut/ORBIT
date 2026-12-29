@@ -25,8 +25,18 @@ internal static class TarconeTests
             transform = new() { position = new(-204.99f, 8.1f, -106.41f) } };
         var walk = new TarconeWalk(landing, -206.03f, office, -106.41f);
         var hole = false;
+        var landingHeight = 6.94f;
         Physics.GeometryQuery = (p, d) => (d.y < 0 && (!hole || p.z < -109), new RaycastHit
-            { normal = Vector3.up, point = new(p.x, p.z < -110 ? 6.94f : 7.05f, p.z) });
+            { normal = Vector3.up, point = new(p.x, p.z < -110 ? landingHeight : 7.05f, p.z) });
+        NavMesh.SampleQuery = (p, radius) => (p.z < -110.4f, p);
+        var stairs = new Vector3(-205.97f, 6.94f, -113.07f);
+        Check(TarconeWalk.Landing(stairs, out _), "second squad reaching the top landing");
+        Check(!TarconeWalk.Landing(stairs - Vector3.up * .35f, out _), "step below the landing");
+        landingHeight -= .22f;
+        Check(!TarconeWalk.Landing(stairs, out _), "body offset over a lower step");
+        landingHeight = 6.94f;
+        NavMesh.SampleQuery = (p, radius) => (true, stairs - Vector3.up * .35f);
+        Check(!TarconeWalk.Landing(stairs, out _), "sample on stairs below the landing");
         NavMesh.SampleQuery = (p, radius) => (p.z < -110.4f, p);
         Check(walk.TryPath(landing, walk.Hall, door, out var path) && path.Length >= 4, "walk in");
         Check(walk.TryPath(path[^1], landing, door, out _), "walk back");
@@ -44,6 +54,7 @@ internal static class TarconeTests
         office.DoorState = EDoorState.Locked;
         Check(!walk.TryReturn(new(-202,7,-106), door, out _, out _), "cannot unlock another door on return");
         RunVisit(false, false);
+        RunVisit(false, false, start: stairs);
         RunVisit(true, false);
         RunVisit(false, true);
         RunVisit(true, true);
@@ -54,9 +65,9 @@ internal static class TarconeTests
         Console.WriteLine("PASS Tarcone physical Rush, reclosed doors and obstruction checks");
     }
 
-    private static void RunVisit(bool closeOffice, bool closeEntry, bool refuse = false, bool native = false)
+    private static void RunVisit(bool closeOffice, bool closeEntry, bool refuse = false, bool native = false, Vector3? start = null)
     {
-        var landing = new Vector3(-206.24f, 6.94f, -111.65f);
+        var landing = start ?? new Vector3(-206.24f, 6.94f, -111.65f);
         var door = new Door { Id = TarconeWalk.DoorId, DoorState = EDoorState.Open,
             transform = new() { position = new(-205.52f, 8.1f, -110f) } };
         var office = new Door { Id = TarconeWalk.Offices[0], DoorState = EDoorState.Shut,
