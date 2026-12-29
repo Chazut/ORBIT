@@ -211,6 +211,9 @@ internal static class LootVisibility
 
     private static SurfaceInfo Classify(Collider collider)
     {
+        // A door leaf can be too narrow for the partition probes. Cache its identity,
+        // not its pose: a swing clears the obstruction when the ray no longer hits it.
+        if (collider.GetComponentInParent<Door>() != null) return new SurfaceInfo(Surface.Wall);
         var name = collider.name;
         var surface = AssetSurface(name);
         if (surface == Surface.Other && collider is MeshCollider mesh && mesh.sharedMesh != null)
