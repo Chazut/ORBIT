@@ -6,6 +6,9 @@
     <Compile Include="../../Orbit/Navigation/PhysicalWalk.cs" />
     <Compile Include="../../Orbit/Navigation/TarconeWalk.cs" />
     <Compile Include="../../Orbit/Systems/RushPlan.Tarcone.cs" />
+    <Reference Include="Newtonsoft.Json" Condition="'$(SPTVersion)' == '4.1'">
+      <HintPath>$(OrbitTestSptRoot)/EscapeFromTarkov_Data/Managed/Newtonsoft.Json.dll</HintPath>
+    </Reference>
     <Compile Include="../../Orbit/Systems/WaypointPointRepair.cs" />
     <Compile Include="../../Orbit/Systems/BossRushLoot.cs" />
     <Compile Include="../../Orbit/Systems/MarkedRoomProgress.cs" />

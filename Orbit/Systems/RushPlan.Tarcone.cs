@@ -82,15 +82,16 @@ internal sealed partial class RushPlan
         if (!walk.Leaving)
         {
             var office = walk.Office;
-            if (office != null && office.DoorState is EDoorState.Shut or EDoorState.Interacting)
+            if (door.DoorState == EDoorState.Open && feet.x <= -205f && office != null
+                && office.DoorState is EDoorState.Shut or EDoorState.Interacting)
             {
-                if (walk.DoorWait == 0f && office.DoorState == EDoorState.Shut
-                    && DoorStep(office).InteractionCheck(feet)) w.OpenRushDoor?.Invoke(_actor, office);
-                if (walk.DoorWait == 0f) walk.DoorWait = now + 5f;
-                if (now < walk.DoorWait) return true;
+                if (WaitForTarconeDoor(w, office)) return true;
             }
-            if (SearchTarcone(squad, w, door)) return !Main.Completed;
+            if (door.DoorState == EDoorState.Open && office?.DoorState == EDoorState.Open
+                && SearchTarcone(squad, w, door)) return !Main.Completed;
             walk.Leaving = true;
+            walk.Attempts = 0;
+            walk.WaitingFor = null;
             SetStatus(squad, "leaving room");
         }
         if ((feet - walk.Return).sqrMagnitude <= .64f && TarconeWalk.Landing(feet, out _))
@@ -100,9 +101,27 @@ internal sealed partial class RushPlan
             Log.Info($"RUSH TARCONE: {squad} back on landing feet={feet} searches={walk.Searches}");
             return Visit(squad, w);
         }
-        if (++walk.Attempts <= 3 && walk.TryPath(feet, walk.Return, door, out var exit))
-            return WalkTarcone(squad, w, exit);
+        if (walk.TryReturn(feet, door, out var exit, out var reopen))
+        {
+            if (exit != null && ++walk.Attempts <= 4) return WalkTarcone(squad, w, exit);
+            if (exit == null && reopen != null && WaitForTarconeDoor(w, reopen)) return true;
+        }
         return Skip(squad, w, "room return blocked");
+    }
+
+    private bool WaitForTarconeDoor(WaypointSystem w, Door door)
+    {
+        var walk = _tarcone;
+        if (walk.WaitingFor != door)
+        {
+            walk.WaitingFor = door;
+            walk.Requested = false;
+            walk.DoorWait = Time.time + 5f;
+        }
+        if (Time.time >= walk.DoorWait) return false;
+        if (!walk.Requested && door.DoorState == EDoorState.Shut && DoorStep(door).InteractionCheck(_actor.Position))
+            walk.Requested = w.OpenRushDoor?.Invoke(_actor, door) == true;
+        return true;
     }
 
     private bool SearchTarcone(Squad squad, WaypointSystem w, Door door)

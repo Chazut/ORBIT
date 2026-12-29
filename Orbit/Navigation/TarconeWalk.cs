@@ -17,8 +17,11 @@ internal sealed class TarconeWalk
     internal bool Entered, Leaving;
     internal int Attempts, Searches;
     internal float DoorWait, MoveUntil;
+    internal Door WaitingFor;
+    internal bool Requested;
     internal Waypoint Candidate;
     private readonly Vector3 _front, _back;
+    private Vector3 OfficeStand => new(-204.3f, Hall.y, Hall.z);
 
     internal TarconeWalk(Vector3 landing, float axis, Door office, float hallZ)
     {
@@ -45,6 +48,28 @@ internal sealed class TarconeWalk
         return true;
     }
 
+    // Another actor can shut one or both leaves behind us. Approach only the
+    // nearest handle on this side and recheck the full route once it opens.
+    internal bool TryReturn(Vector3 feet, Door door, out Vector3[] path, out Door reopen)
+    {
+        path = null;
+        var insideOffice = feet.x > -205f && InRoom(feet);
+        reopen = insideOffice && Office != null && Office.DoorState != EDoorState.Open ? Office
+            : door != null && door.DoorState != EDoorState.Open && feet.z > -110f ? door : null;
+        if (reopen == null) return TryPath(feet, Return, door, out path);
+        if (!Local(feet) || !reopen.Operatable || reopen.DoorState is not (EDoorState.Shut or EDoorState.Interacting))
+            return false;
+        var handle = reopen == Office ? OfficeStand : _back;
+        if ((feet - handle).sqrMagnitude <= .25f) return true;
+        var points = new List<Vector3>(4) { feet };
+        if (insideOffice && reopen == door && (Office == null || Office.DoorState != EDoorState.Open
+            || feet.x > OfficeStand.x && !PhysicalWalk.Append(points, OfficeStand)
+            || !PhysicalWalk.Append(points, Hall))) return false;
+        if (!PhysicalWalk.Append(points, handle)) return false;
+        path = points.ToArray();
+        return true;
+    }
+
     internal bool TryPath(Vector3 feet, Vector3 goal, Door door, out Vector3[] path)
     {
         path = null;
@@ -53,11 +78,10 @@ internal sealed class TarconeWalk
         var points = new List<Vector3>(6) { feet };
         // The office door is perpendicular to the entrance. Never cut the corner
         // through a partition, especially on the way back from a loot stand.
-        var officeStand = new Vector3(-204.3f, Hall.y, Hall.z);
         if (goal.z < -110.25f)
         {
-            if (feet.x > -205f && (Office == null || Office.DoorState != EDoorState.Open
-                || feet.x > officeStand.x && !Add(officeStand) || !Add(Hall))) return false;
+            if (feet.x > -205f && InRoom(feet) && (Office == null || Office.DoorState != EDoorState.Open
+                || feet.x > OfficeStand.x && !Add(OfficeStand) || !Add(Hall))) return false;
             if (feet.z > _back.z && !Add(_back)) return false;
             if (feet.z > _front.z && !Add(_front)) return false;
         }
@@ -67,7 +91,7 @@ internal sealed class TarconeWalk
             if (!Add(_back)) return false;
         }
         else if (feet.x < -205f && goal.x > -205f && (Office == null || Office.DoorState != EDoorState.Open
-            || !Add(Hall) || !Add(officeStand))) return false;
+            || !Add(Hall) || !Add(OfficeStand))) return false;
         if (!Add(goal) || points.Count < 2 || (points[points.Count - 1] - goal).sqrMagnitude > .25f) return false;
         path = points.ToArray();
         return true;

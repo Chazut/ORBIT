@@ -74,11 +74,16 @@ internal static class Raid218Tests
             var (s,w,m,items) = Setup();
             foreach (var member in s.Members) member.IsDormant = ghost;
             for (var i=0; i<180 && !m.Completed; i++) Tick(s,w,leave:800);
+#if SPT5
             // On SPT 5 an inaccessible item still counts as a visit after the squad looted the room.
             check(m.Completed && m.Rush.Status == "completed", $"visited room outcome: {m.Rush.Status}");
             check(m.Rush.Snapshot()[0].State == "visited", "completed room is marked visited");
             check(Orbit.Log.Messages.Any(x=>x.Contains("state=collection finished members=3") && x.Contains("left=1 (bags full or out of reach)")),
                 "the remaining item is recorded after the final handoff");
+#else
+            check(m.Completed && m.Rush.Status == "partial: 1 loot point remaining", $"partial room outcome: {m.Rush.Status}");
+            check(m.Rush.Snapshot()[0].State == m.Rush.Status, "room snapshot and main status agree");
+#endif
             check(w.RemainingMarkedLoot(scope)==1, "uncollected point stays available");
             check(Orbit.Log.Messages.Any(x=>x.Contains("RUSH REMAINDER:") && x.Contains("point=800 ") && x.Contains("NoPlacement")),
                 "remaining point has pickup evidence");

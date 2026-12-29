@@ -49,7 +49,12 @@ if (args.Contains("--dump-defaults"))
  return;
 }
 Check(RushDefaults.IsResident("RezervBase","bossGluhar") && !RushDefaults.IsResident("Lighthouse","bossGluhar"),"Glukhar on Reserve and absent from Lighthouse");
-Check(RushDefaults.IsResident("Interchange","bossTagilla") && !RushDefaults.IsResident("Interchange@rework","bossTagilla"),"Tagilla uses the single Interchange map id");
+#if SPT5
+const string mall = "Interchange", otherMall = "Interchange@rework";
+#else
+const string mall = "Interchange@rework", otherMall = "Interchange";
+#endif
+Check(RushDefaults.IsResident(mall,"bossTagilla") && !RushDefaults.IsResident(otherMall,"bossTagilla"),"Tagilla limited to "+mall);
 Check(!RushDefaults.IsResident("Lighthouse","bossPartisan") && !RushDefaults.IsResident("Lighthouse","bossKnight"),"Lighthouse excludes roaming bosses");
 foreach(var role in new[]{"bossKillaAgro","bossTagillaAgro"}) Check(RushDefaults.IsResident("Labyrinth",role),"Labyrinth resident "+role);
 Check(!RushDefaults.IsResident("laboratory","bossKilla"),"Labs has no invented boss");
@@ -69,7 +74,7 @@ foreach(var map in new[]{"Lighthouse", "lighthouse"})
  Check(w.RollRushMain(Squad())!=null,"runtime uses map for resident eligibility");
  w.Setup([point],"Lighthouse");Check(w.RollRushMain(Squad())==null,"runtime rejects nonresident on Lighthouse");
 }
-foreach(var (map,floor,x,z) in new[]{("bigmap","3rd-floor",181f,182f),("Interchange","3rd-floor",-50f,-50f),("Interchange","2nd-floor",-50f,-50f),("Interchange","base",-50f,-50f),("laboratory","second-level",-170f,-340f),("laboratory","technical",-170f,-340f),("factory4_day","3rd-floor",0f,0f),("Labyrinth","base",0f,0f)})
+foreach(var (map,floor,x,z) in new[]{("bigmap","3rd-floor",181f,182f),(mall,"3rd-floor",-50f,-50f),(mall,"2nd-floor",-50f,-50f),(mall,"base",-50f,-50f),("laboratory","second-level",-170f,-340f),("laboratory","technical",-170f,-340f),("factory4_day","3rd-floor",0f,0f),("Labyrinth","base",0f,0f)})
 {
  var height=Orbit.Server.Web.RushPointPlacement.SuggestHeight(map,floor,x,z);
  Check(Orbit.Zones.FloorCatalog.Matches(map,floor,x,height,z),"placement matches floor "+map+" "+floor+" height="+height);
@@ -135,7 +140,15 @@ foreach(var kind in new[]{"Spawn","Boss","Marked","Custom"}) {
  Check(scav.MainObjectives.All(x=>x.Type!=MainObjectiveType.Rush),"builder excludes PlayerScavs");
  var settings=new RushSettings();settings.Maps["bigmap"]=[Point("Custom",100,"wire")];settings.Maps["Interchange"]=new();
  var wire=System.Text.Json.JsonSerializer.Serialize(settings,new System.Text.Json.JsonSerializerOptions{PropertyNamingPolicy=System.Text.Json.JsonNamingPolicy.SnakeCaseLower});
+#if SPT5
  var loaded=OrbitJson.Deserialize<RushSettings>(wire, OrbitJson.With(System.Text.Json.JsonNamingPolicy.SnakeCaseLower));
+#else
+ var loaded=Newtonsoft.Json.JsonConvert.DeserializeObject<RushSettings>(wire,new Newtonsoft.Json.JsonSerializerSettings {
+     ContractResolver=new Newtonsoft.Json.Serialization.DefaultContractResolver {
+         NamingStrategy=new Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy { ProcessDictionaryKeys=false }
+     }
+ });
+#endif
  Check(loaded.Points("bigmap").Count==1&&loaded.Points("bigmap")[0].Id=="wire","client wire replaces native points without duplicates");
  Check(loaded.Points("Interchange").Count==0,"client preserves empty map");
 }
