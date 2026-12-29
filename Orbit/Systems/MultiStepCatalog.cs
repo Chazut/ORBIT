@@ -351,6 +351,7 @@ internal sealed class MultiStepCatalog
             RequiresCredential = id is "kiba" or "ultra" or "object21ws" or "saferoom-loot"
                 or "object14" or "saferoom-extract" or "zb013" };
         definition.Steps.AddRange(steps);
+        if (id == "zb013") steps[2].Exit.ExfilGate = steps[1].Object as Door;
         if (id == "d2")
             for (var i = 1; i < steps.Length; i++)
             { steps[i].Underground = true; steps[i].Entry = sw.transform.position; }

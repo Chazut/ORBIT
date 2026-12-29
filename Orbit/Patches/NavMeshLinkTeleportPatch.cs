@@ -35,7 +35,7 @@ public class NavMeshLinkScopePatch : ModulePatch
             if (roster != null && roster.IsOrbitActive(owner) && OrbitMoverHandoffFallbackPatch.Pending(__instance) == null)
             {
                 var agent = roster.GetAgent(owner);
-                // A verified 11SR or car walk intentionally leaves the mesh.
+                // A verified physical approach intentionally leaves the mesh.
                 // Blocking Teleport alone still lets SetPosition rewind the walk.
                 if (agent != null && Helpers.Same.Ref(agent.Bot, owner)
                     && OwnsWalk(agent))
@@ -56,7 +56,8 @@ public class NavMeshLinkScopePatch : ModulePatch
 
     internal static bool OwnsWalk(Agent agent)
     {
-        if (agent.Squad?.Operation?.OwnsRoomWalk(agent) == true) return true;
+        if (agent.Squad?.Operation?.OwnsRoomWalk(agent) == true
+            || agent.Squad?.Rush?.OwnsRoomWalk(agent) == true || Zb013Walk.OwnsWalk(agent)) return true;
         var target = agent.Objective.Location;
         if (target?.InterchangeWalk != true || target.Name != InterchangeExitWalk.Car) return false;
         return (agent.Position - target.Position).sqrMagnitude <= 45f * 45f

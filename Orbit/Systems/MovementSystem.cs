@@ -44,6 +44,7 @@ public partial class MovementSystem
         _waypointSystem = waypointSystem;
         _waypointSystem.OpenRushDoor = OpenObjectiveDoor;
         _waypointSystem.CrossOpenDoor = TryCrossOpenDoor;
+        _waypointSystem.WalkPhysical = TryWalkPhysical;
 #if SPT5
         _waypointSystem.WalkSaferoom = TryWalkInterchange;
 #endif
@@ -342,13 +343,14 @@ public partial class MovementSystem
     // arrival position. Special movement orders still
     // use the normal job pipeline, including grenade detours and sniper path restrictions.
 #if SPT5
-    internal bool TryWalkInterchange(Agent agent, Vector3[] corners)
+    internal bool TryWalkInterchange(Agent agent, Vector3[] corners) => TryWalkPhysical(agent, corners);
+#endif
+    internal bool TryWalkPhysical(Agent agent, Vector3[] corners)
     {
         if (corners == null || corners.Length < 2 || (corners[0] - agent.Position).sqrMagnitude > .01f) return false;
         return TryFollowPreparedPath(agent, corners[corners.Length - 1], corners, false, true);
     }
 
-#endif
     internal bool TryFollowPreparedPath(Agent agent, Vector3 destination, Vector3[] corners, bool sprint, bool physicalOrigin = false)
     {
         if (corners == null || corners.Length < 2 || (corners[0] - agent.Position).sqrMagnitude > 9f
@@ -358,7 +360,7 @@ public partial class MovementSystem
 #if SPT5
             || !physicalOrigin && NavMeshCompat.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
 #else
-            || NavMesh.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
+            || !physicalOrigin && NavMesh.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
 #endif
             return false;
 
@@ -1003,6 +1005,7 @@ public partial class MovementSystem
             var objective = agent.Objective;
             // A short approach after waking keeps the corpse claim and the Looting status.
             bool preciseArrival = agent.PatrolCare.Surgery.Requested
+                || agent.Squad?.Rush?.OwnsRoomWalk(agent) == true || Zb013Walk.OwnsWalk(agent)
 #if SPT5
                 || objective?.Location?.InterchangeWalk == true
 #endif
@@ -1943,6 +1946,7 @@ public partial class MovementSystem
         // A failed physical approach must give up, never jump a door or the road.
         if (agent.Objective?.Location?.InterchangeWalk == true) return false;
 #endif
+        if (agent.Squad?.Rush?.OwnsRoomWalk(agent) == true || Zb013Walk.OwnsWalk(agent)) return false;
         var recovery = agent.Stuck.Recovery;
         if (recovery.TeleportCheckDeferred) return false;
         var agentPos = agent.Position;

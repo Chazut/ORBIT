@@ -83,6 +83,14 @@ public partial class WaypointSystem
         while (agent.UnlockedRooms is { Count: > 0 }) DropUnlockedRoom(agent, agent.UnlockedRooms.Peek());
     }
 
+    // A physical Rush visit already surveyed the room and returned to the landing.
+    // Do not immediately send the same bot back via the missing floor.
+    internal void CompleteRushEntry(Agent agent, Door door)
+    {
+        if (agent.UnlockedRooms is { Count: > 0 } jobs && jobs.Peek() is { Current: null } job && job.Door == door)
+            DropUnlockedRoom(agent, job);
+    }
+
     private void DropUnlockedRoom(Agent agent, UnlockedRoomSearch job)
     {
         job.Inventory?.Dispose();

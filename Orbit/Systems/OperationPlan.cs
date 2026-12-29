@@ -547,6 +547,10 @@ internal sealed partial class OperationPlan : IObjectiveWork
 
     private bool TickExtract(Squad squad, WaypointSystem waypoints)
     {
+        // A failed physical approach must release the operation instead of reissuing
+        // the same blocked exit to the squad on every tick.
+        if (Definition.Id == "zb013" && squad.CompletedPoiIds.Contains(Current.Exit.Id))
+            return End(squad, waypoints, "basement approach unavailable");
         var exit = (ExfiltrationPoint)Current.Exit.Target;
         if (exit.Status is EExfiltrationStatus.NotPresent or EExfiltrationStatus.Hidden)
             return End(squad, waypoints, "exit unavailable");

@@ -28,6 +28,7 @@ if(args.Contains("--spawn-random")) { SpawnRandomTests.Run(); return; }
 if(args.Contains("--own-kill")) { OwnKillTests.Run(); return; }
 if(args.Contains("--voron-11kk")) { VoronRaidChecks.Run(); return; }
 if(args.Contains("--marked-floor")) { MarkedFloorTests.Run(); return; }
+if(args.Contains("--tarcone")) { TarconeTests.Run(); return; }
 if(args.Contains("--marked-exclusion")) { MarkedExclusionTests.Run(); return; }
 if(args.Contains("--sniper-relocation")) { SniperRelocationTests.Run(); return; }
 if(args.Contains("--route-fallback")) { RouteFallbackTests.Run(); return; }

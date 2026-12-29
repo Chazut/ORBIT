@@ -68,6 +68,7 @@
     <Compile Include="../../Orbit/Tasks/Task.cs" Link="Task.cs" />
     <Compile Include="../../Orbit/Core/TaskInfrastructure.cs" Link="TaskInfrastructure.cs" />
     <Compile Include="../../Orbit/Entities/ObjectiveComponents.cs" Link="ObjectiveComponents.cs" />
+    <Compile Include="../../Orbit/Navigation/Zb013Walk.cs" />
     <Compile Include="../../Orbit/Navigation/ExfilArrival.cs" Link="ExfilArrival.cs" />
     <Compile Include="../../Orbit/Navigation/ExfilNavigation.cs" Link="ExfilNavigation.cs" />
     <Compile Include="../../Orbit/Navigation/Waypoint.cs" Link="Waypoint.cs" />

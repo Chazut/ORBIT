@@ -152,6 +152,8 @@ public partial class WaypointSystem
         Log.Info("Gathering built in waypoints");
         _waypointGatherer = new WaypointGatherer(_cellSize, botsController)
         { GatherVoronRoom = string.Equals(RecordedMap, "Shoreline", System.StringComparison.OrdinalIgnoreCase) };
+        if (string.Equals(mapId, "bigmap", StringComparison.OrdinalIgnoreCase))
+            _waypointGatherer.TarconeLoot = TarconeLoot = new();
 #if SPT5
         if (string.Equals(mapId, "interchange", StringComparison.OrdinalIgnoreCase))
             _waypointGatherer.SaferoomLoot = SaferoomLoot = new();
@@ -1440,8 +1442,18 @@ public partial class WaypointSystem
     /// </summary>
     public bool RemoveWaypoint(int waypointId)
     {
+        var removedTarcone = false;
+        if (TarconeLoot != null)
+            for (var i = 0; i < TarconeLoot.Count; i++)
+                if (TarconeLoot[i].Id == waypointId)
+                {
+                    TarconeLoot.RemoveAt(i);
+                    removedTarcone = true;
+                    break;
+                }
         if (!_waypointCells.Remove(waypointId, out var coords))
         {
+            if (removedTarcone) { _claims.Remove(waypointId); return true; }
 #if SPT5
             if (SaferoomLoot != null)
                 for (var i = 0; i < SaferoomLoot.Count; i++)
@@ -1496,10 +1508,7 @@ public partial class WaypointSystem
     /// </summary>
     public bool IsUnavailableLooseLoot(Waypoint location)
         => location != null && location.Category == WaypointCategory.LooseLoot
-           && (!_waypointCells.ContainsKey(location.Id)
-#if SPT5
-               && !IsRoomLoot(location.Id)
-#endif
+           && (!_waypointCells.ContainsKey(location.Id) && !IsRoomLoot(location.Id)
                || location.Target == null
                || (location.Target is LootItem item && item.Item == null));
 

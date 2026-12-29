@@ -14,7 +14,7 @@ namespace UnityEngine
         public void Tick() {while(!Stopped&&stack.Count>0) {var r=stack.Peek();if(!r.MoveNext()){stack.Pop();continue;} if(r.Current is System.Collections.IEnumerator nested){stack.Push(nested);continue;}return;}}
     }
     public class MonoBehaviour { public int GetInstanceID()=>GetHashCode(); public readonly List<Coroutine> Coroutines=new(); public Coroutine StartCoroutine(System.Collections.IEnumerator r){var c=new Coroutine(r);Coroutines.Add(c);c.Tick();return c;} public void StopCoroutine(Coroutine c){c.Stopped=true;} public void RunCoroutines(){foreach(var c in Coroutines.ToArray())c.Tick();} }
-    public class Transform { public string name; public Transform parent; public Vector3 position; public object[] Children=[]; public int Scans; public T[] GetComponentsInChildren<T>(bool inactive){Scans++;return Children.OfType<T>().ToArray();} public Matrix4x4 worldToLocalMatrix=>Matrix4x4.identity; }
+    public class Transform { public string name; public Transform parent; public Vector3 position; public object[] Children=[]; public int Scans; public T[] GetComponentsInChildren<T>(bool inactive){Scans++;return Children.OfType<T>().ToArray();} public Matrix4x4 worldToLocalMatrix=>Matrix4x4.identity; public Vector3 TransformPoint(Vector3 p)=>position+p; }
     public class BoxCollider { public Transform transform=new(); public Vector3 center,size; }
     public struct Matrix4x4 { public static Matrix4x4 identity=>new(); public Vector3 MultiplyPoint3x4(Vector3 p)=>p; }
     public struct Bounds(Vector3 center,Vector3 size)
@@ -243,6 +243,7 @@ namespace Orbit.Systems
         internal List<Waypoint> SaferoomLoot = new();
         private readonly HashSet<SpatialAudioRoom> _mappedLootRooms = new();
         internal void RegisterUnlockedRoom(Agent agent, EFT.Interactive.Door door) { }
+        internal void CompleteRushEntry(Agent agent, EFT.Interactive.Door door) { }
         internal Orbit.Sain.QuestMainPool BuildQuestDraw(Squad squad, List<Waypoint> points, ISet<int> reachable)
         {
             var spawn = squad.SpawnPosition;

@@ -106,6 +106,12 @@ namespace Orbit.Tasks { public struct TaskAssignment { } }
 namespace Orbit.Navigation
 {
     public enum WaypointCategory { Exfil }
+    internal static partial class Zb013Walk
+    {
+        internal static bool CanStart(Vector3 feet, Waypoint exit) => false;
+        internal static bool TryWalk(Vector3 feet, Waypoint exit, out Vector3[] path)
+        { path = null; return false; }
+    }
 #if SPT5
     internal static partial class InterchangeExitWalk
     {
@@ -185,6 +191,7 @@ namespace Orbit.Systems
         public static bool IsTravelPaused(Agent a) => false;
         public void MoveToByPath(Agent a, Vector3 point, bool sprint)
         { Orders.Add(point); a.Movement.Target = point; a.Movement.Path = [a.Position, point]; a.Movement.Status = MovementStatus.Moving; }
+        internal bool TryWalkPhysical(Agent agent, Vector3[] path) => false;
         public bool TryFollowPreparedPath(Agent agent, Vector3 point, Vector3[] corners, bool sprint)
         {
             if (corners == null || corners.Length < 2) return false;

@@ -3,6 +3,8 @@
   <PropertyGroup><RushPlanSource Condition="'$(RushPlanSource)'==''">$(MSBuildProjectDirectory)/../../Orbit/Systems/RushPlan.cs</RushPlanSource></PropertyGroup>
   <ItemGroup>
     <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/HermeticSwitchRecovery.cs" />
+    <Compile Include="../../Orbit/Navigation/TarconeWalk.cs" />
+    <Compile Include="../../Orbit/Systems/RushPlan.Tarcone.cs" />
     <Compile Include="$(MSBuildProjectDirectory)/../../Orbit/Navigation/MarkedRoomScope.cs" />
     <Compile Include="$(MSBuildProjectDirectory)/../../Shared/*.cs" />
     <Compile Include="$(MSBuildProjectDirectory)/../../Orbit.Server/Web/RushPointPlacement.cs" />
@@ -39,6 +41,7 @@
     <Compile Include="../../Orbit/Navigation/AirdropAmbushWatch.cs" />
     <Compile Include="../../Orbit/Systems/OperationPlan.Saferoom.cs" />
     <Compile Include="../../Orbit/Navigation/InterchangeExitWalk.cs" />
+    <Compile Include="../../Orbit/Navigation/PhysicalWalk.cs" />
     <Compile Include="../../Orbit/Navigation/LootProximity.cs" />
     <Compile Include="../AmbushHarness/RaidPorts.cs" />
   </ItemGroup>

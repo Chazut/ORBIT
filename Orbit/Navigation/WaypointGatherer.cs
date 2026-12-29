@@ -24,6 +24,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
     private static int _idCounter;
     internal readonly List<TriggerWithId> LateTriggerCandidates = new();
     internal bool GatherVoronRoom { private get; set; }
+    internal List<Waypoint> TarconeLoot;
 #if SPT5
     internal List<Waypoint> SaferoomLoot;
 #endif
@@ -144,6 +145,29 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
             // it). Real entries surface at runtime via the OnStatusChanged log.
             Log.Info($"Exfil {exfil.Point.name} [{access}{coop}] status={exfil.Point.Status}");
             var hasInterior = ExfilNavigation.TryInteriorPoint(exfil.Point, out var interior);
+            if (Zb013Walk.Matches(exfil.Point.name))
+            {
+                // In 4.1 there is normally a valid underground mesh. On 5.0 the broad fallback
+                // snaps onto the warehouse floor, so stage at the door until it is unlocked.
+                var volume = exfil.Point.GetComponent<Collider>();
+                var useInterior = hasInterior && Zb013Walk.InTrigger(volume, interior);
+                var target = interior;
+                if (!useInterior)
+                {
+                    if (volume == null || !NavMesh.SamplePosition(Zb013Walk.Outside, out var entry, 1f, NavMesh.AllAreas)
+                        || !Zb013Walk.OnFloor(entry.position))
+                    {
+                        Log.Info($"EXFIL NAV: {exfil.Point.name} excluded: no underground approach or trigger");
+                        continue;
+                    }
+                    target = entry.position;
+                }
+                var bunker = CreateBuiltinWaypoint(WaypointCategory.Exfil, exfil.Point.name, target, exfil.Point);
+                if (useInterior) bunker.ExfilInteriorPosition = interior;
+                collection.Add(bunker);
+                Log.Info($"EXFIL NAV: {bunker.Name} basement approach={target} walk={!useInterior} trigger={volume.bounds.min}..{volume.bounds.max}");
+                continue;
+            }
             // Bias the navmesh sample toward the inside of the trigger volume: transform.position can be
             // anywhere relative to the volume (Customs bunker-style hatches have transforms at the
             // surface marker while the actual trigger goes underground). Use bounds.center, then snap
@@ -365,10 +389,16 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
             return;
         }
 #endif
+        // A missing office floor must not make these items available to ordinary looters
+        // through a warehouse wall. Keep the fallback private and reuse any real grid ID.
+        bool tarcone = TarconeLoot != null && category is (WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot)
+            && TarconeWalk.InRoom(position) && target is InteractableObject officeItem
+            && TarconeWalk.InRoom(LootVisibility.ItemPosition(officeItem));
         if (NavMesh.SamplePosition(position, out var navTarget, maxDistance, NavMesh.AllAreas))
         {
             var objective = CreateBuiltinWaypoint(category, name, navTarget.position, target);
             collection.Add(objective);
+            if (tarcone) TarconeLoot.Add(objective);
         }
         else if (GatherVoronRoom && category is (WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot)
             && target is InteractableObject item && Orbit.Systems.VoronEntranceRoute.InLootRoom(LootVisibility.ItemPosition(item)))
@@ -379,6 +409,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         }
         else
         {
+            if (tarcone) TarconeLoot.Add(new Waypoint(_idCounter++, category, name, position, 1f, new(), new(), target));
             Log.Debug($"Skipping Waypoint({category}, {name}, {position}), too far from navmesh");
 #if SPT5
             // Loot with no NavMesh under it yet: a room behind a locked door gets its floor only when the door opens
@@ -412,7 +443,19 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
             var position = target.transform.position;
             if (NavMesh.SamplePosition(position, out var navTarget, 2f, NavMesh.AllAreas))
             {
-                found.Add(CreateBuiltinWaypoint(category, name, navTarget.position, target));
+                var active = CreateBuiltinWaypoint(category, name, navTarget.position, target);
+                // If a room floor appeared late, the private and public selectors
+                // must still contend for the same item claim.
+                if (TarconeLoot != null && TarconeWalk.InRoom(position))
+                    for (int i = 0; i < TarconeLoot.Count; i++)
+                        if (TarconeLoot[i].Target == target)
+                        {
+                            active = new Waypoint(TarconeLoot[i].Id, category, name, active.Position, active.RadiusSqr,
+                                active.Doors, active.CoverPoints, target);
+                            TarconeLoot[i] = active;
+                            break;
+                        }
+                found.Add(active);
                 _offMesh.RemoveAt(_offMeshCursor);
                 continue;
             }

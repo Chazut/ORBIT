@@ -54,6 +54,22 @@ public partial class WaypointSystem
     internal Door RushDoor(string id) => _rushDoors.TryGetValue(id, out var door) ? door : null;
     internal System.Func<Agent, Door, bool> OpenRushDoor;
     internal System.Func<Agent, Door, Vector3, bool> CrossOpenDoor;
+    internal System.Func<Agent, Vector3[], bool> WalkPhysical;
+
+    internal bool TarconePortal(Door door, out Vector3 center)
+    {
+        center = default;
+        if (door == null || !_rushPortals.TryGetValue(door.Id, out var link) || link == null
+            || link.portalCollider == null) return false;
+        var box = link.portalCollider;
+        center = box.transform.TransformPoint(box.center);
+        return true;
+    }
+
+    internal bool TarconeAvailable(Agent actor, Waypoint item) =>
+        item.Target != null && !actor.ValueSkippedPoiIds.Contains(item.Id) && !IsClaimedByOther(item.Id, actor.Id)
+        && Orbit.Tasks.Actions.GotoObjectiveAction.IsLootableForAgent(actor, item) && MarkedLootRemains(item);
+
     internal MarkedRoomScope MarkedRoom(RushPoint point)
     {
         if (_voronLootDoor != null && point.DoorId == _voronLootDoor.Id)
@@ -69,10 +85,9 @@ public partial class WaypointSystem
         var scope = new MarkedRoomScope(new Vector3(point.LootX, point.LootY, point.LootZ), point.Radius, selected);
         // The Tarcone key opens a hallway. The PCs and safe are in two separate native
         // rooms adjoining that hallway. Only include offices accessible in this raid.
-        if (point.DoorId == "door_custom_Tamozhnya_00000" && selected != null)
+        if (point.DoorId == TarconeWalk.DoorId && selected != null)
         {
-            IncludeOffice("door_custom_Tamozhnya_00001");
-            IncludeOffice("door_custom_Tamozhnya_00002");
+            foreach (var id in TarconeWalk.Offices) IncludeOffice(id);
         }
         return scope;
 

@@ -227,6 +227,43 @@ foreach (var blocked in new[] {true,false})
 InterchangeExitWalk.CheckedCarPath=null;
 #endif
 
+// The basement has no interior NavMesh in SPT 5. Exercise the same physical
+// fallback on either build, including displacement after the countdown starts.
+foreach (var blocked in new[] {true,false})
+{
+    var basement = new Scenario();
+    var volume = (Collider)basement.Car.gameObject.Components[typeof(Collider)];
+    volume.bounds = new() { Spatial=true, min=new(199f,-2.8f,-155f), max=new(202.76f,-.5f,-150.34f) };
+    basement.Car.Settings.ExfiltrationType = EExfiltrationType.Individual;
+    basement.Car.Status = EExfiltrationStatus.RegularMode;
+    var target = new Waypoint(109,WaypointCategory.Exfil,"ex_customs_pmc_zb1013",Zb013Walk.Outside,
+        225f,new(),new(),basement.Car) { ExfilGate=new() { DoorState=EDoorState.Open } };
+    var operatorBot = basement.Add(false,new(199.16f,-2.82f,-144.82f),ObjectiveStatus.None,location:target);
+    Physics.Blocked=blocked;
+    basement.Tick(0);
+    Check(operatorBot.Bot.LeaveData.Removals==0 && operatorBot.Objective.Status!=ObjectiveStatus.Extracting,
+        "door threshold cannot activate ZB-013");
+    if (blocked)
+    {
+        Check(operatorBot.Objective.Location==null && basement.Squad.CompletedPoiIds.Contains(target.Id),
+            "blocked corridor abandons ZB-013");
+        continue;
+    }
+    Check(operatorBot.Movement.Status==MovementStatus.Moving && Zb013Walk.InTrigger(volume,operatorBot.Movement.Target),
+        "walk aims at underground trigger");
+    operatorBot.Position=new(200.88f,-2.82f,-152.67f);
+    basement.Tick(2);
+    Check(operatorBot.Objective.Status==ObjectiveStatus.Extracting,"basement entry starts extraction");
+    basement.Tick(3);
+    operatorBot.Position=new(201.71f,1.73f,-151.57f);
+    basement.Tick(10);
+    Check(operatorBot.Bot.LeaveData.Removals==0 && !ExtractAction.ForceDespawn(operatorBot),
+        "cannot complete ZB-013 upstairs, including the watchdog");
+    operatorBot.Position=new(200.88f,-2.82f,-152.67f);
+    basement.Tick(11); basement.Tick(12); basement.Tick(18);
+    Check(operatorBot.Bot.LeaveData.Removals==1,"re-entry with a fresh countdown completes ZB-013 once");
+}
+
 var failedPath = new Scenario(); var fp=failedPath.Add(true,new(20,0,0),ObjectiveStatus.None);
 var arrivalFailure = typeof(GotoObjectiveAction).GetMethod("TrackArrivalFailure",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
 for(int i=0;i<3;i++) arrivalFailure.Invoke(failedPath.Goto,new object[]{fp,failedPath.Exit});

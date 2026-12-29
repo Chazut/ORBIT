@@ -1,4 +1,5 @@
 using UnityEngine;
+namespace Orbit.Systems { public partial class WaypointSystem { internal List<Orbit.Navigation.Waypoint> TarconeLoot; } }
 public class SpatialAudioRoom
 {
     public string name="room"; public bool IsOutdoor; public float RoomSize;

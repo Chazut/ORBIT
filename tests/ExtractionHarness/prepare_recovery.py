@@ -11,11 +11,11 @@ for name in (
     "TryIdleIslandRescue", "TryLocalRescuePoint", "IsRescueDestinationHidden",
     "ResetAfterRescue", "ResumeAfterRescue", "CompleteLocalRescue", "ResumeGroundPlacement",
     "RescueTeleportToConnectedPoint", "RescueTeleportNearSquadmate", "StopExfilApproach", "StopAtCorpse",
-    "TryFollowPreparedPath", "TryWalkInterchange", "StartMovement", "HoldAtRailGate", "OpenObjectiveDoor",
+    "TryFollowPreparedPath", "TryWalkPhysical", "TryWalkInterchange", "StartMovement", "HoldAtRailGate", "OpenObjectiveDoor",
     "FollowGateSteer", "TryRealignAtRailGate",
 ):
     # A field/expression ends on the declaration line. A block ends at class-member indentation.
-    declarations = list(re.finditer(r"^    (?:private|internal) [^\n]*?\b" + name +
+    declarations = list(re.finditer(r"^    (?:private|internal) [^=(\n]*?\b" + name +
                                     r"(?=[ (=])[^\n]*$", source, re.M))
     # The portable runner removes the SPT 5 steering branch before this extractor runs.
     if name in ("FollowGateSteer", "TryRealignAtRailGate") and "RailGateAction.Steer" not in source:
