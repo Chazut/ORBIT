@@ -52,6 +52,8 @@ static class OwnKillTests
     }
     internal static void Run(Action<bool,string> check)
     {
+        foreach (var ghost in new[] { false, true })
+            CheckTimedDeparture(ghost, check);
         {
             var s = new Squad(); var a = new Agent(); s.Members.Add(a);
             var wp = new WaypointSystem();
@@ -130,5 +132,46 @@ static class OwnKillTests
             a.SoloExtractRequested=true;a.SoloExtractTarget=Point(99,WaypointCategory.Exfil);
             st.Tick(s);check(a.Objective.Location==a.SoloExtractTarget && a.OwnKillCorpseIds.Count>0,"emergency solo extraction still takes priority");
         }
+    }
+
+    private static void CheckTimedDeparture(bool ghost, Action<bool,string> check)
+    {
+        Time.time=500;
+        var s=new Squad { ExtractRequested=true, RaidTimeDeparture=true };
+        var exit=Point(14,WaypointCategory.Exfil);
+        var body=Point(1000293);
+        var wp=new WaypointSystem { Exfil=exit, Next=exit };
+        wp.AddCorpse(body);
+        s.Objective.Location=exit;s.Objective.Status=SquadObjectiveState.Active;
+        s.Objective.StartTime=Time.time;s.Objective.Duration=500;
+        var leader=new Agent { Id=0, Squad=s, IsDormant=ghost };
+        var killer=new Agent { Id=1, Squad=s, IsDormant=ghost };
+        s.Members.Add(leader);s.Members.Add(killer);
+        leader.Objective.Location=exit;leader.Objective.Status=ObjectiveStatus.Extracting;
+        killer.Objective.Location=exit;killer.Objective.Status=ObjectiveStatus.Moving;
+        killer.OwnKillCorpseIds.Add(body.Id);
+        var strategy=new GotoObjectiveStrategy(wp);
+        strategy.Tick(s);
+        check(killer.Objective.Location==exit && killer.Objective.Status==ObjectiveStatus.Moving,
+            "a fresh kill cannot divert a member on the timed extraction route");
+        check(leader.Objective.Status==ObjectiveStatus.Extracting,"the leader keeps its countdown");
+        foreach (var previous in new[] { exit, Point(99, WaypointCategory.Synthetic) })
+        {
+            killer.Objective.Location=body;killer.Objective.SplinterParent=previous;
+            killer.Objective.Status=ObjectiveStatus.Moving;
+            strategy.Tick(s);
+            check(killer.Objective.Location==exit && killer.Objective.SplinterParent==null,
+                "time priority breaks a sticky detour even if the exit is unchanged");
+        }
+        killer.Objective.Location=body;killer.Objective.SplinterParent=exit;
+        killer.Objective.Status=ObjectiveStatus.Looting;
+        strategy.Tick(s);
+        check(killer.Objective.Location==body,"let an in-flight loot action finish safely");
+        killer.Objective.Status=ObjectiveStatus.Finished;
+        wp.PendingPick=body;wp.PendingParent=exit;
+        strategy.Tick(s);
+        check(killer.Objective.Location==exit && wp.PendingPick==null,"do not resume a pending corpse route");
+        check(!s.CompletedPoiIds.Contains(body.Id) && killer.OwnKillCorpseIds.Contains(body.Id),
+            "prioritizing departure does not mark the corpse consumed");
     }
 }

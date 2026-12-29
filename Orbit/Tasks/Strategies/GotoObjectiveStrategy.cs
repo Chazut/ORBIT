@@ -811,6 +811,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
         // AND disabled once the squad has decided to extract — letting members pick splinter loot on the way
         // to the exfil delays the whole extract chain indefinitely.
         var activeMain = squad.CombatCallerMemberIdx < 0 && !squad.ExtractRequested ? ActiveIndependentMain(squad) : null;
+        var timedExfil = squad.RaidTimeDeparture && squadObjective.Location?.Category == WaypointCategory.Exfil;
         var useRoam = activeMain != null;
         var fullSweep = activeMain?.FullLootSweep == true;
         if (fullSweep)
@@ -961,7 +962,7 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
             // routes mid-run as soon as the leader moved on, producing the rapid "switch without reaching"
             // pattern. Each agent now runs their own splinter pipeline independently: arrive → finish → pick
             // next; squadmates don't synchronise on the leader's progress.
-            var splinterStickyAcrossAnchor = !splinterAlreadyDone
+            var splinterStickyAcrossAnchor = !timedExfil && !splinterAlreadyDone
                                              && agentObjective.SplinterParent != null
                                              && agentObjective.Location != null
                                              && squadObjective.Location != null
@@ -973,15 +974,22 @@ public class GotoObjectiveStrategy(SquadData squadData, WaypointSystem waypointS
             // A new corpse must never cancel an in-flight search/transfer on the current body.
             if (agentObjective.Status == ObjectiveStatus.Looting || agent.LootHandler?.LootTaskRunning == true)
                 continue;
-            var ownKillReroute = waypointSystem.TryGetNextOwnKillCorpseForAgent(squad, agent);
+            // A timed departure outranks both new kills and detours queued before the deadline.
+            // Preserve the usual fallback dispatch when the squad has no eligible exit.
+            var ownKillReroute = timedExfil ? null : waypointSystem.TryGetNextOwnKillCorpseForAgent(squad, agent);
             var visibleAirdrop = ownKillReroute == null ? waypointSystem.TryFindOpportunisticAirdrop(agent) : null;
             var hasPendingAccess = waypointSystem.TryResumeMemberWaypoint(agent, out var pendingPick, out var pendingParent);
+            if (timedExfil && hasPendingAccess && pendingPick != squadObjective.Location)
+            {
+                waypointSystem.CancelMemberAccess(agent);
+                hasPendingAccess = false;
+            }
             var aligned = !splinterAlreadyDone && !finishedAnchorInRoam
                           && !hasPendingAccess
                           && visibleAirdrop == null
                           && (ownKillReroute == null || agentObjective.Location == ownKillReroute)
                           && (agentObjective.Location == squadObjective.Location
-                              || (agentObjective.SplinterParent != null
+                              || (!timedExfil && agentObjective.SplinterParent != null
                                   && agentObjective.SplinterParent == squadObjective.Location)
                               || splinterStickyAcrossAnchor);
             if (finishedAnchorInRoam)

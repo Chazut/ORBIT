@@ -196,6 +196,7 @@ namespace Orbit.Entities
         public int Size=>Members.Count;
         public bool ExtractRequested,SainResolutionPending;public Waypoint NearestExfilCached;public float NearestExfilCachedAt;
         public string ExtractRequestedReason; public object LootExtractSweep; public float TimeExtractThresholdSeconds=float.NaN;
+        internal bool RaidTimeDeparture;
         public int CombatCallerMemberIdx=-1;
         public float GhostFightUntil;
         public Vector3? InvestigateNoisePosition;
