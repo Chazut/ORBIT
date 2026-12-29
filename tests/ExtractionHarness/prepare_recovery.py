@@ -12,7 +12,7 @@ for name in (
     "ResetAfterRescue", "ResumeAfterRescue", "CompleteLocalRescue", "ResumeGroundPlacement",
     "RescueTeleportToConnectedPoint", "RescueTeleportNearSquadmate", "StopExfilApproach", "StopAtCorpse",
     "TryFollowPreparedPath", "TryWalkPhysical", "TryWalkInterchange", "StartMovement", "HoldAtRailGate", "OpenObjectiveDoor",
-    "FollowGateSteer", "TryRealignAtRailGate",
+    "FollowGateSteer", "TryRealignAtRailGate", "RetryShortPath", "FailStalledRoute",
 ):
     # A field/expression ends on the declaration line. A block ends at class-member indentation.
     declarations = list(re.finditer(r"^    (?:private|internal) [^=(\n]*?\b" + name +
