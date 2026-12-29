@@ -154,8 +154,22 @@ foreach(var playerScav in new[]{false,true}) {
  timer.SessionTime=TimeSpan.FromSeconds(3600);timer.PastTime=TimeSpan.FromSeconds(3239);
  RaidTimeExtraction.Check(s);Check(!s.ExtractRequested&&!camp.Completed,"camp persists before time threshold "+playerScav);
  timer.PastTime=TimeSpan.FromSeconds(3240);RaidTimeExtraction.Check(s);
- Check(s.ExtractRequested&&camp.Completed&&s.ExtractRequestedReason.Contains("raid time low"),"time threshold completes camp and requests extraction "+playerScav);
+ Check(s.ExtractRequested&&s.RaidTimeDeparture&&camp.Completed&&s.ExtractRequestedReason.Contains("raid time low"),"time threshold completes camp and requests extraction "+playerScav);
  Check(!s.Camp.Tick(s,ws)&&!s.Camp.Active,"time threshold releases formation "+playerScav);
+}
+foreach (var reason in new[] { "loot threshold", "all mains done" })
+{
+ Reset();
+ var s=Squad();s.ExtractRequested=true;s.ExtractRequestedReason=reason;
+ var timer=Singleton<AbstractGame>.Instance.GameTimer;
+ timer.SessionTime=TimeSpan.FromSeconds(3600);timer.PastTime=TimeSpan.FromSeconds(3239);
+ RaidTimeExtraction.Check(s);
+ Check(!s.RaidTimeDeparture&&s.ExtractRequestedReason==reason,"ordinary departure before threshold "+reason);
+ timer.PastTime=TimeSpan.FromSeconds(3240);RaidTimeExtraction.Check(s);
+ var timedReason=s.ExtractRequestedReason;
+ Check(s.RaidTimeDeparture&&timedReason.Contains("raid time low"),"time threshold supersedes "+reason);
+ timer.PastTime=TimeSpan.FromSeconds(3250);RaidTimeExtraction.Check(s);
+ Check(s.ExtractRequestedReason==timedReason,"time departure only triggers once "+reason);
 }
 Reset();{
  var s=Squad();var m=new MainObjective{Type=MainObjectiveType.ExtractCamp};s.MainObjectives.Add(m);

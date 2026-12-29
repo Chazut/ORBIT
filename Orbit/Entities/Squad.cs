@@ -175,6 +175,9 @@ public class Squad(int id, float[] taskScores, int targetMembersCount) : Entity(
     /// </summary>
     public float TimeExtractThresholdSeconds = float.NaN;
 
+    // Once the rolled deadline arrives, even an earlier loot or mission departure is urgent.
+    internal bool RaidTimeDeparture;
+
     /// <summary>
     /// Long-term goals assigned at squad creation, 1-5 entries (or 0 if the squad is a boss/raider — they
     /// skip the system entirely). Execution is opportunistic: the force-attraction sums inverse- distance

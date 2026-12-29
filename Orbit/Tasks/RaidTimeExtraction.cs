@@ -24,7 +24,8 @@ internal static class RaidTimeExtraction
 
     internal static void Check(Squad squad)
     {
-        if (squad.ExtractRequested && squad.LootExtractSweep == null) return;
+        // A squad already leaving for loot or completed objectives can still reach its deadline.
+        if (squad.RaidTimeDeparture) return;
         var leaderBot = squad?.Leader?.Bot;
         if (leaderBot?.Profile?.Info?.Settings == null) return;
         var role = leaderBot.Profile.Info.Settings.Role;
@@ -48,6 +49,7 @@ internal static class RaidTimeExtraction
         var remaining = (float)(gameTimer.SessionTime.Value.TotalSeconds - gameTimer.PastTime.TotalSeconds);
         if (remaining > squad.TimeExtractThresholdSeconds) return;
 
+        squad.RaidTimeDeparture = true;
         squad.ExtractRequested = true;
         squad.ExtractRequestedReason = $"raid time low ({remaining:F0}s left)";
         if (squad.MainObjectives != null)

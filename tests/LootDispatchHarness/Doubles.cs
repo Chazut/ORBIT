@@ -154,6 +154,7 @@ namespace Orbit.Entities
         public int PendingOwnKillKillerAgentId=-1,PendingOwnKillCorpseLocId;
         public bool ExtractRequested;public Waypoint PreInterruptObjectiveLocation;
         public string ExtractRequestedReason;
+        internal bool RaidTimeDeparture;
         internal Orbit.Tasks.LootExtractSweep LootExtractSweep;
         public float GhostFightUntil=-999;
         public HashSet<int> CompletedPoiIds=new();
