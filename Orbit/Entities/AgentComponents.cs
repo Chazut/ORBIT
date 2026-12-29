@@ -113,11 +113,11 @@ public class Movement
     /// checks against valid positions all read as way out of range.</summary>
     public Vector3 Target = Infinity;
     public Vector3[] Path;
-#if SPT5
     /// <summary>One bit per path corner the follower must reach before turning to the next one (doorway centring).</summary>
     public ulong HeldCorners;
-    internal bool RailGateRealigned;
     public bool IsHeldCorner(int corner) => corner is >= 0 and < 64 && (HeldCorners & (1UL << corner)) != 0;
+#if SPT5
+    internal bool RailGateRealigned;
 #endif
     public MovementStatus Status = MovementStatus.Stopped;
 

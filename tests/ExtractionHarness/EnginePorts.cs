@@ -71,8 +71,8 @@ namespace Orbit.Entities
     {
         internal Systems.MovementSystem OrdersOwner;
         public int CurrentCorner;
-#if SPT5
         public ulong HeldCorners;
+#if SPT5
         internal bool RailGateRealigned;
 #endif
         internal readonly Systems.MovementFailureHistory Failures = new();

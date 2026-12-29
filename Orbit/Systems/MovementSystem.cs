@@ -929,12 +929,8 @@ public partial class MovementSystem
 
         // Door handling
         var doorsNearby = HandleDoors(agent);
-#if SPT5
         if (doorsNearby && !(movement.IsHeldCorner(movement.CurrentCorner)
             && RailGate?.WalkThroughOpening(agent.Position) == true))
-#else
-        if (doorsNearby)
-#endif
             moveSpeedMult = 0.25f;
 
         // While a door interaction is in flight, the open animation only plays if the bot stops pushing
@@ -968,7 +964,6 @@ public partial class MovementSystem
             var cornerReachedEps = player.Physical.Sprinting ? CornerSprintEpsSqr : CornerWalkEpsSqr;
             var moveVectorSqrMag = moveVector.sqrMagnitude;
 
-#if SPT5
             // A clear navmesh ray can still clip the jamb. Inside the normal reach radius,
             // require lateral alignment with the next leg while allowing forward travel on slopes.
             if (movement.IsHeldCorner(movement.CurrentCorner))
@@ -980,7 +975,6 @@ public partial class MovementSystem
                     && (lengthSqr < .0001f || lateral * lateral <= .1f * .1f * lengthSqr);
             }
             else
-#endif
             if (moveVectorSqrMag <= cornerReachedEps)
             {
                 cornerReached = true;
@@ -1474,6 +1468,8 @@ public partial class MovementSystem
         return true;
     }
 
+#endif
+
     private bool FollowGateSteer(Agent agent, Vector3 target)
     {
         if (!TryFollowPreparedPath(agent, target, RailGate.SteerCorners, false)) return false;
@@ -1482,7 +1478,6 @@ public partial class MovementSystem
         return true;
     }
 
-#endif
     private bool HoldAtRailGate(Agent agent, ref float step)
     {
         if (RailGate == null) return false;
@@ -1493,7 +1488,6 @@ public partial class MovementSystem
         var action = RailGate.Approach(agent.Position, agent.Movement.Path, agent.Movement.CurrentCorner,
             Time.time, ref step);
         if (action == RailGateAction.Walk) return false;
-#if SPT5
         if (action == RailGateAction.Steer)
         {
             var corners = RailGate.SteerCorners;
@@ -1501,7 +1495,6 @@ public partial class MovementSystem
             Log.Info($"RAIL GATE STEER: {agent} through the middle via {corners[corners.Length > 2 ? 1 : 0]} {corners[corners.Length > 3 ? 2 : 1]}");
             return true;
         }
-#endif
 #if SPT5
         if (action == RailGateAction.Wait) agent.Stuck.TravelProgress.Reset();
 #endif
@@ -1883,9 +1876,7 @@ public partial class MovementSystem
         if (invalidatePending) agent.Movement.PathRevision++;
         // Explicitly DON'T reset the target — it hasn't changed. Only the path is supposed to be deleted.
         agent.Movement.Path = null;
-#if SPT5
         agent.Movement.HeldCorners = 0;
-#endif
         agent.Movement.Status = status;
         agent.Movement.CurrentCorner = 0;
     }
@@ -1903,6 +1894,7 @@ public partial class MovementSystem
         // Narrow open doorways: route through the middle of the clear gap on held corners (DoorwayCentring).
         movement.Path = DoorwayCentring.Apply(job.Path, agent?.ToString(), out movement.HeldCorners);
 #else
+        movement.HeldCorners = 0;
         movement.Path = job.Path;
 #endif
         movement.Status = MovementStatus.Moving;
