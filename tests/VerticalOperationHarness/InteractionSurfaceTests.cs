@@ -249,8 +249,14 @@ internal static class InteractionSurfaceTests
         if (obstacle is "busy" or "stale-user") door.InteractingPlayer = new();
         if (obstacle == "busy") door.DoorState = EDoorState.Interacting;
         Advance();
+        var blocked = obstacle is "wall" or "distance" or "wrong-side";
+#if SPT5
         if (obstacle == "grill")
             Check(Orbit.Log.Messages.Any(line => line.Contains("reason=door-own-geometry")), "the door grill is recognized");
+#else
+        // On 4.1, a collider without a door owner is a separate obstacle.
+        blocked |= obstacle == "grill";
+#endif
         if (obstacle == "already-open")
         {
             Check(calls == 0 && rush.Status == "entering room", "observe externally opened door without reissuing open");
@@ -263,11 +269,12 @@ internal static class InteractionSurfaceTests
             // EFT may retain InteractingPlayer after the animation finishes.
             Advance();
         }
-        if (obstacle is "wall" or "distance" or "wrong-side")
+        if (blocked)
         {
             Check(calls == 0 && actor.Objective.Location == null && rush.Status == "approach", $"reroute blocked or out-of-range actor ({obstacle}, {moverStatus})");
             string diagnostic = obstacle switch {
-                "wall" => "blocker=blocking wall", "wrong-side" => "reason=interaction-side", _ => "reason=interaction-position"
+                "grill" => "blocker=Metal", "wall" => "blocker=blocking wall",
+                "wrong-side" => "reason=interaction-side", _ => "reason=interaction-position"
             };
             Check(Orbit.Log.Messages.Any(l => l.Contains(diagnostic)), "log the physical rejection");
             // Only the original handle position is reachable on this narrow landing.

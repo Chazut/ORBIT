@@ -28,10 +28,51 @@ internal static class RecordedRouteTests
   Check(NavMesh.Calls-before<=3,"operation spends at most three path queries per frame");
   if(move&&s.Leader.Objective.Location is {} point){s.Leader.Position=point.Position;s.Leader.Objective.Status=ObjectiveStatus.Finished;}
  }
- internal static void Run()
+ static void CustomsBasement()
  {
   Reset();
+  var power=new Switch{Id="custom_DesignStuff_00034",DoorState=EDoorState.Open};
+  var gate=new Door{Id="door_Custom_Construction_Factory_00000",DoorState=EDoorState.Open};
+  UnityEngine.Object.Scene=[power,gate];
+  // Recorded Customs trigger and positions before and after the basement fix.
+#if SPT5
+  var exit=new ExfiltrationPoint{name="ex_customs_pmc_zb1013"};
+  exit.Trigger=new(){bounds=new(new(200.98f,-1.145f,-153.085f),new(4.04f,3.39f,6.99f))};
+  var point=new Waypoint(109,WaypointCategory.Exfil,exit.name,new(199.32f,-2.79f,-145.25f),1,new(),new(),exit);
+#else
+  var exit=new ExfiltrationPoint{name="EXFIL_ZONE_ZB013",Settings=new(){Name="EXFIL_ZB013"}};
+  exit.Trigger=new(){bounds=new(new(200.98f,-1.15f,-153.09f),new(4.04f,3.26f,7f))};
+  var inside=new Vector3(200.98f,-2.77f,-155.53f);
+  var point=new Waypoint(109,WaypointCategory.Exfil,exit.name,inside,1,new(),new(),exit){ExfilInteriorPosition=inside};
+#endif
+  var operation=new MultiStepCatalog("bigmap",[point]).Operations.Single(o=>o.Id=="zb013");
+  Check(point.ExfilGate==gate && MultiStepAccess.IsConditional(exit),"ZB-013 is tied to its powered Factory gate");
+  var (squad,world)=Team(new(199.16f,-2.82f,-144.82f));
+  var plan=new OperationPlan(operation,false);
+  squad.Operation=plan;
+  plan.Begin(squad);
+  for(int i=0;i<30 && squad.Leader.Objective.Location!=point;i++) Tick(plan,squad,world,false);
+  Check(squad.Leader.Objective.Location==point,"ZB-013 dispatches the basement waypoint after the gate opens");
+  squad.Leader.Position=new(200.35f,-2.82f,-149.89f);
+  Check(ExfilArrival.IsInside(squad.Leader,point),"basement entry starts the timer in the powered trigger");
+  squad.Leader.Position=new(201.71f,1.73f,-151.57f);
+  Check(!ExfilArrival.IsInside(squad.Leader,point),"warehouse upstairs cannot keep the timer running");
+  ExfilArrival.Abandon(squad.Leader,point);
+  Tick(plan,squad,world,false);
+  Check(!plan.Active && squad.Leader.Objective.Location==null && squad.FailedOperationExits.Contains("zb013"),
+      "blocked ZB-013 walk retires the operation instead of reissuing the same exit");
+ }
+ internal static void Run()
+ {
+  CustomsBasement();
+  Reset();
+#if SPT5
+  const string mall="interchange";
   Check(RecordedRouteLibrary.Has("Interchange","mall-urinal") && !RecordedRouteLibrary.Has("Interchange@rework","mall-urinal"),"SPT 5 recorded routes use the single mall map id");
+#else
+  const string mall="interchange@rework";
+  Check(RecordedRouteLibrary.Has("Interchange@rework","mall-urinal") && !RecordedRouteLibrary.Has("Interchange","mall-urinal"),"SPT 4.1 recorded routes are scoped to the mall rework");
+#endif
   foreach(var key in new[]{"interchange-roof","west","east","customs-roof"})
    Check(RecordedRouteLibrary.Routes.Any(r=>r.Key==key+":roof"),"walked roof perimeter retained: "+key);
   var route=RecordedRouteLibrary.Routes.Single(r=>r.Key=="warehouse-power");
@@ -54,7 +95,7 @@ internal static class RecordedRouteTests
   // Infinite navigation retries are scoped to requested steps, without touching a remote switch.
   Reset();ServerConfig.MultiStep.StepTimeout=30;
   var sw=new Switch{Id=MultiStepCatalog.Mall+"00064",transform=new(){position=new(-51.269f,37.6f,-124.153f)}};
-  var def=new OperationDefinition{Id="saferoom-loot",MapKey="interchange",Power=new(){DoorState=EDoorState.Open}};
+  var def=new OperationDefinition{Id="saferoom-loot",MapKey=mall,Power=new(){DoorState=EDoorState.Open}};
   def.Steps.Add(new(){Label="Move urinal",Kind=OperationStepKind.Switch,Object=sw,RetryNavigation=true});
   var(s,w)=Team(new(-30,25,-100));var plan=new OperationPlan(def,false);s.Operation=plan;plan.Begin(s);
   NavMesh.PathQuery=(a,b,p)=>{p.status=NavMeshPathStatus.PathInvalid;p.corners=[];return false;};

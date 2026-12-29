@@ -119,7 +119,11 @@ internal static class SwitchAccessTests
         actor.Position=new(0,0,-2.5f);var destination=actor.Objective.Location.Position;
         Check(Vector3.Distance(actor.Position,destination)>1,"bot has not arrived at assigned endpoint");
         Time.time+=.3f;Time.frameCount++;plan.Tick(squad,waypoints,combat);waypoints.PumpWork();
+#if SPT5
         Check(lever.Interactions==0,"moving operator outside the awake 1.5 m range must not interact");
+#else
+        Check(lever.Interactions==(combat ? 0 : 1),"4.1 uses normal switch reach while passing unless in combat");
+#endif
         actor.Position=new(0,0,-1.2f);
         Time.time+=.3f;Time.frameCount++;plan.Tick(squad,waypoints,combat);waypoints.PumpWork();
         Check(combat ? lever.Interactions==0 : lever.Interactions==1,
