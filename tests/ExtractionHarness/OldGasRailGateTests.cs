@@ -235,7 +235,26 @@ internal static class OldGasRailGateTests
                 door.DoorState = EDoorState.Open;
                 check(Step(5.4f) == RailGateAction.Walk, "a clear linked crossing resumes immediately");
                 door.DoorState = EDoorState.Shut;
-                check(Step(5.5f) == RailGateAction.Detour, "a reclosed gate cannot reuse the previous wait");
+                check(Step(5.5f) == RailGateAction.Detour, "a one-way link cannot reopen the gate or reuse the previous wait");
+                // Customs: the lock was shot, the gate subsequently closed and a second PMC
+                // tried to reach a corpse from the west bank. The static shut leaf blocks the survey.
+                Orbit.Helpers.PadlockBridge.Bidirectional = true;
+                var returnTrip = new OldGasRailGate(new[] { door });
+                var west = new Vector3(283.95f, 3.65f, -172.23f);
+                var corpse = new[] { new Vector3(286.86f, 3.41f, -172.10f), new Vector3(287.32f, 3.33f, -172.43f) };
+                RailGateAction Return(float now) => returnTrip.Approach(west, corpse, 0, now, ref budget);
+                check(Return(6) == RailGateAction.Open, "a reclosed two-way gate receives a normal open request");
+                returnTrip.OpeningStarted();
+                check(Return(6.1f) == RailGateAction.Wait, "the route stays alive until the interaction finishes");
+                door.DoorState = EDoorState.Interacting;
+                check(Return(7) == RailGateAction.Wait, "a two-way link cannot bypass the animation");
+                door.DoorState = EDoorState.Open;
+                check(Return(8) is RailGateAction.Walk or RailGateAction.Steer, "the open gate resumes the route");
+                door.DoorState = EDoorState.Shut;
+                check(Return(9) == RailGateAction.Open, "successful passage resets the opening deadline");
+                check(Return(16.1f) == RailGateAction.Detour && Return(16.2f) == RailGateAction.Detour,
+                    "a failed interaction times out and respects the cooldown");
+                Orbit.Helpers.PadlockBridge.Bidirectional = false;
                 door.DoorState = EDoorState.Locked;
                 Orbit.Helpers.PadlockBridge.Locked = true;
                 Step(6);
@@ -268,7 +287,7 @@ internal static class OldGasRailGateTests
             }
             finally
             {
-                Orbit.Helpers.PadlockBridge.Locked = Orbit.Helpers.PadlockBridge.Linked = false;
+                Orbit.Helpers.PadlockBridge.Locked = Orbit.Helpers.PadlockBridge.Linked = Orbit.Helpers.PadlockBridge.Bidirectional = false;
             }
 #endif
             door.DoorState = EDoorState.Shut;

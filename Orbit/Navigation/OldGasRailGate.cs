@@ -76,7 +76,6 @@ internal sealed class OldGasRailGate
         if (now < _nextSurvey || Door == null) return;
         _nextSurvey = now + 1f;
 #if SPT5
-        SyncStaticLeaf();
         if (Open)
         {
             _padlockWaitUntil = 0f;
@@ -264,12 +263,13 @@ internal sealed class OldGasRailGate
     {
 #if SPT5
         if (!Crossing(feet, path, corner, out float distance, out int index)) return RailGateAction.Walk;
-        SyncStaticLeaf(); // the gate can open between the once-a-second updates; a steer then hit the static leaf
         if (Open)
         {
             _padlockWaitUntil = 0f;
-            if (distance <= 3f && TrySteer(feet, path, corner, index, now, out SteerCorners)) return RailGateAction.Steer;
-            if (PadlockBridge.HasThroughLink(Door)) return RailGateAction.Walk;
+            if (distance <= 3f && TrySteer(feet, path, corner, index, now, out SteerCorners))
+            { ClearOpening(); return RailGateAction.Steer; }
+            if (PadlockBridge.HasThroughLink(Door))
+            { ClearOpening(); return RailGateAction.Walk; }
         }
         else if (Door.DoorState == EDoorState.Locked && PadlockBridge.IsPadlocked(Door))
         {
@@ -285,10 +285,15 @@ internal sealed class OldGasRailGate
             { step = Mathf.Min(step, distance - 1.3f); return RailGateAction.Walk; }
             if (Mathf.Abs(feet.y - Threshold.y) <= 1.1f) return RailGateAction.Wait;
         }
+        // Once the padlock has been shot, another bot can shut the gate again.
+        // Its static leaf blocks our survey, but the existing two-way link still
+        // leads here. Request an ordinary opening instead of repathing every frame.
+        if (!_available && !(Operable && now >= _retryAfter && PadlockBridge.HasTwoWayLink(Door)))
+            return RailGateAction.Detour;
 #else
         if (!Crossing(feet, path, corner, out float distance)) return RailGateAction.Walk;
-#endif
         if (!_available) return RailGateAction.Detour;
+#endif
         if (!Open && !Operable) { Remove(); ClearOpening(); return RailGateAction.Detour; }
         if (Open)
         {
@@ -355,7 +360,7 @@ internal sealed class OldGasRailGate
     // A quarter-speed shuffle can fail to clear the concrete lip even on the gap axis.
     // Keep a walking gait on the held crossing only. Sprint remains disabled near doors.
     internal bool WalkThroughOpening(Vector3 feet)
-        => (feet - Threshold).sqrMagnitude <= 1.65f * 1.65f && Open && _staticLeafOff;
+        => (feet - Threshold).sqrMagnitude <= 1.65f * 1.65f && Open;
 
     // The navmesh ends on either side of the concrete sill. SetPosition can snap a body
     // back to the bank it just left every few frames, even on a fully aligned crossing.

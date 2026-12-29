@@ -15,6 +15,49 @@ DoorSystem Scene(params Door[] doors){UnityEngine.Object.Scene=doors;var s=new D
 void Pair(Player p,Door d,bool ignored,string context){Check(Physics.GetIgnoreCollision(p.CharacterController.Collider,d.Collider)==ignored,context+" body");Check(Physics.GetIgnoreCollision(p.POM.Collider,d.Collider)==ignored,context+" POM");Check(PhysicsExtensions.GetIgnoreCollision(p.CharacterController.Collider,d.Collider)==ignored,context+" native cache");}
 void Register(DoorSystem s,Player p)=>s.RegisterBot(p.CharacterController.Collider,p.POM.Collider);
 
+// On SPT 5 the shootable doors at Customs have an extra, stationary copy of their shut leaf.
+foreach (var (id, model, centre) in new[] {
+    ("door_custom_Pump_Station_00001", "Outside_Door_Metal_17_R_210-100", new Vector3(604.71f, 2.26f, -120.94f)),
+    ("door_custom_AZS_old_00003", "Outside_Door_Metal_20_R_210-100", new Vector3(285.435f, 4.9f, -172.05f))
+})
+{
+    var linked = MakeDoor(EDoorState.Locked, centre);
+    linked.Id = id;
+    var parent = linked.transform.parent = new Transform { name = model };
+    parent.Children.Add(linked.transform);
+    Collider Sibling(string suffix, Vector3 location)
+    {
+        var sibling = new Collider {bounds=new Bounds {center=location, extents=new Vector3(.5f, 1.05f, .1f)}};
+        parent.Children.Add(new Transform { name=model+suffix, collider=sibling, parent=parent });
+        return sibling;
+    }
+    var shell = Sibling("_COLLIDER", centre);
+    var ballistic = Sibling("_BALLISTIC_metalthin", centre);
+    var frame = Sibling("_frame_COLLIDER", centre);
+    var misplaced = Sibling("_COLLIDER", centre + new Vector3(1,0,0));
+    var trigger = Sibling("_COLLIDER", centre);
+    trigger.isTrigger = true;
+    var inactive = Sibling("_COLLIDER", centre);
+    inactive.enabled = false;
+    var scene = Scene(linked);
+    linked.DoorState = EDoorState.Shut;
+    linked.DoorState = EDoorState.Interacting;
+    Check(shell.enabled && ballistic.enabled, "shooting the padlock cannot bypass a closed door");
+    linked.DoorState = EDoorState.Open;
+#if SPT5
+    Check(!shell.enabled && !ballistic.enabled, "a fully open shootable door clears its duplicate shut leaf");
+#else
+    Check(shell.enabled && ballistic.enabled, "4.1 keeps its normal door colliders");
+#endif
+    Check(frame.enabled && misplaced.enabled && trigger.enabled && linked.Collider.enabled,
+        "unrelated siblings, triggers and the swinging leaf remain intact");
+    linked.DoorState = EDoorState.Shut;
+    Check(shell.enabled && ballistic.enabled && !inactive.enabled, "reclosing restores only the originally active copies");
+    linked.DoorState = EDoorState.Open;
+    scene.Dispose();
+    Check(shell.enabled && ballistic.enabled && !inactive.enabled, "raid cleanup restores the scene");
+}
+
 var leaf=MakeDoor(EDoorState.Shut);
 var retryWorld=Scene(leaf);
 var retryMovement=new MovementSystem(retryWorld);
