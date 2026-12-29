@@ -104,6 +104,15 @@ namespace UnityEngine
     }
     public struct QueryParameters { public int layerMask; }
     public struct RaycastHit { public Collider collider; public float distance; public Vector3 point, normal; }
+    public static class ColliderParents
+    {
+        public static T GetComponentInParent<T>(this Collider collider) where T : class
+        {
+            for (var t = collider.transform; t != null; t = t.parent)
+                if (t.GetComponent<T>() is T component) return component;
+            return null;
+        }
+    }
     public struct RaycastCommand
     {
         public float distance; public Vector3 direction;

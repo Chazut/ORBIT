@@ -60,6 +60,29 @@ foreach (var target in new InteractableObject[] { loot, crate })
     Check(LootVisibility.Check(new(1.6f, 1, 0), target, out _), "moving to the loot side allows pickup");
 }
 surfaces.Clear();
+// The Customs guard desk door is narrow enough to fail the wall extent probes.
+// Its collision mesh is a child of the moving leaf. Swinging it moves the hit off the ray.
+var doorRoot = new Transform { Door = new Door { DoorState = EDoorState.Locked } };
+var leaf = new Collider { name = "Inside_Door_Wood_24_R_210-110_Door_COLLIDER",
+    transform = new Transform { parent = doorRoot } };
+foreach (var target in new InteractableObject[] { loot, crate })
+foreach (bool asleep in new[] { false, true })
+{
+    var session = new LootAccessGuard();
+    doorRoot.Door.DoorState = EDoorState.Locked;
+    surfaces.Add((leaf, .85f));
+    Check(!LootVisibility.Check(head, target, out var doorHit) && doorHit.collider == leaf,
+        "guard desk door blocks the projected stand outside the room");
+    Check(!session.Check(1, asleep, head, target, out _), "cannot start looting through a locked door");
+    Check(LootVisibility.Check(new(1.15f, 1, 0), target, out _), "same-side loot remains accessible");
+    doorRoot.Door.DoorState = EDoorState.Open;
+    surfaces.Clear();
+    Check(session.Check(2, asleep, head, target, out _), "swinging the leaf clear allows looting");
+    doorRoot.Door.DoorState = EDoorState.Shut;
+    surfaces.Add((leaf, .85f));
+    Check(!session.Check(3, asleep, head, target, out _), "shutting the door interrupts the next transfer");
+    surfaces.Clear();
+}
 foreach (var name in new[] { "card_file_BALLISTIC_metalthin", "scontainer_crete_BALLISTIC_woodthick",
     "bed_frame", "WallClock", "wall_lamp", "drywallpaper", "wallet" })
     surfaces.Add((new Collider { name = name }, 1f));

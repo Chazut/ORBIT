@@ -24,7 +24,8 @@ namespace UnityEngine
         public Transform parent;
         public Matrix4x4 worldToLocalMatrix => Matrix4x4.identity;
         public bool IsChildOf(Transform t) => this == t || parent?.IsChildOf(t) == true;
-        public T GetComponent<T>() where T : class => null;
+        public Door Door;
+        public T GetComponent<T>() where T : class => Door as T;
         public void GetComponentsInChildren<T>(bool inactive, List<T> components) { }
     }
     public sealed class LODGroup { }
@@ -38,6 +39,12 @@ namespace UnityEngine
     }
     public class Collider
     {
+        public T GetComponentInParent<T>() where T : class
+        {
+            for (var t = transform; t != null; t = t.parent)
+                if (t.GetComponent<T>() is T component) return component;
+            return null;
+        }
         public string name = "";
         public Func<Ray, float, RaycastHit?> SurfaceProbe;
         public bool Raycast(Ray ray, out RaycastHit hit, float length)
