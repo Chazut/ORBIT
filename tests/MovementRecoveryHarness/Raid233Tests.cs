@@ -62,6 +62,18 @@ internal static class Raid233Tests
             check((player.MoveCalls>calls)==(owned&&!ghost),"reset never overwrites SAIN or Ghost input");
         }
         a.IsActive=true;a.IsDormant=false;Flat();
+        owner.Position=new(283.95f,3.65f,-172.23f);
+        a.Movement.Target=new(287.32f,3.33f,-172.43f);
+        a.Movement.Retry=0;
+        system.BlockedGate(a);
+        check(a.Movement.Retry==1 && a.Movement.Status==MovementStatus.Moving,"Old Gas can request a detour");
+        Time.time+=1f/60f;
+        system.BlockedGate(a);
+        check(a.Movement.Status==MovementStatus.Failed,"a second identical blocked gate path ends the retry loop");
+        Time.time+=3.1f;
+        system.BlockedGate(a);
+        check(a.Movement.Status==MovementStatus.Moving,"a later arrival can recheck a reopened gate");
+        Flat();
         for(int i=0;i<3;i++){Time.time=10+i;a.Movement.Failures.FailedRoute(a.Position);}
         check(a.Movement.Failures.RepeatedFailures(a.Position),"different failed targets share position failure history");
         check(!a.Movement.Failures.RepeatedFailures(new(4,0,0)),"real progress ends rapid-failure recovery");

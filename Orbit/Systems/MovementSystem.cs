@@ -1506,7 +1506,9 @@ public partial class MovementSystem
         if (action == RailGateAction.Wait) agent.Stuck.TravelProgress.Reset();
 #endif
         StopAwakeInput(agent, "old-gas-rail-gate");
-        if (action == RailGateAction.Detour) MoveRetry(agent, agent.Movement.Target);
+        // A linked gate can remain on the replacement path even after the door
+        // refuses to open. Retry once, then let the task pick a different route.
+        if (action == RailGateAction.Detour) RetryShortPath(agent, agent.Position);
         else
         {
             ObserveRescueProgress(agent, paused: true);

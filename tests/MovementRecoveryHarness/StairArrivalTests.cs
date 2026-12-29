@@ -9,6 +9,28 @@ internal static class StairArrivalTests
 {
     internal static void Run(Action<bool, string> check)
     {
+        foreach (bool basement in new[] { false, true })
+        {
+            NavMesh.Edge = false;
+            MovementSystem.DoorsNearby = false;
+            BotGroundPlacement.Supported = _ => true;
+            var owner = new BotOwner { Position = new(0, 0, 1.22f) };
+            owner.Mover = new() { _owner = owner };
+            var bot = new Agent { Bot = owner, Player = new() { Owner = owner }, IsActive = true };
+            if (basement) Zb013Walk.Actor = bot;
+            else bot.Squad.Rush = new() { WalkingRoom = true };
+            bot.Objective.Status = ObjectiveStatus.Moving;
+            bot.Movement.Path = new[] { bot.Position, bot.Movement.Target };
+            bot.Movement.CurrentCorner = 1;
+            bot.Movement.Status = MovementStatus.Moving;
+            var system = new MovementSystem();
+            system.Awake(bot);
+            check(bot.Movement.Status == MovementStatus.Moving, "a physical walk must not end outside the doorway");
+            bot.Bot.Position = new(0, 0, .22f);
+            system.Awake(bot);
+            check(bot.Movement.Status == MovementStatus.Stopped, "a physical walk stops on the destination");
+            Zb013Walk.Actor = null;
+        }
         foreach (var category in new[] { WaypointCategory.Corpse, WaypointCategory.ContainerLoot })
         {
             NavMesh.Edge = false;
@@ -50,5 +72,14 @@ internal static class StairArrivalTests
             system.Awake(bot);
             check(bot.Movement.Status == MovementStatus.Stopped, "arrival on the landing");
         }
+    }
+}
+
+namespace Orbit.Navigation
+{
+    internal static class Zb013Walk
+    {
+        internal static Agent Actor;
+        internal static bool OwnsWalk(Agent agent) => Actor != null && agent == Actor;
     }
 }

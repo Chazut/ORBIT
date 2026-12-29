@@ -32,6 +32,7 @@ namespace Orbit.Systems {
   private static bool HandleDoors(Agent a)=>DoorsNearby;private static bool WantsTravelSprint(Agent a,bool want)=>want;private static bool CanSprint(Agent a)=>SprintAllowed;
   internal static bool ChooseDetour(Agent a, Orbit.Navigation.NavJob job, AvoidPoints avoid, Vector3 edge) => TryDetour(a,job,avoid,edge);
   internal void Awake(Agent a)=>UpdateMovement(a);
+  internal void BlockedGate(Agent a)=>RetryShortPath(a,a.Position);
   internal void AirborneRecovery(Agent a)=>ObserveAwakeRecovery(a,CanRecoverAirborneFall(a.Player));
  }
 }
