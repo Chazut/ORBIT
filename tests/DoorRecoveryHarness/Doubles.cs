@@ -12,20 +12,10 @@ using UnityEngine;
 
 namespace UnityEngine {
  public class Object {public static EFT.Interactive.WorldInteractiveObject[] Scene=[]; public static T[] FindObjectsOfType<T>()=>Scene.OfType<T>().ToArray();}
- public class Transform
- {
-    public Vector3 position;
-    public Transform parent;
-    public string name;
-    public Collider collider;
-    public List<Transform> Children = new();
-    public int childCount => Children.Count;
-    public Transform GetChild(int i) => Children[i];
-    public T GetComponent<T>() where T:class => collider as T;
- }
+ public class Transform {public Vector3 position;}
  public struct Vector3(float x,float y,float z) {public float x=x,y=y,z=z;public static Vector3 up=>new(0,1,0);public float sqrMagnitude=>x*x+y*y+z*z; public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z); public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);public static Vector3 operator *(Vector3 a,float k)=>new(a.x*k,a.y*k,a.z*k);}
  public struct Bounds {public Vector3 center,extents; public Vector3 ClosestPoint(Vector3 p)=>new(Math.Clamp(p.x,center.x-extents.x,center.x+extents.x),Math.Clamp(p.y,center.y-extents.y,center.y+extents.y),Math.Clamp(p.z,center.z-extents.z,center.z+extents.z));}
- public class Collider {public Bounds bounds;public bool isTrigger;public bool enabled=true;}
+ public class Collider {public Bounds bounds;}
  public static class Mathf {public static float Sqrt(float v)=>MathF.Sqrt(v);public static int FloorToInt(float v)=>(int)MathF.Floor(v);}
  public static class Time {public static float time;}
  public static class Physics {public static int Writes; static readonly Dictionary<(Collider,Collider),bool> Pairs=new();public static bool GetIgnoreCollision(Collider a,Collider b)=>Pairs.GetValueOrDefault((a,b));public static void IgnoreCollision(Collider a,Collider b,bool ignore=true){Writes++;Pairs[(a,b)]=ignore;}}

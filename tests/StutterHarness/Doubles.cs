@@ -3,17 +3,6 @@ using System;
 using Orbit.Entities;
 using UnityEngine;
 public enum CoverLevel { Stay, Sit }
-#if SPT5
-namespace Orbit.Systems
-{
-    // The test scene contains ordinary doors. The duplicate meshes are covered in DoorRecoveryHarness.
-    internal sealed class ShootableDoorLeaf
-    {
-        internal static ShootableDoorLeaf Find(EFT.Interactive.Door door) => null;
-        internal void Sync(bool open) { }
-    }
-}
-#endif
 namespace UnityEngine
 {
     public class Object

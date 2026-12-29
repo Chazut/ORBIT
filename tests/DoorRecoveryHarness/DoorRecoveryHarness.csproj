@@ -5,7 +5,6 @@
 <RuntimeHostConfigurationOption Include="Orbit.TestRoot" Value="$(OrbitTestSptRoot)" />
 <Compile Include="../PortDoubles/SptushonkaDoubles.cs" Condition="'$(SPTVersion)' == '4.1'" />
 <Compile Include="../../Orbit/Systems/DoorSystem.cs" />
-<Compile Include="../../Orbit/Systems/ShootableDoorLeaf.cs" />
 <Compile Include="../../Orbit/Systems/DoorOpenRefusals.cs" />
 <Compile Include="../../Orbit/Systems/DoorSpatialIndex.cs" />
 <Compile Include="../../Orbit/Systems/NearbyDoorCache.cs" />

@@ -43,9 +43,6 @@ public class DoorSystem
     // visually identical to a normal one in-game and a bot open never reaches the real "Open" state, so this is
     // the reliable "a bot actually opened a locked door" signal (grep LOCKED-DOOR OPENED).
     private readonly HashSet<int> _startedLocked = new();
-#if SPT5
-    private readonly Dictionary<int, ShootableDoorLeaf> _staticLeaves = new();
-#endif
 
     public DoorSystem()
     {
@@ -59,13 +56,6 @@ public class DoorSystem
             _spatial.Update(Doors[i]);
             Doors[i].OnDoorStateChanged += HandleDoorStateChanged;
             if (Doors[i].DoorState == EDoorState.Locked) _startedLocked.Add(Doors[i].GetInstanceID());
-#if SPT5
-            if (ShootableDoorLeaf.Find(Doors[i]) is { } duplicate)
-            {
-                _staticLeaves[Doors[i].GetInstanceID()] = duplicate;
-                duplicate.Sync(Doors[i].DoorState == EDoorState.Open);
-            }
-#endif
         }
     }
 
@@ -109,10 +99,6 @@ public class DoorSystem
     {
         foreach (var door in Doors)
             if (door != null) door.OnDoorStateChanged -= HandleDoorStateChanged;
-#if SPT5
-        foreach (var leaf in _staticLeaves.Values) leaf.Sync(false);
-        _staticLeaves.Clear();
-#endif
         _bots.Clear();
         _doorsByCollider.Clear();
         _refusedOpens.Clear();
@@ -139,12 +125,6 @@ public class DoorSystem
     private void HandleDoorStateChanged(WorldInteractiveObject obj, EDoorState prevState, EDoorState nextState)
     {
         if (obj is not Door door || door.Collider == null) return;
-#if SPT5
-        // Interacting and Open share the same bot collision policy, but the
-        // stationary copy must follow the actual Open transition before the early return.
-        if (_staticLeaves.TryGetValue(door.GetInstanceID(), out var leaf))
-            leaf.Sync(nextState == EDoorState.Open);
-#endif
         if (prevState != nextState) _refusedOpens.Remove(door.GetInstanceID());
         _spatial.Update(door);
         if ((prevState != EDoorState.Open && nextState == EDoorState.Open) ||
