@@ -32,6 +32,10 @@ public partial class MovementSystem
     private readonly DoorSystem _doorSystem;
     internal OldGasRailGate RailGate;
     private readonly NavMeshPath _rescuePath = new();
+    private readonly NavMeshPath _rescueLegPath = new();
+    private NavMeshPathStatus _rescueStatus;
+    private int _rescueQueries;
+    private Vector3[] _rescueCorners;
     private readonly List<Waypoint> _wpScratch = new();
 
     public MovementSystem(NavJobExecutor navJobExecutor, List<Player> humanPlayers, WaypointSystem waypointSystem, DoorSystem doorSystem)
@@ -2153,6 +2157,10 @@ public partial class MovementSystem
 
     private void ResetAfterRescue(Agent agent, bool resume = true)
     {
+        // A relocation lifts the dispatch backoff so the squad re-plans at once. The islanded pin itself is
+        // released by AssignNewObjective once the leader is 3 m from the failure place (raid 117, nine idle
+        // scavs); keeping the failure count lets still-stranded squadmates run their own idle rescue.
+        if (agent.Squad != null) agent.Squad.NextDispatchAttemptAt = 0f;
         CancelSpawnWaypointSearch(agent);
         agent.Movement.Failures.Reset();
         ResetPath(agent);
@@ -2352,8 +2360,7 @@ public partial class MovementSystem
                 // Connected means by a route the body can walk: not through a place this bot already failed at.
                 if (!IsPathCompleteForAgent(agent, point, objectivePos)) continue;
 #else
-                if (!NavMesh.CalculatePath(point, objectivePos, NavMesh.AllAreas, _rescuePath)) continue;
-                if (_rescuePath.status != NavMeshPathStatus.PathComplete) continue;
+                if (!IsPathComplete(point, objectivePos)) continue;
 #endif
 
                 if (!CompleteLocalRescue(agent, point)) continue;
@@ -2629,9 +2636,12 @@ public partial class MovementSystem
         return true;
     }
 
+    // A connection test follows a long route past Unity's search limit (PartialPathChain).
     private bool IsPathComplete(Vector3 from, Vector3 to)
-        => NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _rescuePath)
-           && _rescuePath.status == NavMeshPathStatus.PathComplete;
+    {
+        if (!PartialPathChain.Calculate(from, to, _rescuePath, _rescueLegPath, out _rescueStatus, out _rescueCorners, out _rescueQueries)) return false;
+        return _rescueStatus == NavMeshPathStatus.PathComplete;
+    }
 #if SPT5
 
     // SPT 5.0 [2026-12-06, Customs raid]: a bot went through swamp into a ditch pocket on the patched navmesh at
@@ -2640,7 +2650,7 @@ public partial class MovementSystem
     // there (stuck about 85 s until the raid ended). A landing whose route crosses one of the bot's own avoided
     // places (an abandoned edge, a refused ledge) is not a way out.
     private bool IsPathCompleteForAgent(Agent agent, Vector3 from, Vector3 to)
-        => IsPathComplete(from, to) && !agent.Stuck.Recovery.Avoid.Touches(_rescuePath.corners, out _);
+        => IsPathComplete(from, to) && !agent.Stuck.Recovery.Avoid.Touches(_rescueCorners, out _);
 #endif
 
     private bool IsClearOfPlayersAndBots(Vector3 dest, Agent self, List<Agent> liveAgents)
