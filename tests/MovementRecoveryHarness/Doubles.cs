@@ -171,6 +171,7 @@ namespace Orbit.Systems
         private const float IdleRescueNoMoveRadiusSqr=9,IdleRescueThresholdSeconds=25,IdleRescueMinObjectiveDistSqr=144;
         private static readonly float[] IdleRescueRingRadii={4,8,16,28,45};
         private readonly UnityEngine.AI.NavMeshPath _rescuePath=new();
+        private readonly UnityEngine.AI.NavMeshPath _rescueLegPath=new();private UnityEngine.AI.NavMeshPathStatus _rescueStatus;private int _rescueQueries;
         internal void Verify(Orbit.Entities.Agent a,bool paused=false)=>ObserveRescueProgress(a,paused);
         internal void Idle(Orbit.Entities.Agent a){ObserveRescueProgress(a);TryIdleIslandRescue(a);}
         internal static void StopInput(Orbit.Entities.Agent a)=>StopAwakeInput(a);

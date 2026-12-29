@@ -18,6 +18,8 @@ static class DispatchBackoffTests
   check(s.ConsecutiveDispatchFailures==wp.Requests,"suppressed attempts do not accumulate false failures");
   var count=wp.Requests;s.Leader.Position=new(4,0,0);Assign();
   check(wp.Requests==count+1,"real movement immediately permits a fresh selection");
+  // Raid 117: a scav squad pinned to its empty cell stayed pinned after it had left the place of the failures.
+  check(s.ConsecutiveDispatchFailures==1,"leaving the place of the failures releases the islanded pin");
   count=wp.Requests;s.ExtractRequested=true;Assign();
   check(wp.ExfilScans>0&&s.FailedDispatchWasExtract,"new extraction intent bypasses old roam delay");
   s.ExtractRequested=false;wp.Next=new(901,WaypointCategory.Synthetic,"open",new(20,0,0),25,new(),new(),null);

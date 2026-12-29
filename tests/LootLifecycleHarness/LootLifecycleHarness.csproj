@@ -17,6 +17,7 @@
     <Compile Include="../../Orbit/Tasks/Task.cs" Link="Task.cs" />
     <Compile Include="../../Orbit/Entities/ObjectiveComponents.cs" Link="ObjectiveComponents.cs" />
     <Compile Include="../../Orbit/Navigation/Waypoint.cs" Link="Waypoint.cs" />
+    <Compile Include="../../Orbit/Navigation/PartialPathChain.cs" Link="PartialPathChain.cs" />
     <Compile Include="../../Orbit/Looting/LootStats.cs" Link="LootStats.cs" />
     <Compile Include="../../Orbit/Looting/ILootHandler.cs" Link="ILootHandler.cs" />
     <Compile Include="../../Orbit/Looting/LootContainerInteraction.cs" Link="LootContainerInteraction.cs" />

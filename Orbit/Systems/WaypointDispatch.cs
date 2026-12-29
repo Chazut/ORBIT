@@ -183,9 +183,29 @@ public partial class WaypointSystem
         foreach (var point in corpses)
         {
             yield return null;
-            if (_waypointCells.ContainsKey(point.Id) && NeedsDispatchPath(point, squad))
-            { IsWaypointReachable(point, squad); _dispatchSearches[squad].Queries++; }
+            foreach (var step in PrepareDispatchPath(_dispatchSearches[squad], point, squad)) yield return step;
         }
+    }
+
+    /// <summary>
+    /// Settles one candidate's reachability inside a dispatch search, one navmesh query per queue step
+    /// (<see cref="FrameSearchQueue"/>: 4 steps and 2 ms per frame), so a chained long route
+    /// (<see cref="PartialPathChain"/>) spreads over frames instead of running up to four queries in one step.
+    /// Yields only nulls.
+    /// </summary>
+    private IEnumerable<Waypoint> PrepareDispatchPath(DispatchSearch search, Waypoint point, Squad squad)
+    {
+        if (!_waypointCells.ContainsKey(point.Id) || !NeedsDispatchPath(point, squad)
+            || TryReachabilityWithoutPath(point, squad, null, null, out _, out var origin)) yield break;
+        var chain = StartReachabilityPath(origin, point.Position, point.Name, squad.Id);
+        search.Queries++;
+        while (chain.Pending)
+        {
+            yield return null;
+            ContinueReachabilityPath(ref chain, point.Name, squad.Id);
+            search.Queries++;
+        }
+        ApplyReachability(point, squad, null, null, origin, chain);
     }
 
     private IEnumerable<Waypoint> SearchCell(DispatchSearch search, Entity entity, Vector2Int intended)
@@ -203,8 +223,7 @@ public partial class WaypointSystem
                 || point.Category == WaypointCategory.Quest && !SquadOwnsQuest(squad, point)
                 || !SquadCanUseWaypoint(squad, IsSquadPmc(squad), point)) continue;
             yield return null;
-            if (_waypointCells.ContainsKey(point.Id) && NeedsDispatchPath(point, squad))
-            { IsWaypointReachable(point, squad); search.Queries++; }
+            foreach (var step in PrepareDispatchPath(search, point, squad)) yield return step;
         }
         _cachedDispatchPick = true;
         Waypoint pick;
@@ -221,6 +240,33 @@ public partial class WaypointSystem
         foreach (var cell in cells)
             foreach (var point in SearchCell(search, entity, cell))
             { yield return point; if (point != null) yield break; }
+    }
+
+    /// <summary>
+    /// The squad's own and neighbouring cells gave nothing <see cref="IslandedFailureThreshold"/> times in a
+    /// row. A squad that may not roam the map (or is pinned) then looks outward once per pin cycle, rings 2 to
+    /// <see cref="OutwardSearchMaxRing"/> nearest first, instead of idling: on Interchange five scav squads stood
+    /// the whole raid next to cells whose only points were unreachable. The ring cap keeps a non-roaming squad
+    /// near its area instead of sending it across the map. Success, a relocation or a 3 m move resets the counter.
+    /// </summary>
+    private static bool LocalAreaExhausted(Entity entity)
+        => entity is Squad squad && squad.ConsecutiveDispatchFailures == IslandedFailureThreshold;
+
+    private const int OutwardSearchMaxRing = 3;
+
+    private IEnumerable<Waypoint> SearchOutward(DispatchSearch search, Entity entity, Vector2Int center)
+    {
+        Log.Info($"{entity} local area exhausted after {IslandedFailureThreshold} dispatch failures: searching outward from cell {center}");
+        for (var ring = 2; ring <= OutwardSearchMaxRing; ring++)
+            for (var dx = -ring; dx <= ring; dx++)
+                for (var dy = -ring; dy <= ring; dy++)
+                {
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != ring) continue;
+                    var coords = center + new Vector2Int(dx, dy);
+                    if (!IsValidCell(coords) || !_cells[coords.x, coords.y].HasWaypoints) continue;
+                    foreach (var point in SearchCell(search, entity, coords))
+                    { yield return point; if (point != null) yield break; }
+                }
     }
     private IEnumerable<Waypoint> SearchInvestigation(DispatchSearch search, Entity entity, Vector3 position)
     {
@@ -293,13 +339,17 @@ public partial class WaypointSystem
 
         // If this squad has been failing to find anything reachable for a while (scavs spawned on an island,
         // PMC trapped behind a closed door), don't let the dispatcher keep handing them neighbour/ map-wide
-        // cells they can't reach either. Pin them to their own cell only, they'll wait there until a member
-        // naturally drifts or the failure counter resets.
+        // cells they can't reach either. Pin them to their own cell only, until a dispatch succeeds or the
+        // leader moves 3 m from the last failure (Squad.ReleaseIslandPin). The first
+        // pinned request also searches outward once (SearchOutward).
         if (IsSquadIslanded(entity))
         {
             var currentCell = _cells[requestCoords.x, requestCoords.y];
-            if (!currentCell.HasWaypoints) yield break;
-            foreach (var point in SearchCell(search, entity, requestCoords)) yield return point;
+            if (currentCell.HasWaypoints)
+                foreach (var point in SearchCell(search, entity, requestCoords))
+                { yield return point; if (point != null) yield break; }
+            if (LocalAreaExhausted(entity))
+                foreach (var point in SearchOutward(search, entity, requestCoords)) yield return point;
             yield break;
         }
 
@@ -368,6 +418,8 @@ public partial class WaypointSystem
             }
             if (!FactionLocalOnly(entity))
                 foreach (var point in SearchFar(search, entity)) yield return point;
+            else if (LocalAreaExhausted(entity))
+                foreach (var point in SearchOutward(search, entity, requestCoords)) yield return point;
             yield break;
         }
 
@@ -399,6 +451,8 @@ public partial class WaypointSystem
         }
         if (!FactionLocalOnly(entity))
             foreach (var point in SearchFar(search, entity)) yield return point;
+        else if (LocalAreaExhausted(entity))
+            foreach (var point in SearchOutward(search, entity, requestCoords)) yield return point;
     }
 
 

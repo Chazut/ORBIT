@@ -16,7 +16,8 @@ baseline='--baseline-idle' in sys.argv
 head=subprocess.check_output(['git','show','HEAD:Orbit/Systems/MovementSystem.cs'],cwd=root).decode('utf-8-sig') if baseline else source
 def extract(text,signature):
     start=text.index(signature)
-    if signature == '    private bool IsPathComplete(':return text[start:text.index(';',start)+1]
+    arrow=text.find('=>',start)
+    if signature == '    private bool IsPathComplete(' and arrow!=-1 and arrow<text.index('{',start):return text[start:text.index(';',start)+1]
     end=text.index('{',start)+1;depth=1
     while depth:
         depth+=(text[end]=='{')-(text[end]=='}');end+=1

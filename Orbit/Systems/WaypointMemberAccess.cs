@@ -23,6 +23,9 @@ public partial class WaypointSystem
         private readonly bool _extract, _soloExtract;
         private readonly float _started;
         internal bool Done, Reachable;
+        private PartialPathChain _chain;
+        private Vector3 _pathOrigin;
+        private bool _pathStarted;
 
         internal MemberAccessSearch(WaypointSystem owner, Agent member, Waypoint pick, Waypoint parent)
         {
@@ -39,9 +42,20 @@ public partial class WaypointSystem
             && _extract == Squad.ExtractRequested && _soloExtract == Member.SoloExtractRequested
             && (Member.Position - Origin).sqrMagnitude < 25f;
 
+        // One navmesh query per queue step: a chained long route continues on the next step.
         public bool Step()
         {
-            if (Valid) Reachable = _owner.IsWaypointReachable(Pick, Squad, Origin, Member);
+            if (!Valid) { Done = true; return false; }
+            if (!_pathStarted)
+            {
+                if (_owner.TryReachabilityWithoutPath(Pick, Squad, Origin, Member, out Reachable, out _pathOrigin))
+                { Done = true; return false; }
+                _pathStarted = true;
+                _chain = _owner.StartReachabilityPath(_pathOrigin, Pick.Position, Pick.Name, Squad.Id);
+            }
+            else _owner.ContinueReachabilityPath(ref _chain, Pick.Name, Squad.Id);
+            if (_chain.Pending) return true;
+            Reachable = _owner.ApplyReachability(Pick, Squad, Origin, Member, _pathOrigin, _chain);
             Done = true;
             return false;
         }

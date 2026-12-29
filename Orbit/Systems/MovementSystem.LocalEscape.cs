@@ -60,18 +60,18 @@ public partial class MovementSystem
         if (progress.Ready && Time.time >= progress.NextRouteCheck)
         {
             RefreshEscapeBudget();
-            if (_escapePaths < EscapeQueryBudget)
+            if (_escapePaths + PartialPathChain.MaxQueries <= EscapeQueryBudget)
             {
-                _escapePaths++;
                 progress.NextRouteCheck = Time.time + 5f;
                 var complete = IsPathComplete(agent.Position, target);
+                _escapePaths += _rescueQueries;
                 if (complete)
                 {
                     Log.Info($"{agent} RESCUE VERIFY: confirmed objective={goal.Id} target={target} travelled={progress.Distance:F1}m failures={progress.Failures}");
                     progress.Confirm();
                     return;
                 }
-                Log.Debug($"{agent} RESCUE VERIFY: route-rejected objective={goal.Id} target={target} path={_rescuePath.status}");
+                Log.Debug($"{agent} RESCUE VERIFY: route-rejected objective={goal.Id} target={target} path={_rescueStatus}");
             }
         }
         if (!paused && progress.Expired)
@@ -175,11 +175,12 @@ public partial class MovementSystem
         // one cannot reach any external reference. Share the existing path budget.
         if (!objective.HasValue && search.Cursor == 0)
         {
-            if (_escapePaths + search.ReferenceCount > EscapeQueryBudget) return EscapeResult.Pending;
+            if (_escapePaths + search.ReferenceCount * PartialPathChain.MaxQueries > EscapeQueryBudget) return EscapeResult.Pending;
             for (int i = 0; i < search.ReferenceCount; i++)
             {
-                _escapePaths++;
-                if (!IsPathComplete(agent.Position, search.References[i])) continue;
+                var complete = IsPathComplete(agent.Position, search.References[i]);
+                _escapePaths += _rescueQueries;
+                if (!complete) continue;
                 search.Complete = true;
                 search.CompletedAt = Time.time;
                 return EscapeResult.Exhausted;
@@ -191,7 +192,7 @@ public partial class MovementSystem
         var rejectedRoute = 0;
         var rejectedGround = 0;
         while (search.Cursor < EscapeCandidateCount && _escapeSamples < EscapeQueryBudget
-            && _escapePaths + search.ReferenceCount <= EscapeQueryBudget)
+            && _escapePaths + search.ReferenceCount * PartialPathChain.MaxQueries <= EscapeQueryBudget)
         {
             var index = search.Cursor++;
             var alternateFloor = index >= 32;
@@ -219,8 +220,9 @@ public partial class MovementSystem
                     var connected = false;
                     for (var i = 0; i < search.ReferenceCount; i++)
                     {
-                        _escapePaths++;
-                        if (IsPathComplete(point, search.References[i])) { connected = true; break; }
+                        var complete = IsPathComplete(point, search.References[i]);
+                        _escapePaths += _rescueQueries;
+                        if (complete) { connected = true; break; }
                     }
                     if (!connected) rejectedRoute++;
                     else if (!BotGroundPlacement.TryResolve(agent.Player, point, out _, out _)) rejectedGround++;
@@ -265,11 +267,7 @@ public partial class MovementSystem
         { agent.Stuck.LocalEscape.Reset(); return false; }
         agent.Stuck.Recovery.RecordLocalRescue(from, agent.Position);
         BeginRescueVerification(agent, "local-escape");
-        if (agent.Squad != null)
-        {
-            agent.Squad.NextDispatchAttemptAt = 0f;
-            if (resume) _waypointSystem?.ClearSquadUnreachability(agent.Squad);
-        }
+        if (resume && agent.Squad != null) _waypointSystem?.ClearSquadUnreachability(agent.Squad);
         ResetAfterRescue(agent, resume);
         Log.Info($"{agent} local escape rescue: teleported {Vector3.Distance(from, agent.Position):F1}m from={from} to={agent.Position} alternateFloor={alternateFloor}");
         return true;

@@ -149,6 +149,7 @@ namespace Orbit.Entities
         public int Size=>Members.Count;public Agent Leader=>Members[0];public int TargetMembersCount=3;
         public List<MainObjective> MainObjectives=new();
         public int CombatCallerMemberIdx=-1,ConsecutiveFailedDispatches,ConsecutiveDispatchFailures;
+        public void ReleaseIslandPin(){ConsecutiveDispatchFailures=0;NextDispatchAttemptAt=0f;}
         public int PendingOwnKillKillerAgentId=-1,PendingOwnKillCorpseLocId;
         public bool ExtractRequested;public Waypoint PreInterruptObjectiveLocation;
         public string ExtractRequestedReason;
