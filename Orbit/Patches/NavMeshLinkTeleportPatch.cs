@@ -4,6 +4,7 @@ using System.Reflection;
 using Orbit.Core;
 using Orbit.Entities;
 using Orbit.Navigation;
+using Orbit.Systems;
 using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
@@ -91,7 +92,7 @@ internal sealed class RailGatePositionPatch : ModulePatch
     [PatchPrefix]
     public static bool Prefix(BotMover __instance, Vector3 __0)
     {
-        if (!OldGasRailGate.NearThreshold(__0)) return true;
+        if (!OldGasRailGate.NearThreshold(__0) && !DoorwayCentring.NearPumpSill(__0)) return true;
         var gate = OrbitSingleton<OrbitManager>.Instance?.MovementSystem?.RailGate;
         if (gate == null) return true;
         var owner = __instance._owner;
@@ -101,7 +102,8 @@ internal sealed class RailGatePositionPatch : ModulePatch
         int corner = movement.CurrentCorner;
         if (movement.Status != MovementStatus.Moving || !movement.IsHeldCorner(corner)
             || movement.Path == null || corner >= movement.Path.Length
-            || !gate.IsBackwardSnap(agent.Position, movement.Path[corner], __0)
+            || !(gate.IsBackwardSnap(agent.Position, movement.Path[corner], __0)
+                || DoorwayCentring.IsPumpBackwardSnap(agent.Position, movement.Path[corner], __0))
             || owner.Memory == null || owner.Memory.GoalEnemy != null || owner.Memory.IsUnderFire) return true;
         __instance.PositionOnWayInner = agent.Position;
         __instance.LocalAvoidance?.DropOffset();

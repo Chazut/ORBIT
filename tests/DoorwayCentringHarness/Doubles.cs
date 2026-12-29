@@ -7,7 +7,29 @@ namespace EFT.Interactive
     internal class Door
     {
         public EDoorState DoorState = EDoorState.Open;
-        public string Id => "Customs";
+        public string Id = "Customs";
+    }
+}
+
+namespace Orbit.Helpers
+{
+    internal static class PadlockBridge
+    {
+        public static bool TwoWay;
+        public static bool HasTwoWayLink(Door door) => TwoWay;
+    }
+}
+
+namespace Orbit.Navigation
+{
+    internal static class PhysicalWalk
+    {
+        public static bool Void;
+        public static bool Ground(Vector3 seed, out Vector3 feet)
+        {
+            feet = new(seed.x, seed.z > -120.55f ? 1.14f : 1.44f, seed.z);
+            return !Void;
+        }
     }
 }
 
@@ -78,6 +100,8 @@ namespace UnityEngine
         public static bool Blocked, Leaf;
         public static bool CheckCapsule(Vector3 a, Vector3 b, float radius, int mask, QueryTriggerInteraction q)
         {
+            if (a.x > 600f)
+                return MathF.Abs(a.z + 120.94f) < .3f && (Blocked || MathF.Abs(a.x - 604.71f) + radius > .45f);
             // The lintel is clear at floor height but blocks probes based on the chest-height link.
             if (b.y + radius > 5.05f || a.y - radius < 2.85f) return true;
             if (Leaf && new Vector3(a.x - 227.92f, 0, a.z - 129.63f).magnitude < radius) return true;
