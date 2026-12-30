@@ -19,9 +19,23 @@ public partial class DormancySystem
         if (sniper) raw = Mathf.Max(raw, SniperDetectionReach(observer, raw));
         return _visibility.Read(observer, target, raw, _darkness, HasNightVision(observer));
     }
+
+    // Weather and darkness can only shorten the raw reach. Avoid sampling them
+    // for distant pairs, especially when many PMCs stay awake across the map.
+    private GhostVisibilityModel.Result ContactVisibility(BotOwner observer, BotOwner target,
+        float flat, float full, out bool sniper)
+    {
+        var raw = UnitMemberReach(observer);
+        var sniperReach = SniperDetectionReach(observer, raw);
+        sniper = sniperReach > 0;
+        raw = Mathf.Max(raw, sniperReach);
+        return (sniper ? flat : full) > raw * raw ? default
+            : _visibility.Read(observer, target, raw, _darkness, HasNightVision(observer));
+    }
+
     private bool TryFindGhostContact(GhostUnit a, GhostUnit b, out Vector3 closestA, out Vector3 closestB,
         out float distanceSqr, out float reach, out bool sniperDetection, out float acquisition,
-        out bool extractContact, bool allowExtractContact = true)
+        out bool extractContact, bool allowExtractContact = true, bool requireSight = false)
     {
         distanceSqr = float.MaxValue; reach = acquisition = 0;
         closestA = closestB = default; sniperDetection = extractContact = false;
@@ -46,16 +60,17 @@ public partial class DormancySystem
                 }
                 // A nearby heard contact takes priority over a visual candidate elsewhere.
                 if (extractContact) continue;
-                var va = MemberVisibility(botA, botB); var vb = MemberVisibility(botB, botA);
                 var flat = delta.x * delta.x + delta.z * delta.z;
-                var sniperA = SniperDetectionReach(botA, 0) > 0;
-                var sniperB = SniperDetectionReach(botB, 0) > 0;
+                if (flat > SkirmishReachCap * SkirmishReachCap || flat >= distanceSqr) continue;
+                var va = ContactVisibility(botA, botB, flat, delta.sqrMagnitude, out var sniperA);
+                var vb = ContactVisibility(botB, botA, flat, delta.sqrMagnitude, out var sniperB);
                 var seesA = va.Reach > 0 && (sniperA ? flat : delta.sqrMagnitude) <= va.Reach * va.Reach;
                 var seesB = vb.Reach > 0 && (sniperB ? flat : delta.sqrMagnitude) <= vb.Reach * vb.Reach;
                 if (!seesA && !seesB) continue;
                 var useSniper = seesA && sniperA || seesB && sniperB;
                 var distance = useSniper ? flat : delta.sqrMagnitude;
                 if (distance >= distanceSqr) continue;
+                if (requireSight && !ClearFightLos(pa, pb)) continue;
                 distanceSqr = distance; closestA = pa; closestB = pb;
                 reach = Mathf.Max(seesA ? va.Reach : 0, seesB ? vb.Reach : 0);
                 acquisition = Mathf.Max(seesA ? va.Acquisition : 0, seesB ? vb.Acquisition : 0);

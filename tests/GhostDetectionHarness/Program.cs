@@ -52,7 +52,7 @@ namespace Orbit.Systems
             Check(Find(dark,Unit(300,0,0)),"night vision preserves detection reach");
             detector._darkness=0;
             // Each observer uses its own weapon reach on each pair.
-            var rng=new Random(219);
+            var rng=new System.Random(219);
             for(int run=0;run<250;run++)
             {
                 var a=Unit(rng.Next(200),rng.Next(200),rng.Next(200),weaponReach:rng.Next(40,401));
@@ -74,7 +74,8 @@ namespace Orbit.Systems
             var before=GC.GetAllocatedBytesForCurrentThread();
             for(int i=0;i<10000;i++)Find(probeA,probeB);
             Check(GC.GetAllocatedBytesForCurrentThread()==before,"contact search allocates zero memory per poll");
-            Console.WriteLine($"Ghost detection: {checks} checks passed (actual selector, range and night policy; engine doubles)");
+            TestRealContacts(Check);
+            Console.WriteLine($"Ghost detection: {checks} checks passed (contact resolution, range and night policy; engine doubles)");
         }
     }
 }

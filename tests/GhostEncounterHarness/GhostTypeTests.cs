@@ -80,6 +80,19 @@ internal static class GhostTypeTests
         Type("ArmyOfTwo", (WildSpawnType)658400);
         SharedRoles(check);
 
+        var observers = new DormancySystem();
+        observers._cfg.GhostAwakeBehavior = "wake_ghost";
+        observers._cfg.DormantScavs = false;
+        observers._fightsMode = DormancySystem.GhostFightsMode.Real;
+        var lookout = Bot(WildSpawnType.assault, 400);
+        observers.AddNative(lookout);
+        observers.Collect();
+        check(observers._nativeObservers.SequenceEqual([lookout]) && observers._vanillaGroups.Count == 0,
+            "always-awake native bots participate in detection outside the sleep roster");
+        observers._fightsMode = DormancySystem.GhostFightsMode.Simulated;
+        observers.Collect();
+        check(observers._nativeObservers.Count == 0, "simulated encounters do not collect awake observers");
+
         foreach (var wakeFirst in new[] { false, true })
         {
             foreach (var allowed in new[] { false, true })

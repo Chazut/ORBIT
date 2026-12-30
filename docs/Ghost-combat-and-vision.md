@@ -10,6 +10,8 @@ Ghost fights model distant encounters while bodies are asleep. They are separate
 | Real | Contact wakes both groups and lets their normal AI fight. This costs real off-screen combat CPU. |
 | Off | Ghost groups ignore these simulated/real-contact encounters. Other wake rules still exist. |
 
+With **Real fights** and **Wake the Ghost group**, an awake squad can spot a sleeping enemy beyond the normal proximity radius. The sleeping squad can also spot the awake one. Both use the same detection rules as simulated fights. For example, a PMC you keep awake can trigger a distant Scav wake through a scope. Only the sleeping group needs free slots under **Maximum awake bots**. Its normal AI takes over once it wakes, so a contact does not guarantee a shot.
+
 **Frequency** changes contact odds and rematch cooldown. **Lethality** changes simulated casualty amounts, from 0.5x to 2x. Neither setting boosts only PMCs.
 
 For longer off-screen survival, try Rare frequency and lower lethality. If the deaths happen while bots are awake, change the relevant SAIN or native combat setup instead; Ghost lethality does not tune those shots.
@@ -17,6 +19,8 @@ For longer off-screen survival, try Rare frequency and lower lethality. If the d
 ## Detection and vision
 
 The system uses game hostility, equipment/optic-based reach and physical line of sight. Terrain, buildings and vegetation checks can block a contact. A scope increases potential reach; it does not grant vision through the map.
+
+If the nearest two bots cannot see each other, ORBIT checks whether another pair has a clear view. Each encounter still gets one detection roll. After a miss, the groups can try again once they are 25% closer and at least two seconds have passed. At a steady distance they retry after 30 seconds. A clear contact within 20 m still bypasses the wait after a miss. Completed fights keep their full cooldown.
 
 Weather and light matter. The visibility bridge reads current game fog, rain, cloud and time data and uses the observer's SAIN settings when applicable, with a native fallback otherwise. Indoor status is refreshed from the Ghost's current position. Night-capable equipment helps with darkness, but does not remove fog and weather limits.
 

@@ -72,12 +72,6 @@ public partial class DormancySystem
     private const float SkirmishBaseDetectRange = 60f;
     private const float SkirmishReachCap = 400f;
     private const float SkirmishPairCooldownSeconds = 180f;
-    private const float SkirmishChanceClose = 0.85f;
-    private const float SkirmishChanceFar = 0.25f;
-    // Under this distance two hostile units ALWAYS make contact (raid 8: two ghosts crossed at arm's
-    // length on a 54% roll and walked on). A failed roll beyond it only burns a short cooldown,
-    // not the full pair cooldown, so units travelling together re-roll within seconds, not minutes.
-    private const float SkirmishGuaranteedContactRange = GhostContactHistory.GuaranteedRange;
     private const float GhostHealDelaySeconds = 30f;  // wounded sleepers wait this long before self-patching
     private const float GhostHealPerSecond = 1.2f;    // ~70 HP/min once patching starts
 
@@ -188,6 +182,7 @@ public partial class DormancySystem
     private readonly Dictionary<object, float> _vanillaSleepAllowedAt = new();
     private readonly Dictionary<object, float> _vanillaGroupSleptAt = new();
     private readonly Dictionary<object, List<BotOwner>> _vanillaGroups = new();
+    private readonly List<BotOwner> _nativeObservers = new();
 
     // Per-poll scoped-wake state (see the scoped-wake notes above). One source per aiming human:
     // the local camera when an optic renders, plus every remote human whose replicated state says
@@ -259,6 +254,7 @@ public partial class DormancySystem
         public string Key;
         public string Label;
         public bool IsSavage;
+        public bool Committed; // A real contact has reserved this group in the current poll.
         public float Reach;
         public float SniperReach; // horizontal detection only; ordinary combat reach stays unchanged
         public float KillRange; // best member weapon's effective kill distance (bEffDist, buckshot capped)
@@ -456,7 +452,10 @@ public partial class DormancySystem
         }
 
         if (_fightsMode != GhostFightsMode.Off)
+        {
+            using var contacts = TransitionPerformance.Measure(TransitionPhase.GhostContacts);
             ResolveGhostSkirmishes(squads);
+        }
 
         using (TransitionPerformance.Measure(TransitionPhase.GhostHearing)) PollGhostHearing(squads);
         using (TransitionPerformance.Measure(TransitionPhase.GhostHealing)) HealDormantWounded();
@@ -1486,86 +1485,6 @@ public partial class DormancySystem
 
     // ── Ghost skirmishes ────────────────────────────────────────────────
 
-    /// <summary>
-    /// Simulated off-screen fights: when two hostile dormant units (ORBIT squads or vanilla groups)
-    /// cross paths, roll a gear-weighted skirmish and apply the casualties through the REAL death
-    /// pipeline (victim briefly re-activated, then killed), so corpses ragdoll, register as loot
-    /// waypoints and can be scavenged by other ghosts. Survivors stay dormant and walk on: the world
-    /// writes its own history without a single frame of real combat.
-    /// </summary>
-    private void ResolveGhostSkirmishes(List<Squad> squads)
-    {
-        using var phaseTiming = TransitionPerformance.Measure(TransitionPhase.GhostContacts);
-        BuildGhostUnits(squads);
-        if (_ghostUnits.Count < 2) return;
-        var spare = _fightsMode == GhostFightsMode.Real ? SpareAwakeSlots(squads) : int.MaxValue;
-
-        for (var i = 0; i < _ghostUnits.Count; i++)
-        {
-            for (var j = i + 1; j < _ghostUnits.Count; j++)
-            {
-                var a = _ghostUnits[i];
-                var b = _ghostUnits[j];
-                if (a.Count + b.Count > spare) continue;
-                // Who fights whom is the game's own verdict, asked to both groups (see UnitsHostile).
-                if (!UnitsHostile(a, b)) continue;
-
-                // A unit mid-fight can't be pulled into a second one until its window closes.
-                if (UnitInFight(a) || UnitInFight(b)) continue;
-
-                if (!TryFindGhostContact(a, b, out var posA, out var posB, out var distSqr, out var reach, out var sniperDetection, out var acquisition, out var extractContact)) continue;
-                var dist = Mathf.Sqrt(distSqr);
-
-                // Terrain/structure LoS between the closest members, THREE rays that must ALL be
-                // clear (head height, chest height, laterally offset): a single torso-height ray can
-                // slip between tree trunks on forest maps and start fights between units that could
-                // never actually see each other. Installed extract campers instead hear nearby
-                // arrivals. No cooldown is burned on a block.
-                if (!extractContact && !ClearFightLos(posA, posB)) continue;
-
-                var pairKey = string.CompareOrdinal(a.Key, b.Key) < 0 ? a.Key + "|" + b.Key : b.Key + "|" + a.Key;
-                var guaranteed = extractContact || dist <= SkirmishGuaranteedContactRange;
-                if (!_ghostContacts.CanAttempt(pairKey, Time.time, _skirmishCooldown, guaranteed))
-                    continue;
-
-                // Close contact stays guaranteed after geometry checks. Beyond that the chance
-                // falls with distance and weather acquisition, shaded
-                // by how eager both sides are to engage (a Cautious/Rat squad shadows, a GigaChad pushes).
-                float contactChance;
-                if (guaranteed)
-                    contactChance = 1f;
-                else
-                {
-                    var t = (dist - SkirmishGuaranteedContactRange) / Mathf.Max(1f, reach - SkirmishGuaranteedContactRange);
-                    contactChance = Mathf.Min(0.95f, _contactChanceMul * ContactAggressionMul(a, b) * Mathf.Lerp(SkirmishChanceClose, SkirmishChanceFar, t));
-                }
-                contactChance = GhostContactHistory.Chance(guaranteed, contactChance, acquisition);
-                if (Random.value > contactChance)
-                {
-                    // A failed roll burns only a SHORT cooldown: the pair re-rolls within seconds while
-                    // still in range, instead of ghosting through each other for 3 minutes.
-                    _ghostContacts.Record(pairKey, Time.time, fought: false);
-                    Log.Debug($"GHOST SKIRMISH: {a.Label} and {b.Label} shadowed each other at {dist:F0}m, no contact (chance {contactChance:P0})");
-                    continue;
-                }
-                _ghostContacts.Record(pairKey, Time.time, fought: true);
-
-                var fightDistance = sniperDetection ? Vector3.Distance(posA, posB) : dist;
-                if (extractContact)
-                    Log.Info($"GHOST EXTRACT CONTACT: {a.Label} vs {b.Label} distance={dist:F1}m radius={ExtractCampContactRadius:F0}m");
-                if (sniperDetection)
-                    Log.Info($"GHOST SNIPER CONTACT: {a.Label} vs {b.Label} horizontal={dist:F0}m actual={fightDistance:F0}m reach={reach:F0}m");
-                if (_fightsMode == GhostFightsMode.Real)
-                {
-                    spare -= a.Count + b.Count;
-                    WakeBothForRealFight(a, b, fightDistance);
-                }
-                else
-                    ResolveFight(a, b, fightDistance, posA, posB);
-            }
-        }
-    }
-
     // Pair verdicts from the hostility settings, cached for the raid: BSG's test rolls the "chanced enemy"
     // odds on every call, so asking again at 2 Hz would turn every chanced pair hostile within seconds.
     private readonly Dictionary<string, bool> _hostilityCache = new();
@@ -1973,28 +1892,6 @@ public partial class DormancySystem
         }
     }
 
-    /// <summary>Real-fights mode: wake both units on contact and let the AI fight it out for real.
-    /// Costs actual off-screen combat CPU, in exchange for fully authentic outcomes. The pair cooldown
-    /// plus the 30s wake cooldown keep the encounter from re-triggering while they disengage.</summary>
-    private void WakeBothForRealFight(GhostUnit a, GhostUnit b, float distance)
-    {
-        _windowFights++;
-        Log.Info($"GHOST CONTACT at {distance:F0}m: {a.Label} vs {b.Label} — waking both for a real fight");
-        WakeGhostUnit(a, $"ghost contact with {b.Label} at {distance:F0}m");
-        WakeGhostUnit(b, $"ghost contact with {a.Label} at {distance:F0}m");
-    }
-
-    private void WakeGhostUnit(GhostUnit unit, string reason)
-    {
-        if (unit.Squad != null)
-        {
-            WakeSquad(unit.Squad, new(GhostWakeCause.RealFight, reason));
-            return;
-        }
-        if (unit.VanillaKey != null && _vanillaGroups.TryGetValue(unit.VanillaKey, out var group))
-            WakeVanillaGroup(unit.VanillaKey, group, new(GhostWakeCause.RealFight, reason));
-    }
-
     private void ResolveFight(GhostUnit a, GhostUnit b, float distance, Vector3 posA, Vector3 posB)
     {
         // Range fitness: how comfortable each side is at this distance. The scoped side dominates a far
@@ -2113,8 +2010,8 @@ public partial class DormancySystem
                 // permit contact. Always drop the remaining scripted casualties and wear.
                 if (UnitWokeMidFight(fight.Winner) || UnitWokeMidFight(fight.Loser))
                 {
-                    if (TryFindGhostContact(fight.Winner, fight.Loser, out var a, out var b, out _, out _, out _, out _, out _, allowExtractContact: false)
-                        && ClearFightLos(a, b))
+                    if (TryFindGhostContact(fight.Winner, fight.Loser, out _, out _, out _, out _, out _, out _, out _,
+                        allowExtractContact: false, requireSight: true))
                     {
                         Log.Info($"GHOST SKIRMISH: {fight.Winner.Label} vs {fight.Loser.Label} escalated to a REAL fight (a side woke mid-window)");
                         WakeGhostUnit(fight.Winner, "ghost fight escalation");
@@ -2823,6 +2720,9 @@ public partial class DormancySystem
     {
         foreach (var group in _vanillaGroups.Values) { group.Clear(); _vanillaGroupPool.Push(group); }
         _vanillaGroups.Clear();
+        _nativeObservers.Clear();
+        var includeObservers = _fightsMode == GhostFightsMode.Real
+            && string.Equals(_cfg.GhostAwakeBehavior, "wake_ghost", System.StringComparison.OrdinalIgnoreCase);
 
         var players = _gameWorld.AllAlivePlayersList;
         for (var i = 0; i < players.Count; i++)
@@ -2849,7 +2749,13 @@ public partial class DormancySystem
                 if (role == WildSpawnType.shooterBTR) continue; // never touch the BTR
                 // Keep explicitly awake members in the group and in the awake count.
                 // Dropping them here would let the rest of the group sleep without them.
-                if (!UsesNativeSleepPolicy(owner) && AllowsGhost(owner)) continue;
+                if (!UsesNativeSleepPolicy(owner) && AllowsGhost(owner))
+                {
+                    // A native type with "Sleep by default" off can see enemies
+                    // without joining the sleep plan or occupying an awake slot.
+                    if (includeObservers) _nativeObservers.Add(owner);
+                    continue;
+                }
 
                 // A dead body that is still dormant must be re-activated NOW (hidden corpse otherwise).
                 if (player.HealthController is not { IsAlive: true } || owner.IsDead)
