@@ -69,6 +69,20 @@ internal sealed partial class OperationPlan : IObjectiveWork
                     Exit = step.Exit, OptionalAlarm = step.OptionalAlarm, Underground = step.Underground, Entry = step.Entry,
                     SwitchApproach = step.SwitchApproach, RetryNavigation = step.RetryNavigation, BestEffort = step.BestEffort
                 });
+
+        // On the recorded Interchange layout the Object 14 switch is inside 11SR.
+        // The alarm is optional, so bind the actual preceding access step, not a fixed index.
+        if (definition.Id != "object14") return;
+        for (var i = 1; i < _steps.Count; i++)
+        {
+            var step = _steps[i];
+            if (step.Kind != OperationStepKind.Switch || step.Object?.Id != MultiStepCatalog.Mall + "00061"
+                || !InterchangeExitWalk.InRoom(step.Position) || _steps[i - 1].Kind != OperationStepKind.Access
+                || _steps[i - 1].Object is not Door door || !InterchangeExitWalk.MatchesDoor(door)) continue;
+            step.SaferoomLever = true;
+            step.Entry = InterchangeExitWalk.Outside;
+            _roomDoor = door;
+        }
     }
 
     internal void Begin(Squad squad)
@@ -127,7 +141,13 @@ internal sealed partial class OperationPlan : IObjectiveWork
             return Definition.Extraction && squad.ExtractRequested;
         }
         if (_paused)
-        { _paused = false; _actor = null; _route.Reset(); _recorded.ResetSearch(); _searchingRecorded = false; Status = "approach"; LogStep(squad); }
+        {
+            _paused = false;
+            // Resume the operator who may still be inside 11SR after the fight.
+            if (!Current.SaferoomLever || !_roomStarted) _actor = null;
+            _route.Reset(); _recorded.ResetSearch(); _searchingRecorded = false;
+            Status = "approach"; LogStep(squad);
+        }
         _elapsed += delta;
         _stepActiveElapsed += delta;
         if (Current.BestEffort && _stepActiveElapsed >= 12f)
@@ -152,7 +172,8 @@ internal sealed partial class OperationPlan : IObjectiveWork
         }
         var step = Current;
         if (step.Object == null && step.Exit == null) return End(squad, waypoints, "target removed");
-        if (step.Kind is OperationStepKind.Switch or OperationStepKind.Access or OperationStepKind.Wait && Satisfied(step))
+        if (step.Kind is OperationStepKind.Switch or OperationStepKind.Access or OperationStepKind.Wait
+            && Satisfied(step) && !(step.SaferoomLever && _roomStarted))
         {
             // A close-Saferoom command is irreversible. Never replay an earlier card access after it.
             return Advance(squad, waypoints);
@@ -170,8 +191,16 @@ internal sealed partial class OperationPlan : IObjectiveWork
                 if (_actor == null) return End(squad, waypoints, "no available operator");
             }
         }
+        if (step.SaferoomLever)
+        {
+            if (!_saferoomAccessGranted || _roomDoor == null || _roomDoor.DoorState != EDoorState.Open)
+                return End(squad, waypoints, "Object 14 lost 11SR access");
+            if (_roomStarted || InterchangeExitWalk.Entered(_actor.Position)
+                || InterchangeExitWalk.AtEntrance(_actor.Position) && (_actor.Position - step.Entry).sqrMagnitude <= 4f)
+                return TickSaferoomLever(squad, waypoints);
+        }
 #if SPT5
-        if (_saferoomAccessGranted && (_roomStarted || step.Kind == OperationStepKind.Loot
+        else if (_saferoomAccessGranted && (_roomStarted || step.Kind == OperationStepKind.Loot
             && InterchangeExitWalk.MatchesDoor(step.Object)
             && InterchangeExitWalk.AtEntrance(_actor.Position)))
             return TickSaferoom(squad, waypoints);
@@ -652,7 +681,10 @@ internal sealed partial class OperationPlan : IObjectiveWork
         _nativeInteraction.Reset();
         _hermeticRecovery.Reset();
         ReleaseOrders(squad, waypoints);
+        if (Current.SaferoomLever) ResetLeverWalk();
         Index = index;
+        // The reader's persistent navigation must not leak into the lever or door wait.
+        if (Current.SaferoomLever) _persistent = false;
         _stepActiveElapsed = 0;
         _actor = null; _loot = null; _elapsed = 0; _regroupAt = -1; _retries = 0; _interactionPending = false;
         _route.Reset(); _approachOnly = false; _approachHistory.Clear();

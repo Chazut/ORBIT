@@ -1004,9 +1004,7 @@ public partial class MovementSystem
             // A short approach after waking keeps the corpse claim and the Looting status.
             bool preciseArrival = agent.PatrolCare.Surgery.Requested
                 || agent.Squad?.Rush?.OwnsRoomWalk(agent) == true || Zb013Walk.OwnsWalk(agent)
-#if SPT5
                 || objective?.Location?.InterchangeWalk == true
-#endif
                 || objective?.Status is ObjectiveStatus.Moving or ObjectiveStatus.Looting
                     && objective.Location?.Category == WaypointCategory.Corpse
                 || objective?.Status == ObjectiveStatus.Moving && objective.WallApproach?.Stand != null;
@@ -1940,10 +1938,8 @@ public partial class MovementSystem
     // part — a player watching a bot blink across the map is the worst-case visual regression.
     private static bool TeleportSafe(Agent agent, List<Player> humanPlayers)
     {
-#if SPT5
         // A failed physical approach must give up, never jump a door or the road.
         if (agent.Objective?.Location?.InterchangeWalk == true) return false;
-#endif
         if (agent.Squad?.Rush?.OwnsRoomWalk(agent) == true || Zb013Walk.OwnsWalk(agent)) return false;
         var recovery = agent.Stuck.Recovery;
         if (recovery.TeleportCheckDeferred) return false;

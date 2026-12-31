@@ -1,4 +1,3 @@
-#if SPT5
 using System.Collections.Generic;
 using EFT.Interactive;
 using UnityEngine;
@@ -6,8 +5,8 @@ using static Orbit.Navigation.PhysicalWalk;
 
 namespace Orbit.Navigation;
 
-// Two gaps in the Interchange mesh on 48982. Keep these paths private to the
-// assigned bot. Never add a link across the locked 11SR door to the global mesh.
+// Keep the verified 11SR walk private to the assigned bot. Never add a link
+// across the locked door to the global mesh.
 internal static partial class InterchangeExitWalk
 {
     internal static readonly Vector3 Outside = new(-51.34f, 21.36f, 46.75f);
@@ -29,7 +28,15 @@ internal static partial class InterchangeExitWalk
         var corners = new List<Vector3>(6) { from };
         if (entering || leaving)
         {
-            if (entering && leaving) return false;
+            if (entering && leaving)
+            {
+                // Combat can hand control back mid-exit, just outside the room bounds.
+                if ((goal - Outside).sqrMagnitude > .0001f || from.z < 45.4f || from.z > Outside.z
+                    || Mathf.Abs(from.x - Outside.x) > .6f || !Append(corners, Outside)
+                    || (corners[corners.Count - 1] - Outside).sqrMagnitude > .25f) return false;
+                path = corners.ToArray();
+                return true;
+            }
             // A resumed operator can already be in the doorway.
             if (entering && (from.z > Outside.z || Mathf.Abs(from.x - Outside.x) > .3f)
                 && !Append(corners, Outside)) return false;
@@ -43,6 +50,7 @@ internal static partial class InterchangeExitWalk
         return true;
     }
 
+#if SPT5
     internal static bool TryRoomGoal(Collider trigger, out Vector3 goal)
     {
         goal = default;
@@ -87,5 +95,5 @@ internal static partial class InterchangeExitWalk
         }
         return false;
     }
-}
 #endif
+}

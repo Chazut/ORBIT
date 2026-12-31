@@ -213,9 +213,9 @@ public partial class WaypointSystem
         }
         else if (step.Kind == OperationStepKind.Switch)
             target = step.SwitchApproach ?? OperationSwitchReach.TargetPosition(step.Object);
-        // If another squad already powered D2, approach the bunker entry before restricting travel.
-        // Reaching this anchor must never activate the distant gate button.
-        var entering = step.Underground && !OperationRoutePolicy.InD2Bunker(actor.Position);
+        // Stop on the public mesh before the private 11SR walk or D2 bunker approach.
+        // Reaching this anchor must never activate the distant switch.
+        var entering = step.SaferoomLever || step.Underground && !OperationRoutePolicy.InD2Bunker(actor.Position);
         if (entering) target = step.Entry;
         var found = search.Find(actor.Position, target, out point, out final, expansion, history, floorAware: true,
             allowedPoint: step.Underground && !entering ? OperationRoutePolicy.D2 : null,
