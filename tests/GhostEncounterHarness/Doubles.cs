@@ -110,6 +110,7 @@ namespace Orbit.Systems
         internal GhostFightsMode _fightsMode;
         private void UpdateScopeState() { }
         internal GameWorld _gameWorld=new(); internal Dictionary<object,List<BotOwner>> _vanillaGroups=new();
+        internal readonly List<BotOwner> _nativeObservers=new();
         internal Dictionary<object,float> _vanillaGroupSleptAt=new(),_vanillaSleepAllowedAt=new();
         internal Dictionary<BotOwner,float> _vanillaHpBaseline=new(),_vanillaLastHp=new(),_vanillaHpDropAt=new();
         private Stack<List<BotOwner>> _vanillaGroupPool=new();

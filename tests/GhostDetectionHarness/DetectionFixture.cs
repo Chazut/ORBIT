@@ -7,6 +7,10 @@ public partial class DormancySystem {
     private float _darkness;
     private sealed class GhostUnit
     {
+        public string Key, Label;
+        public bool IsSavage, Committed;
+        public Squad Squad;
+        public object VanillaKey;
         public float SniperReach; // horizontal detection only; ordinary combat reach stays unchanged
         public HashSet<BotOwner> ExtractCampers;
         public readonly List<Agent> Agents = new();        // ORBIT members (empty for vanilla units)
@@ -17,5 +21,7 @@ public partial class DormancySystem {
     private static float UnitMemberReach(BotOwner bot) => bot.GetPlayer.WeaponRange;
     private static float WeaponKillRange(Player player) => player.WeaponRange;
     private static bool HasNightVision(BotOwner bot) => bot.NightVision;
-    private static bool ClearFightLos(Vector3 from, Vector3 to) => true;
+    private bool _blocked;
+    private float? _hiddenX;
+    private bool ClearFightLos(Vector3 from, Vector3 to) => !_blocked && to.x != _hiddenX;
 }
