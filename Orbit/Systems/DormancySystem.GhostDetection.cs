@@ -1,4 +1,6 @@
 using EFT;
+using Orbit.Entities;
+using Orbit.Helpers;
 using UnityEngine;
 
 namespace Orbit.Systems;
@@ -36,7 +38,38 @@ public partial class DormancySystem
     private bool TryFindGhostContact(GhostUnit a, GhostUnit b, out Vector3 closestA, out Vector3 closestB,
         out float distanceSqr, out float reach, out bool sniperDetection, out float acquisition,
         out bool extractContact, bool allowExtractContact = true, bool requireSight = false)
+        => TryFindGhostContact(a, b, out closestA, out closestB, out distanceSqr, out reach,
+            out sniperDetection, out acquisition, out extractContact, out _, false, allowExtractContact, requireSight);
+
+    private readonly struct GhostPostContact(Agent observer, Player target, bool reverse)
     {
+        internal readonly Agent Observer = observer;
+        internal readonly Player Target = target;
+        internal readonly bool Reverse = reverse;
+    }
+
+    private static Agent PostObserver(GhostUnit unit, int index)
+    {
+        if (index >= unit.Agents.Count || !ServerConfig.Rush.Enabled) return null;
+        var agent = unit.Agents[index];
+        return agent.IsDormant && unit.Squad?.Rush?.Sniper?.ContactObserver == agent ? agent : null;
+    }
+
+    private bool ClearContactSight(Vector3 a, Vector3 b, ref GhostPostContact post)
+    {
+        // Check the optic only when we would actually cast rays. The lateral ray in
+        // ClearFightLos changes sides when reversed, so cast all three from the post.
+        if (post.Observer != null && !SniperEquipment.Eligible(post.Observer, ServerConfig.Rush.SniperMinZoom))
+            post = default;
+        return post.Reverse ? ClearFightLos(b, a) : ClearFightLos(a, b);
+    }
+
+    private bool TryFindGhostContact(GhostUnit a, GhostUnit b, out Vector3 closestA, out Vector3 closestB,
+        out float distanceSqr, out float reach, out bool sniperDetection, out float acquisition,
+        out bool extractContact, out GhostPostContact post, bool realSleepingPair,
+        bool allowExtractContact = true, bool requireSight = false)
+    {
+        post = default;
         distanceSqr = float.MaxValue; reach = acquisition = 0;
         closestA = closestB = default; sniperDetection = extractContact = false;
         for (var i = 0; i < a.Count; i++)
@@ -56,6 +89,7 @@ public partial class DormancySystem
                     distanceSqr = delta.sqrMagnitude; closestA = pa; closestB = pb;
                     reach = ExtractCampContactRadius; acquisition = 1f;
                     sniperDetection = false; extractContact = true;
+                    post = default;
                     continue;
                 }
                 // A nearby heard contact takes priority over a visual candidate elsewhere.
@@ -70,7 +104,16 @@ public partial class DormancySystem
                 var useSniper = seesA && sniperA || seesB && sniperB;
                 var distance = useSniper ? flat : delta.sqrMagnitude;
                 if (distance >= distanceSqr) continue;
-                if (requireSight && !ClearFightLos(pa, pb)) continue;
+                GhostPostContact candidate = default;
+                if (realSleepingPair)
+                {
+                    if (seesA && PostObserver(a, i) is { } first)
+                        candidate = new(first, botB.GetPlayer, false);
+                    else if (seesB && PostObserver(b, j) is { } second)
+                        candidate = new(second, botA.GetPlayer, true);
+                }
+                if (requireSight && !ClearContactSight(pa, pb, ref candidate)) continue;
+                post = candidate;
                 distanceSqr = distance; closestA = pa; closestB = pb;
                 reach = Mathf.Max(seesA ? va.Reach : 0, seesB ? vb.Reach : 0);
                 acquisition = Mathf.Max(seesA ? va.Acquisition : 0, seesB ? vb.Acquisition : 0);

@@ -19,6 +19,8 @@ public partial class DormancySystem
     private readonly List<BotOwner> _nativeObservers = new();
     private readonly List<object> _stagedWakes = new(), _protected = new();
     private int _spare = int.MaxValue, _windowFights, _simulations;
+    private (Agent Observer, Player Target) _handoff;
+    private void QueueSniperPair(Agent observer, Player target) => _handoff = (observer, target);
 
     // The production resolver adds the awake opponents to this sleeping-only snapshot.
     private void BuildGhostUnits(List<Squad> squads)
@@ -109,6 +111,75 @@ public partial class DormancySystem
             d.AddUnit("pmc", 140, asleep: bothAsleep, native: false, scopedPmc: true);
             return d;
         }
+        static DormancySystem PostPair()
+        {
+            var d = Pair(true);
+            var squad = d._squads.Single();
+            squad.Rush = new();
+            squad.Rush.Sniper.ContactObserver = squad.Members.Single();
+            return d;
+        }
+        foreach (var reverse in new[] { false, true })
+        {
+            var shot = PostPair();
+            var target = shot._sleepers[0].VanillaBots.Single().GetPlayer;
+            var sniper = shot._sleepers[1].Agents.Single();
+            shot._hiddenX = 140; // The reverse lateral ray clips cover, as on Interchange.
+            if (reverse) shot._sleepers.Reverse();
+            shot.Poll();
+            check(shot._stagedWakes.Count == 2 && shot._handoff == (sniper, target),
+                $"occupied post sees outward regardless of group order, reversed={reverse}");
+
+            var blocked = PostPair();
+            blocked._hiddenX = 0;
+            if (reverse) blocked._sleepers.Reverse();
+            blocked.Poll();
+            check(blocked._windowFights == 0 && blocked._handoff.Observer == null,
+                "a clear reverse ray cannot overrule blocked sniper sight");
+
+            var other = new BotOwner();
+            other.GetPlayer.Position.x = -12;
+            var group = blocked._sleepers.Single(u => u.VanillaKey != null);
+            group.VanillaBots.Add(other);
+            blocked._vanillaDormant.Add(other);
+            blocked.Poll();
+            check(blocked._stagedWakes.Count == 2 && blocked._handoff.Target == other.GetPlayer,
+                "fallback keeps the exact visible target behind a blocked nearest pair");
+        }
+        foreach (var reason in new[] { "travelling", "unscoped", "simulated", "opponent-only", "roll", "disabled" })
+        {
+            var rejected = PostPair();
+            rejected._hiddenX = 140;
+            var squad = rejected._squads.Single();
+            switch (reason)
+            {
+                case "travelling": squad.Rush.Sniper.ContactObserver = null; break;
+                case "unscoped": squad.Members.Single().Scoped = false; break;
+                case "simulated": rejected._fightsMode = GhostFightsMode.Simulated; break;
+                case "opponent-only":
+                    squad.Members.Single().Player.WeaponRange = 80;
+                    rejected._sleepers[0].VanillaBots.Single().GetPlayer.WeaponRange = 240;
+                    break;
+                case "roll": UnityEngine.Random.value = .99f; break;
+                case "disabled": Orbit.Helpers.ServerConfig.Rush.Enabled = false; break;
+            }
+            rejected.Poll();
+            check(rejected._stagedWakes.Count + rejected._simulations == 0 && rejected._handoff.Observer == null,
+                $"no special contact for {reason}");
+            UnityEngine.Random.value = .1f;
+            Orbit.Helpers.ServerConfig.Rush.Enabled = true;
+        }
+        var heard = PostPair();
+        var heardGroup = heard._sleepers[0];
+        var near = new BotOwner();
+        near.GetPlayer.Position.x = 130;
+        heardGroup.VanillaBots.Add(near);
+        heard._vanillaDormant.Add(near);
+        heardGroup.ExtractCampers = [near];
+        heard._blocked = true;
+        heard.Poll();
+        check(heard._stagedWakes.Count == 2 && heard._handoff.Observer == null,
+            "extract hearing overrides the earlier visual candidate without assigning a target");
         var real = Pair(true);
         real._spare = 1;
         real.Poll();

@@ -41,12 +41,14 @@ namespace EFT
 }
 namespace Orbit.Entities
 {
-    public class Agent { public bool IsDormant=true; public EFT.BotOwner Bot=new(); public EFT.Player Player=>Bot.GetPlayer; public UnityEngine.Vector3 Position=>Player.Position; }
-    public class Squad { public readonly List<Agent> Members=new(); }
+    public class Agent { public bool IsDormant=true, Scoped=true; public EFT.BotOwner Bot=new(); public EFT.Player Player=>Bot.GetPlayer; public UnityEngine.Vector3 Position=>Player.Position; }
+    public class Squad { public readonly List<Agent> Members=new(); public Orbit.Systems.RushPlan Rush; }
 }
 
 namespace Orbit.Helpers
 {
+    internal static class ServerConfig { public static RushSettings Rush=new(); }
+    internal class RushSettings { public bool Enabled=true; public float SniperMinZoom=4f; }
     internal static class BotTypeUtils { public static bool IsScavSide(EFT.Profile profile)=>profile.Side==EFT.EPlayerSide.Savage; }
 }
 
@@ -56,6 +58,9 @@ namespace Orbit
 }
 
 namespace Orbit.Systems {
+    public class RushPlan { public SniperPlan Sniper=new(); }
+    public class SniperPlan { public Orbit.Entities.Agent ContactObserver; }
+    internal static class SniperEquipment { internal static bool Eligible(Orbit.Entities.Agent a,float minimumZoom)=>a.Scoped; }
     // Clear daytime weather; the production model still applies darkness and NV limits.
     internal class GhostVisibility {
         internal GhostVisibilityModel.Result Read(EFT.BotOwner observer, EFT.BotOwner target, float raw,

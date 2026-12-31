@@ -24,6 +24,54 @@ void Check(bool ok,string why){checks++;if(!ok)throw new Exception(why);}
 void Tick(DormancySystem d,List<Squad> s,float dt=.11f){Time.time+=dt;Time.frameCount++;d.Pump(s);}
 void Activate(Agent a){a.IsDormant=false;DormancySystem.DormantProfileIds.Remove(a.Player.ProfileId);}
 bool Has(string s)=>Log.Messages.Any(x=>x.Contains(s));
+foreach(var targetFirst in new[]{true,false})
+{
+    var(d,a,p,s)=Setup();
+    DormancySystem.DormantProfileIds.Add(p.ProfileId);
+    d.QueuePair(a,p);
+    var other=new Player("other"){Position=new(90,32,0)};
+    other.AIData.BotOwner=new(){GetPlayer=other,BotsGroup=new()};
+    d._gameWorld.AllAlivePlayersList.Insert(0,other);
+    d.QueuePair(a,other);
+    if(targetFirst)DormancySystem.DormantProfileIds.Remove(p.ProfileId);
+    else Activate(a);
+    Tick(d,s);
+    Check(Physics.Calls==0&&d.Wakes==0&&a.Bot.Memory.GoalEnemy==null,"no scans or additional wakes while either side sleeps");
+    Activate(a);DormancySystem.DormantProfileIds.Remove(p.ProfileId);
+    p.AIData.BotOwner.BotState=EBotState.PreActive;
+    if(!targetFirst){
+        Tick(d,s);
+        Check(Physics.Calls==0&&a.Bot.Memory.GoalEnemy==null,"target still activating after leaving dormancy");
+    }
+    p.AIData.BotOwner.BotState=EBotState.Active;
+    Tick(d,s);
+    Check(Physics.Calls==3&&d.Wakes==0&&a.Bot.Memory.GoalEnemy?.Person==p,"real contact survives either activation order and preserves first exact target");
+    Check(!a.Bot.Memory.GoalEnemy.CanShoot&&a.Bot.Memory.LastSeenCalls==1,"one pending pair never forces shooting");
+}
+foreach(var change in new[]{"timeout","sight","dead","post","plan","weapon","friendly","weather","range","retreat","settings","threat"})
+{
+    var(d,a,p,s)=Setup();
+    DormancySystem.DormantProfileIds.Add(p.ProfileId);
+    d.QueuePair(a,p);
+    Activate(a);Tick(d,s);
+    if(change!="timeout")DormancySystem.DormantProfileIds.Remove(p.ProfileId);
+    switch(change){
+        case "timeout":Time.time+=9;break;
+        case "sight":Physics.BlockRay=3;break;
+        case "dead":p.HealthController.IsAlive=false;break;
+        case "post":a.Squad.Rush.Sniper.ContactObserver=null;break;
+        case "plan":a.Squad.Rush.Sniper=new(){ContactObserver=a};break;
+        case "weapon":a.Scoped=false;break;
+        case "friendly":a.Bot.BotsGroup.Hostile=p.AIData.BotOwner.BotsGroup.Hostile=false;break;
+        case "weather":a.Bot.Reach=120;break;
+        case "range":p.Position=new(320,32,0);break;
+        case "retreat":d._gameWorld.AllAlivePlayersList.Remove(p);break;
+        case "settings":ServerConfig.Rush.Enabled=false;break;
+        case "threat":a.Bot.Memory.GoalEnemy=new(){Person=new Player("danger"),IsVisible=true,CanShoot=true};break;
+    }
+    Tick(d,s);
+    Check(Has("state=cancelled")&&a.Bot.Memory.GoalEnemy?.Person!=p&&a.Bot.Memory.LastSeenCalls==0,"real contact revalidated after wake: "+change);
+}
 {
     var(d,a,p,s)=Setup();d.Pump(s);
     Check(d.Wakes==1&&d.LastWake.Cause==GhostWakeCause.RealFight,"confirmed awake contact queues normal fight wake");
@@ -119,12 +167,28 @@ foreach(var change in new[]{"dead","ghost","range","sight","post","timeout","exi
     Check(Physics.Calls<=3*(1+(int)((Time.time-started)/.1f)),"global ten sight tests per second bound");
     Check(Log.Messages.Count(x=>x.Contains("state=scan"))<=1,"scan diagnostics at most once per15seconds");
 }
-// Exercise the real range postfix through Harmony and the installed native distance/LOS method.
 {
     var(d,a,p,s)=Setup(200);d.Pump(s);Activate(a);Tick(d,s);
     a.Bot.LookSensor.HeadPoint=a.Position;
     var enemy=a.Bot.Memory.GoalEnemy;
     var part=new EnemyPart{Position=p.Position,EnemyPlayer=p};
+#if SPT5
+    // 5.0 checks the additional distance per enemy part, without the 4.1 native postfix.
+    foreach(var (input,expected) in new[]{(0f,180f),(-50f,-50f),(1000f,1000f)})
+    {
+        float extra=input;
+        Orbit.Patches.SniperContactRangePatch.Prefix(a.Bot,part,ref extra);
+        Check(extra==expected,"per-part range preserves blindness and larger bonuses");
+    }
+    float unrelated=0;
+    Orbit.Patches.SniperContactRangePatch.Prefix(a.Bot,new(){EnemyPlayer=new Player("other")},ref unrelated);
+    Check(unrelated==0,"body parts of an unrelated target have no bonus");
+    for(int i=0;i<10000;i++){float add=0;SniperContactRange.Extend(a.Bot,p,ref add);}
+    long allocated=GC.GetAllocatedBytesForCurrentThread();
+    for(int i=0;i<10000;i++){float add=0;SniperContactRange.Extend(a.Bot,p,ref add);}
+    Check(GC.GetAllocatedBytesForCurrentThread()==allocated,"per-part allowance allocates zero in warmed checks");
+#else
+    // Exercise the real range postfix through Harmony and the installed native distance/LOS method.
     var vision=new EnemyPartVision();float gain=1;
     vision.CheckLineOfSight(a.Bot,part,new(),enemy.GetAdditionalSensorDistance(a.Bot),ref gain);
     Check(!vision.HasLineOfSight&&vision.Casts==0,"baseline reproduces loss of a clear 200m contact at native60m");
@@ -166,6 +230,7 @@ foreach(var change in new[]{"dead","ghost","range","sight","post","timeout","exi
     vision.Wall=false;vision.Foliage=true;
     vision.CheckLineOfSight(a.Bot,part,new(),enemy.GetAdditionalSensorDistance(a.Bot),ref gain);
     Check(!vision.HasLineOfSight&&vision.ObstacleChecks==3&&gain==0,"native foliage processing still executed");
+#endif
     var position=enemy.PersonalLastPos;var seenAt=enemy.PersonalLastSeenTime;
     var optional=d._gameWorld.Manager.Bots[a.Bot.ProfileId].EnemyController.GoalEnemy;
     int rays=Physics.Calls;
