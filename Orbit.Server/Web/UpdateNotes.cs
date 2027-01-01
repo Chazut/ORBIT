@@ -14,6 +14,26 @@ public static class UpdateNotes
 
     public static readonly Note[] All =
     [
+        new("4.0.0-rc3", "SPT 4.1 and 5.0", "Ghost gunfire, squad movement and extraction fixes",
+        [
+            new("Ghost Mode and squads", [
+                "With Real fights and Wake the Ghost group enabled, opposing squads can spot each other at range and wake up before they meet face to face.",
+                "Snipers check the view from their overwatch position and confirm the target after waking. Their escorts can catch up if another squad was using the pathfinder.",
+                "On SPT 5, simulated fights play gunfire again using the weapons the bots are carrying. Suppressors and distance still matter.",
+            ]),
+            new("Looting, patrols and extraction", [
+                "Bots check for closed doors before taking loot, including in two-story Dorms.",
+                "When raid time is running out, PMCs heading for extraction no longer stop to search a body. Squadmates keep their exit orders if the bot operating the extract leaves first.",
+                "Bots can follow longer patrol routes in stages. Scavs can move on from areas with no reachable patrol points.",
+                "Fixed quests showing up on the wrong map when several quests share an item.",
+            ]),
+            new("Map fixes", [
+                "On Customs, bots can get through the opened padlock doors at Pump Station and Old Gas. They can reopen the Tarcone office doors on the way out.",
+                "At ZB-013, bots have to reach the basement extraction zone. Standing on the floor above no longer counts.",
+                "On Interchange, the PMC operating the Object 14 switch can walk into the open 11SR saferoom, use the lever and come back out.",
+                "On Factory, bots no longer try to use the unreachable Courtyard Gate.",
+            ]),
+        ]),
         new("4.0.0-rc2", "SPT 4.1 and 5.0", "Ghost Mode controls, squad extractions and first aid",
         [
             new("Ghost Mode and patrols", [

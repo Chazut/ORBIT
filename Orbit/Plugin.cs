@@ -63,7 +63,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "com.chazut.orbit";
     public const string PluginName = "ORBIT";
     public const string OrbitVersion = "4.0.0";
-    public const string ReleaseVersion = OrbitVersion + "-rc2";
+    public const string ReleaseVersion = OrbitVersion + "-rc3";
 
 #if SPT5
     private const string SainGuid = "me.sol.sain"; // SAIN-OPTIONAL

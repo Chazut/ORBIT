@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Orbit.Server</AssemblyName>
-    <Version>4.0.0-rc2</Version>
+    <Version>4.0.0-rc3</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <SPT_DIR Condition="'$(SPT_DIR)' == ''">$(SPTPath)\SPT_Runtime</SPT_DIR>
     <RootNamespace>Orbit.Server</RootNamespace>

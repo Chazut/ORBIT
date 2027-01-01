@@ -196,7 +196,7 @@ Check that each mod supports your version of SPT. See the [SPT 4.1 compatibility
 
 ### Playing with Fika
 
-Both RC2 ZIPs include Fika support in `ORBIT.dll`. Remove any old standalone `Orbit.Fika.dll`. Install the server component on the SPT server and matching client builds and dependencies on the host, joining players and any headless client. The Fika component stays inactive in solo games.
+Both RC3 ZIPs include Fika support in `ORBIT.dll`. Remove any old standalone `Orbit.Fika.dll`. Install the server component on the SPT server and matching client builds and dependencies on the host, joining players and any headless client. The Fika component stays inactive in solo games.
 
 The integration synchronises Ghost gunfire, supported doors and switches, remote scope views, car extraction state and each bot's final position before death. Configuration comes from the SPT server.
 

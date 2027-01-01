@@ -11,7 +11,7 @@ public record OrbitServerMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "ORBIT Server";
     public string Author { get; init; } = "Chazut";
     public List<string>? Contributors { get; init; }
-    public SemVerVersion Version { get; init; } = new("4.0.0-rc2");
+    public SemVerVersion Version { get; init; } = new("4.0.0-rc3");
 #if SPT5
     public SemVerRange SptVersion { get; init; } = new("~5.0.0-0"); // SPT 5.0: "-0" admits pre-releases such as 5.0.0-BLEEDINGEDGEMODS
 #else
