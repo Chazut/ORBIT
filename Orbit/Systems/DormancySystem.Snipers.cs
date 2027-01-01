@@ -26,6 +26,17 @@ public partial class DormancySystem
         internal SniperPlan Plan;
         internal Player Target;
         internal float Until;
+        internal bool SleepingPair, WaitingForTarget;
+    }
+
+    private void QueueSniperPair(Agent observer, Player target)
+    {
+        // The real fight already requested both wakes. Keep its exact visual pair
+        // without replacing an earlier contact or starting a second target search.
+        var plan = observer.Squad?.Rush?.Sniper;
+        if (_sniperContact != null || plan?.ContactObserver != observer || target == null) return;
+        _sniperContact = new() { Observer = observer, Plan = plan, Target = target,
+            Until = Time.time + SniperContactTimeout, SleepingPair = true, WaitingForTarget = true };
     }
 
     private void ClearSniperContacts()
@@ -169,13 +180,21 @@ public partial class DormancySystem
         else if (!ServerConfig.Rush.Enabled || contact.Plan.ContactObserver != agent
             || !agent.Squad.Members.Contains(agent)
             || agent.Bot.IsDead || agent.Player.HealthController is not { IsAlive: true }) reason = "post-no-longer-active";
+        else if (contact.WaitingForTarget && target != null && target.HealthController is { IsAlive: true }
+            && target.AIData is { IsAI: true } && _gameWorld.AllAlivePlayersList.Contains(target)
+            && (DormantProfileIds.Contains(target.ProfileId) || !IsActivatedNeighbour(target)
+                || !target.AIData.BotOwner.gameObject.activeInHierarchy)) return;
         else if (!AwakeSniperTarget(target, agent) || !_gameWorld.AllAlivePlayersList.Contains(target)) reason = "target-no-longer-awake";
+        contact.WaitingForTarget = false;
         if (reason == null && (agent.IsDormant || agent.Bot.BotState != EBotState.Active
             || !agent.Bot.gameObject.activeInHierarchy)) return;
         if (reason == null && Time.time < _nextSniperSight) return;
         if (reason == null)
         {
-            if (!SniperRange(agent, target, out _, out _)) reason = "target-left-range";
+            if (contact.SleepingPair && (agent.Squad.Rush?.Sniper != contact.Plan
+                || !target.AIData.BotOwner.gameObject.activeInHierarchy
+                || !SniperEquipment.Eligible(agent, ServerConfig.Rush.SniperMinZoom))) reason = "post-or-target-changed";
+            else if (!SniperRange(agent, target, out _, out _)) reason = "target-left-range";
             else if (!SniperHostile(agent.Bot, target.AIData.BotOwner)) reason = "target-no-longer-hostile";
             else
             {

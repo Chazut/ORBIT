@@ -88,9 +88,95 @@ internal static class RecordedRouteTests
   Check(!plan.Active && squad.Leader.Objective.Location==null && squad.FailedOperationExits.Contains("zb013"),
       "blocked ZB-013 walk retires the operation instead of reissuing the same exit");
  }
+ static void Object14()
+ {
+  foreach (var scenario in new[]{"normal","ghost","combat","displaced","closed","blocked","stalled","busy","open","delay","upper"})
+  {
+   Reset();
+   Physics.RoomFloor=21.326f;
+   Physics.Blocked=scenario=="blocked";
+   var power=new Switch{Id=MultiStepCatalog.Mall+"00055",DoorState=EDoorState.Open};
+   var alarm=new Switch{Id=MultiStepCatalog.Mall+"00058",DoorState=EDoorState.Open};
+   var urinal=new Switch{Id=MultiStepCatalog.Mall+"00064",DoorState=EDoorState.Open};
+   var reader=new KeycardDoor{Id=MultiStepCatalog.Mall+"00051",DoorState=EDoorState.Open,
+    transform=new(){position=new(-51.91f,22.29f,45.84f)}};
+   var lever=new Switch{Id=MultiStepCatalog.Mall+"00061",transform=new(){position=new(-47.7f,22.89f,42.62f)},
+    DoorState=scenario=="open"?EDoorState.Open:EDoorState.Shut};
+   var container=new Door{Id=MultiStepCatalog.Mall+"00048",transform=new(){position=new(80f,21.33f,90f)}};
+   UnityEngine.Object.Scene=[power,alarm,urinal,reader,lever,container];
+   var definition=new MultiStepCatalog("interchange",[]).Operations.Single(o=>o.Id=="object14");
+   var plan=new OperationPlan(definition,scenario!="ghost");
+   var start=scenario=="upper"?new Vector3(-51.3f,27.1f,46.8f):new Vector3(-51.31f,21.33f,46.85f);
+   var(s,w)=Team(start);s.Operation=plan;
+   s.Leader.IsDormant=scenario=="ghost";
+   var entered=false;var returned=false;var paused=false;
+   lever.BeforeInteract=()=>{
+    Check(InterchangeExitWalk.Entered(s.Leader.Position),"Object 14 lever requires physical entry");
+    if (scenario!="delay") container.DoorState=EDoorState.Open;
+   };
+#if SPT5
+   w.WalkSaferoom=(agent,path)=>{
+#else
+   w.WalkPhysical=(agent,path)=>{
+#endif
+    Check((path[0]-agent.Position).sqrMagnitude<.01f,"Object 14 walk starts at actual feet");
+    Check(reader.DoorState==EDoorState.Open,"Object 14 respects 11SR door");
+    if (InterchangeExitWalk.Entered(path[^1]))
+    {
+     Check(path.Length>=3 && !returned,"Object 14 crosses the doorway before using the lever");
+     entered=true;
+    }
+    else
+    {
+     Check(entered && lever.Interactions==1 && (path[^1]-InterchangeExitWalk.Outside).sqrMagnitude<.01f,
+      "Operator returns to the parking mesh once the lever opens");
+     returned=true;
+    }
+    return true;
+   };
+   if(scenario=="open")container.DoorState=EDoorState.Open;
+   if(scenario=="combat")
+   {
+    plan.RefreshPending(w);
+    Check(plan.Current.SaferoomLever,"Pre-open 11SR access can be granted before Begin");
+   }
+   plan.Begin(s);
+   for(int i=0;i<180&&plan.Active;i++)
+   {
+    Tick(plan,s,w,false);
+    if(plan.Current.SaferoomLever && scenario=="closed")reader.DoorState=EDoorState.Shut;
+    if(plan.Current.Kind==OperationStepKind.Wait && scenario=="delay" && i>30)container.DoorState=EDoorState.Open;
+    if(s.Leader.Objective.Location is not {} order)continue;
+    if(order.Name=="Walk 11SR")Check(order.InterchangeWalk,"11SR physical walks must disable teleport");
+    if(scenario=="upper" && !entered)
+    {
+     Check((order.Position-InterchangeExitWalk.Outside).sqrMagnitude<.01f,"From upstairs, route to parking first");
+    }
+    if(scenario=="stalled")continue;
+    if(scenario=="busy" && entered){reader.DoorState=EDoorState.Shut;continue;}
+    if((scenario=="combat" || scenario=="displaced") && returned && !paused)
+    {
+     s.Leader.Position=new(-51.3f,21.33f,scenario=="combat"?45.72f:50.75f);
+     plan.Tick(s,w,true);paused=true;
+     Check(s.Leader.Objective.Location==null,"Combat takes ownership during the 11SR return");
+     continue;
+    }
+    s.Leader.Position=order.Position;s.Leader.Objective.Status=ObjectiveStatus.Finished;
+   }
+   Check(s.Leader.Objective.Location==null,"Object 14 orders released on completion, failure and cancellation");
+   if(scenario is "closed" or "blocked" or "stalled" or "busy")
+    Check(!plan.Active && lever.Interactions==0 && plan.Status!="completed","Object 14 fails closed: "+scenario);
+   else if(scenario=="open")
+    Check(!entered && !plan.Active && plan.Status=="completed" && lever.Interactions==0,"Already-open lever is not replayed");
+   else
+    Check(!plan.Active && plan.Status=="completed" && entered && returned && lever.Interactions==1 &&
+      (scenario is not ("combat" or "displaced") || paused),"Object 14 completes through the real room: "+scenario+" status="+plan.Status);
+  }
+ }
  internal static void Run()
  {
   CustomsBasement();
+  Object14();
   Reset();
 #if SPT5
   const string mall="interchange";

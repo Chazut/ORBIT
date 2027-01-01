@@ -192,8 +192,7 @@ internal sealed partial class SniperPlan : IObjectiveWork
         if (!_formation && !_orders.ContainsKey(_actor))
         { _formation = true; _formationAnchor = _actor.Position; _nextSpacing = 0; }
         // Space the approach and survey too, not just the final occupied post.
-        if (_formation && _spacingTurn && SpaceFollowers(squad, w, now))
-        { _spacingTurn = false; return true; }
+        if (_formation && _spacingTurn && SpaceFollowers(squad, w, now)) return true;
         _spacingTurn = true;
         if (!_arrived && !_recorded.Active)
         {
@@ -209,7 +208,7 @@ internal sealed partial class SniperPlan : IObjectiveWork
             var delta = _actor.Position - site; delta.y = 0;
             if (_orders.ContainsKey(_actor) || delta.sqrMagnitude > 60f * 60f)
                 return ApproachSite(squad, w, site, now);
-            if (!w.TryOperationWork(this)) return true;
+            if (!TryActorWork(w)) return true;
             _nextWork = now + .15f;
             SetStatus(squad, "surveying post");
             if (!Survey(_actor.Position))
@@ -239,7 +238,7 @@ internal sealed partial class SniperPlan : IObjectiveWork
         if (TryLocalRelocation(squad, w, now)) return true;
         if (!_orders.ContainsKey(_actor))
         {
-            if (!w.TryOperationWork(this)) return true;
+            if (!TryActorWork(w)) return true;
             _nextWork = now + .15f;
             OperationRouteSearch.Remember(_approachHistory, _actor.Position);
             var found = FindApproach(_post, out var final);
@@ -338,6 +337,15 @@ internal sealed partial class SniperPlan : IObjectiveWork
         return true;
     }
 
+    private bool TryActorWork(WaypointSystem w)
+    {
+        if (w.TryOperationWork(this)) return true;
+        // Likewise, a pending route or survey must resume before another escort
+        // attempt, even if the previous escort could not find a guard position.
+        _spacingTurn = false;
+        return false;
+    }
+
     private bool SpaceFollowers(Squad squad, WaypointSystem w, float now)
     {
         if (now < _nextSpacing || squad.Size < 2) return false;
@@ -358,6 +366,9 @@ internal sealed partial class SniperPlan : IObjectiveWork
                 member.Guard.CoverPoint = null; member.Look.Target = null;
             }
             if (!w.TryOperationWork(this)) return true;
+            // A denied slot resumes this same plan on a later frame. Only yield
+            // the escort turn after it actually gets to try a position.
+            _spacingTurn = false;
             _spacingMember = (index + 1) % squad.Size;
             _nextSpacing = now + .15f;
             _coverAttempts.TryGetValue(member, out var attempts);
@@ -400,7 +411,7 @@ internal sealed partial class SniperPlan : IObjectiveWork
                 || member.Objective.Status == ObjectiveStatus.Finished) continue;
             else target = order.Position;
             if (!SniperReturnRecovery.Near(member.Position, target) || Near(member.Position, target, 1.5f)) continue;
-            if (!w.TryOperationWork(this)) return true;
+            if (!TryActorWork(w)) return true;
             _relocationMember = (_relocationMember + i + 1) % squad.Size;
             _nextRelocation = now + 1f;
             if (w.TrySniperRelocation(member, target, _main))
@@ -467,7 +478,7 @@ internal sealed partial class SniperPlan : IObjectiveWork
             }
             return true;
         }
-        if (!w.TryOperationWork(this)) return true;
+        if (!TryActorWork(w)) return true;
         _nextWork = now + .15f;
         OperationRouteSearch.Remember(_approachHistory, _actor.Position);
         var found = FindApproach(site, out _);

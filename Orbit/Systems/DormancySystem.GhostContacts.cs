@@ -41,14 +41,16 @@ public partial class DormancySystem
                 // Check room for the entire encounter before rolling. A full queue
                 // would otherwise consume the fight cooldown without a wake.
                 if (real && _stagedWakes.Count + (awake ? 1 : 2) > MaxQueuedWakeGroups) continue;
+                var realSleepingPair = real && !awake;
                 if (!TryFindGhostContact(a, b, out var posA, out var posB, out var distSqr,
-                    out var reach, out var sniperDetection, out var acquisition, out var extractContact)) continue;
+                    out var reach, out var sniperDetection, out var acquisition, out var extractContact,
+                    out var post, realSleepingPair)) continue;
                 if (!UnitsHostile(a, b)) continue;
 
                 var dist = Mathf.Sqrt(distSqr);
                 var pairKey = string.CompareOrdinal(a.Key, b.Key) < 0 ? a.Key + "|" + b.Key : b.Key + "|" + a.Key;
                 if (!_ghostContacts.CanAttempt(pairKey, Time.time, _skirmishCooldown, dist, extractContact)) continue;
-                if (!extractContact && !ClearFightLos(posA, posB))
+                if (!extractContact && !ClearContactSight(posA, posB, ref post))
                 {
                     // A wall between the nearest two members need not hide both squads.
                     // Retry with sight checks only when necessary, then roll once using
@@ -56,7 +58,7 @@ public partial class DormancySystem
                     if (a.Count == 1 && b.Count == 1) continue;
                     if (!TryFindGhostContact(a, b, out posA, out posB, out distSqr,
                         out reach, out sniperDetection, out acquisition, out extractContact,
-                        allowExtractContact: false, requireSight: true)) continue;
+                        out post, realSleepingPair, allowExtractContact: false, requireSight: true)) continue;
                     dist = Mathf.Sqrt(distSqr);
                     if (!_ghostContacts.CanAttempt(pairKey, Time.time, _skirmishCooldown, dist, extractContact)) continue;
                 }
@@ -89,6 +91,7 @@ public partial class DormancySystem
                     spare -= cost;
                     a.Committed = b.Committed = true;
                     StartRealFight(a, b, fightDistance, awake);
+                    if (post.Observer != null) QueueSniperPair(post.Observer, post.Target);
                     break;
                 }
                 ResolveFight(a, b, fightDistance, posA, posB);

@@ -58,6 +58,10 @@ namespace EFT
     }
     public class Group
     {
+#if SPT5
+        public void ReportAboutEnemy(IPlayer player,EEnemyPartVisibleType type,BotOwner observer)
+            =>AddEnemy(player,EBotEnemyCause.checkAddTODO);
+#endif
         public readonly List<BotOwner> Members=new();
         public bool Hostile=true,RefuseAdd; public int RollCalls,Adds;
         public readonly HashSet<IPlayer> Enemies=new();
@@ -85,18 +89,45 @@ public class EnemyInfo
 {
     public EFT.BotOwner Owner;
     public float PersonalLastShootTime=-1;
+#if SPT5
+    // Let the shared tracking checks read the 5.0 per-part allowance through the same fixture API.
+    public float GetAdditionalSensorDistance(EFT.BotOwner owner)
+    {
+        float distance=0;
+        Orbit.Patches.SniperContactRangePatch.Prefix(owner,new EnemyPart{EnemyPlayer=Person},ref distance);
+        return distance;
+    }
+#else
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public float GetAdditionalSensorDistance(EFT.BotOwner owner)=>0f;
+#endif
     public EFT.IPlayer Person; public bool IsVisible,CanShoot,HaveSeenPersonal;
     public float PersonalLastSeenTime; public UnityEngine.Vector3 PersonalLastPos;
     public void SetVisible(bool value) { IsVisible=value;if(value)HaveSeenPersonal=true; }
 }
+#if SPT5
+public enum EEnemyPartVisibleType { Sence }
+namespace Orbit.Patches
+{
+    // Method lookup only. The prefix is exercised directly in this harness.
+    internal class EnemyPartVision { public void CalculatePartVisibility() { } }
+}
+namespace Orbit.Systems
+{
+    // The shared port double returns dynamic, which cannot infer TryGetValue's out type.
+    internal static class Il2Cpp
+    {
+        public static EFT.Bridge AliveBridge(EFT.GameWorld world,string id)=>Helpers.Il2Cpp.AliveBridge(world,id);
+        public static bool? GroupHostile(EFT.Group group,EFT.IPlayer player)=>Helpers.Il2Cpp.GroupHostile(group,player);
+    }
+}
+#endif
 namespace Orbit.Entities
 {
     public class Agent
     {
         public EFT.BotOwner Bot; public EFT.Player Player=>Bot.GetPlayer; public Squad Squad;
-        public bool IsDormant=true; public UnityEngine.Vector3 Position=>Player.Position;
+        public bool IsDormant=true, Scoped=true; public UnityEngine.Vector3 Position=>Player.Position;
         public override string ToString()=>Player.ProfileId;
     }
     public class Squad
@@ -108,6 +139,7 @@ namespace Orbit.Systems
 {
     public class RushPlan { public SniperPlan Sniper=new(); }
     public class SniperPlan { internal Orbit.Entities.Agent ContactObserver; }
+    internal static class SniperEquipment { internal static bool Eligible(Orbit.Entities.Agent a,float minimumZoom)=>a.Scoped; }
     public partial class DormancySystem
     {
         internal EFT.GameWorld _gameWorld=new();
@@ -125,13 +157,14 @@ namespace Orbit.Systems
         private (float Reach,float Acquisition) MemberVisibility(EFT.BotOwner a,EFT.BotOwner b)=>(a.Reach,1);
         private void WakeSquad(Orbit.Entities.Squad s,GhostWakeReason reason) { LastWake=reason;if(!QueueFull)Wakes++; }
         internal void Pump(List<Orbit.Entities.Squad> squads)=>PumpSniperContacts(squads);
+        internal void QueuePair(Orbit.Entities.Agent a,EFT.Player p)=>QueueSniperPair(a,p);
         internal void Clear()=>ClearSniperContacts();
     }
 }
 namespace Orbit.Helpers
 {
     public static class ServerConfig { public static RushSettings Rush=new(); }
-    public class RushSettings { public bool Enabled=true; }
+    public class RushSettings { public bool Enabled=true; public float SniperMinZoom=4f; }
     public enum TransitionPhase { GhostContacts }
     public static class TransitionPerformance { public static IDisposable Measure(TransitionPhase p)=>null; }
 }

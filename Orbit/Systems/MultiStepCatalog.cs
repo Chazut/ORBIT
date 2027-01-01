@@ -22,6 +22,7 @@ internal sealed class OperationStep
     internal bool OptionalAlarm;
     internal bool Underground;
     internal bool RetryNavigation;
+    internal bool SaferoomLever;
     internal bool BestEffort;
     internal Vector3 Entry;
     internal Vector3? SwitchApproach;
@@ -61,6 +62,8 @@ internal sealed class OperationStep
     }
     private OperationSwitchReach.Result Evaluate(Vector3 feet)
     {
+        if (SaferoomLever && !InterchangeExitWalk.Entered(feet))
+            return new(false, "outside-saferoom", Position);
         if (Kind == OperationStepKind.Access && Object != null)
         {
             var standing = Object.GetInteractionParameters(feet).InteractionPosition;

@@ -5,12 +5,13 @@ using UnityEngine;
 
 namespace Orbit.Navigation;
 
-#if SPT5
 internal static partial class InterchangeExitWalk
 {
+#if SPT5
     internal const string Car = "ex_interchange_pmc_auto";
     internal const string Room = "ex_interchange_pmc_saferoom";
 
+#endif
     // Recorded 11SR room, south of the entrance plane at z=45.84.
     // The parking suitcase at z=46.59 and the shop upstairs are not in the room.
     internal static bool InRoom(Vector3 point) =>
@@ -19,12 +20,13 @@ internal static partial class InterchangeExitWalk
 
     internal static bool Entered(Vector3 feet) => InRoom(feet) && feet.z <= 45.4f && feet.y <= 21.85f;
 
+#if SPT5
     // The concrete floor (21.325 m) sits 1 cm below the 11SR trigger (21.335 m).
     // Check an ankle in the volume without expanding either horizontal edge.
     internal static bool InTrigger(Collider volume, Vector3 feet) =>
         Entered(feet) && ExfilArrival.BunkerContains(volume, feet + Vector3.up * .1f);
-}
 #endif
+}
 
 // ZB-013 is directly below the warehouse. A projected approach on the upper floor
 // is never evidence that a bot entered the exit, even with no interior NavMesh.

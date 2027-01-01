@@ -1,4 +1,3 @@
-#if SPT5
 using EFT.Interactive;
 using Orbit.Entities;
 using Orbit.Helpers;
@@ -12,6 +11,7 @@ internal sealed partial class OperationPlan
 {
     private bool _roomStarted, _roomLeaving;
     private Door _roomDoor;
+#if SPT5
     private Vector3 _roomGoal;
     private System.Collections.Generic.HashSet<Agent> _roomWalkers;
 
@@ -118,22 +118,99 @@ internal sealed partial class OperationPlan
     private bool ReadyInside(Agent member, Waypoint exit) =>
         ExfilArrival.IsInside(member, exit) && (member.Position - _roomGoal).sqrMagnitude <= 12.25f;
 
+#endif
+
+    private void ResetLeverWalk()
+    {
+        _roomStarted = _roomLeaving = false;
+#if SPT5
+        _roomWalkers?.Clear();
+#endif
+    }
+
+    // Object 14 uses the card door for access only. The operator must come back
+    // to the parking mesh before routing to the container on the far side of the map.
+    private bool TickSaferoomLever(Squad squad, WaypointSystem waypoints)
+    {
+        if (!OperationInteraction.OpenPoseSettled(_roomDoor))
+            return End(squad, waypoints, "Object 14 lost 11SR access");
+        if (!_roomStarted)
+        {
+            _roomStarted = true;
+            _elapsed = 0;
+            _route.Reset();
+            ReleaseOrders(squad, waypoints);
+        }
+        if (_elapsed >= 25f) return End(squad, waypoints, "Object 14 lever timeout");
+        if (RoomMoving(_actor)) return true;
+        if (!waypoints.TryOperationWork(this)) return true;
+
+        var feet = _actor.Position;
+        var inside = InterchangeExitWalk.Entered(feet);
+        var activated = Satisfied(Current);
+        if (activated || _roomLeaving)
+        {
+            var outside = InterchangeExitWalk.Outside;
+            if (!inside && (!InterchangeExitWalk.AtEntrance(feet) || feet.z >= outside.z || (feet - outside).sqrMagnitude <= .64f))
+                return activated ? Advance(squad, waypoints) : End(squad, waypoints, "Object 14 lever blocked");
+            _roomLeaving = true;
+            return WalkRoom(_actor, outside, waypoints)
+                || End(squad, waypoints, "Object 14 return blocked");
+        }
+        if (!inside && !InterchangeExitWalk.AtEntrance(feet))
+        {
+            // Resume on the ordinary mesh if combat displaced the operator.
+            ResetLeverWalk();
+            RetryNavigation(squad, waypoints);
+            return true;
+        }
+        if (inside && Current.CanInteract(feet))
+        {
+            var gap = Current.InteractionPoint - feet;
+            gap.y = 0;
+            if (gap.sqrMagnitude <= 4f)
+                return Interact(squad, waypoints, "inside 11SR");
+        }
+
+        // Try the aisle in front of the lever, then either side. Each segment
+        // is floor- and capsule-checked and reach is rechecked at the actual feet.
+        var target = Current.Position;
+        for (int i = 0; i < 3; i++)
+        {
+            var stand = new Vector3(target.x + (i == 0 ? 0f : i == 1 ? .65f : -.65f),
+                InterchangeExitWalk.Inside.y, target.z + 1.15f);
+            if (InterchangeExitWalk.Entered(stand) && Current.CanInteract(stand)
+                && WalkRoom(_actor, stand, waypoints)) return true;
+        }
+        if (!inside) return End(squad, waypoints, "Object 14 entrance blocked");
+        _roomLeaving = true;
+        return WalkRoom(_actor, InterchangeExitWalk.Outside, waypoints)
+            || End(squad, waypoints, "Object 14 return blocked");
+    }
+
     private bool RoomMoving(Agent agent) => _orders.TryGetValue(agent, out var order)
         && agent.Objective.Location == order && agent.Objective.Status is ObjectiveStatus.None or ObjectiveStatus.Moving;
 
     private bool WalkRoom(Agent member, Vector3 goal, WaypointSystem waypoints)
     {
-        if (!InterchangeExitWalk.TryRoomWalk(member.Position, goal, _roomDoor, out var path)
-            || waypoints.WalkSaferoom?.Invoke(member, path) != true) return false;
+        if (!InterchangeExitWalk.TryRoomWalk(member.Position, goal, _roomDoor, out var path)) return false;
+#if SPT5
+        if (waypoints.WalkSaferoom?.Invoke(member, path) != true) return false;
+#else
+        if (waypoints.WalkPhysical?.Invoke(member, path) != true) return false;
+#endif
         var order = Point(waypoints, path[path.Length - 1], "Walk 11SR", .25f);
         order.InterchangeWalk = true;
+#if SPT5
         (_roomWalkers ??= new()).Add(member);
+#endif
         SetOrder(member, order, waypoints);
         member.Objective.Status = ObjectiveStatus.Moving;
         if (member == _actor) _squad.Objective.Location = order;
         return true;
     }
 
+#if SPT5
     private bool FindRoomLoot(WaypointSystem waypoints)
     {
         if (waypoints.SaferoomLoot == null) return false;
@@ -167,5 +244,5 @@ internal sealed partial class OperationPlan
         }
         return false;
     }
-}
 #endif
+}
