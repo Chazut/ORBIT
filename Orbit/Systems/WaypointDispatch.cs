@@ -185,7 +185,7 @@ public partial class WaypointSystem
     }
 
     private bool NeedsDispatchPath(Waypoint point, Squad squad)
-        => RequiresReachabilityCheck(point.Category) && !_pathReachable.Contains(point.Id)
+        => RequiresReachabilityCheck(point.Category) && !IsSquadKnownReachable(squad, point.Id)
             && !IsSquadKnownUnreachable(squad, point.Id);
 
     private IEnumerable<Waypoint> PrepareOwnCorpses(Squad squad)

@@ -36,7 +36,7 @@ namespace Orbit.Systems {
   private const float TimmyWrongCellProba=.2f;private float _cellSize=75;
   public struct Cell{public int Congestion;public List<Waypoint> Waypoints;}
   internal Cell[,] _cells=new Cell[1,1]{{new Cell{Waypoints=new()}}};internal Dictionary<Entity,Vector2Int> _assignments=new();internal Dictionary<int,int> _claims=new();
-  internal HashSet<int> Unreachable=new();private bool _cachedDispatchPick;private HashSet<int> _pathReachable=new();public int Force;public Waypoint Candidate;
+  internal HashSet<int> Unreachable=new();private bool _cachedDispatchPick;private Dictionary<int,HashSet<int>> _squadReachable=new();private bool IsSquadKnownReachable(Squad s,int id)=>s!=null&&_squadReachable.TryGetValue(s.Id,out var set)&&set.Contains(id);private void MarkSquadReachable(int squad,int id){if(squad<0)return;if(!_squadReachable.TryGetValue(squad,out var set))_squadReachable[squad]=set=new();set.Add(id);}public int Force;public Waypoint Candidate;
   public Waypoint Assign(Squad s)=>AssignWaypoint(s,new(0,0));public bool Denied(Squad s,Waypoint w)=>HasFailedDoorOnPath(s,w);
   private Waypoint PickFromCell(in Cell c,Entity e,Vector2Int xy) {
    if(Candidate!=null)return e is not Squad squad || !HasFailedDoorOnPath(squad,Candidate) ? Candidate : null;

@@ -54,7 +54,7 @@ foreach(var ghost in new[]{false,true})foreach(var allow in new[]{false,true})
 foreach(var y in new[]{2.24f,7.2f})
 {
     var(wp,s,m,p,d)=Setup();UnityEngine.Object.Doors=Array.Empty<Door>();
-    wp.SeedPositive(p);
+    wp.SeedPositive(s,p);
     wp.Path=(a,b,path)=>{path.status=NavMeshPathStatus.PathComplete;path.corners=new[]{a,new Vector3(b.x,y,b.z)};return true;};
     Check(!wp.TryPrepareMemberWaypoint(m,p,null,out _),"complete status cannot hide displaced endpoint");
     Check(!wp.PerSquadUnreachable(s,p) && m.AccessRejectedPoiIds.Contains(p.Id,m.Position,Time.time),"wrong endpoint rejected only for requesting member");
@@ -104,7 +104,7 @@ foreach(var height in new[]{0f,1.02f,5f})foreach(var rotate in new[]{false,true}
 {
     var(wp,s,m,p,d)=Setup();d.Collider=new BoxCollider{center=new(0,3.2f,0),size=new(.2f,2,1)};
     wp.Path=(a,b,path)=>{path.status=NavMeshPathStatus.PathComplete;path.corners=new[]{a,b};return true;};
-    wp.SeedPositive(p);Random.Values.Enqueue(.1f);
+    wp.SeedPositive(s,p);Random.Values.Enqueue(.1f);
     Check(wp.TryPrepareMemberWaypoint(m,p,null,out _),"member revalidates route despite shared positive cache");
     Check(p.LockedDoorsOnPath?.Contains(d)==true&&Random.Calls==1,"complete route through locked leaf still requires decision");
 }
@@ -179,8 +179,8 @@ foreach (var (id, destination, end) in new[]
     }
     m.IsDormant = ghost;
     m.Bot.Position = end + new Vector3(3, 0, 0);
-    wp.SeedPositive(p);
-    Check(wp.SharedReachable(p,s) && wp.Queries == 0, "another visitor primed the reachability cache");
+    wp.SeedPositive(s,p);
+    Check(wp.SharedReachable(p,s) && wp.Queries == 0, "the squad's own earlier path answers without a query");
     wp.Path = (a,b,path) =>
     {
         Check(a == (wp.ExtraLegs == 0 ? m.Position : end) && b == destination, "start at the assigned member, continue at the partial endpoint");
@@ -234,7 +234,7 @@ foreach (bool ghost in new[] { false, true })
     var alternative = new Waypoint { Id = 246, Category = WaypointCategory.Synthetic, Position = new(-472.78f,7.98f,53.69f) };
     wp.AddGridPoint(alternative);
     wp.AddGridPoint(p);
-    wp.SeedPositive(alternative);
+    wp.SeedPositive(s,alternative);
     var other = new Squad { Id = 2, Pmc = false };
     other.Leader.Bot.Position = p.Position + new Vector3(30,0,0);
     wp.Path = (a,b,path) =>
@@ -247,6 +247,11 @@ foreach (bool ghost in new[] { false, true })
     };
     Check(wp.SharedReachable(p,other) && wp.Queries == 1, "other squad primes the destination");
     Check(wp.CachedPick(s) == alternative, "first draw uses prepared cell");
+    Random.Values.Enqueue(.9f);
+    Random.Values.Enqueue(.1f);
+    Check(wp.CachedPick(s) == alternative && wp.Queries == 1, "another squad's path never makes a point this squad's pick");
+    wp.SeedPositive(s,p); // an earlier path of its own, from where it stood then
+    Random.Values.Clear();
     Random.Values.Enqueue(.9f);
     Random.Values.Enqueue(.1f);
     Check(wp.CachedPick(s) == p && wp.Queries == 1, "final draw changes without probing all points");
@@ -272,7 +277,7 @@ foreach (bool leaderBlocked in new[] { false, true })
     p.Category = WaypointCategory.Synthetic;
     p.Position = new(150,0,0);
     wp.AddGridPoint(p);
-    wp.SeedPositive(p);
+    wp.SeedPositive(s,p);
     var mate = new Agent { Id = 2, Squad = s };
     s.Members.Add(mate);
     mate.Bot.Position = new(230,0,0);

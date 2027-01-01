@@ -72,7 +72,7 @@ namespace Orbit.Systems {
   public void Add(int id,Vector2Int cell){var p=new Waypoint{Id=id,Position=new(cell.x,0,cell.y)};_cells[cell.x,cell.y].Waypoints.Add(p);_waypointCells.Add(id,cell);}
   public void Claim(int id)=>_claims[id]=99;
   public void ClearCache(){_pathReachable.Clear();_unreachable.Clear();}
-  private bool IsSquadKnownUnreachable(Squad s,int id)=>_unreachable.Contains(id);
+  private bool IsSquadKnownUnreachable(Squad s,int id)=>_unreachable.Contains(id);private bool IsSquadKnownReachable(Squad s,int id)=>_pathReachable.Contains(id);
   private bool RequiresReachabilityCheck(WaypointCategory c)=>true;
   public int Legs=1;
   private bool TryReachabilityWithoutPath(Waypoint p,Squad s,Vector3? m,Agent a,out bool verdict,out Vector3 origin){verdict=false;origin=default;return false;}

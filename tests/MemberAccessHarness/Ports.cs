@@ -129,7 +129,7 @@ namespace Orbit.Systems
         private static int MainSignature(Squad s)=>0;
         public bool Gone;
         private bool IsUnavailableLooseLoot(Waypoint w)=>Gone;
-        public void SeedPositive(Waypoint w)=>_pathReachable.Add(w.Id);
+        public void SeedPositive(Squad s,Waypoint w)=>MarkSquadReachable(s.Id,w.Id);
         public bool SharedReachable(Waypoint w,Squad s)=>IsWaypointReachable(w,s);
         public bool PerSquadUnreachable(Squad s,Waypoint w)=>_squadUnreachable.TryGetValue(s.Id,out var set)&&set.Contains(w.Id);
         public int Pending=>_memberAccess.Count;

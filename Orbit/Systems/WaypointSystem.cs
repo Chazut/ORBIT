@@ -82,12 +82,9 @@ public partial class WaypointSystem
     // player or vanilla-AI bot picks up an item outside of our routine.
     private readonly Dictionary<string, int> _lootItemIdToWaypointId = new();
 
-    // Lazy navmesh-reachability cache for waypoints. SPT can RNG-spawn loot items inside disconnected navmesh
-    // islands (locked interiors, rooftops accessible only via leaked navmesh). Each is path-checked the first
-    // time PickFromCell considers it, from the requesting squad leader's position (bots are navmesh-bound by
-    // BSG spawn). Shared planning caches the result; a selected member additionally validates
-    // access from its own position through the shared frame-search budget.
-    private readonly HashSet<int> _pathReachable = new();
+    // Waypoints a squad's own path reached. Never shared: a route found from where another squad stood says
+    // nothing about this one, and a pick its members then cannot reach still counts as a successful dispatch.
+    private readonly Dictionary<int, HashSet<int>> _squadReachable = new();
     // Per-squad negative cache. KEY = squad.Id, VALUE = set of waypoint ids that CalculatePath failed from
     // that squad's leader position. Used to be a single global HashSet but that was a real bug source: a
     // squad whose leader spawned on a disconnected navmesh fragment would poison the cache for every other
@@ -730,6 +727,7 @@ public partial class WaypointSystem
         for (var i = 0; i < toRemove.Count; i++) _corpseKillerSquadId.Remove(toRemove[i]);
         _lastLoggedOwnKillCorpse.Remove(squadId);
         _squadUnreachable.Remove(squadId);
+        _squadReachable.Remove(squadId);
         if (toRemove.Count > 0)
             Log.Debug($"ClearSquadCorpseCredits: cleared {toRemove.Count} corpse-kill credit(s) for now-removed squadId={squadId}");
     }
@@ -1361,6 +1359,7 @@ public partial class WaypointSystem
     public void ClearSquadUnreachability(Squad squad)
     {
         if (squad == null) return;
+        _squadReachable.Remove(squad.Id);
         if (_squadUnreachable.TryGetValue(squad.Id, out var set) && set.Count > 0)
         {
             Log.Info($"{squad} island relocation: cleared {set.Count} stale unreachable-waypoint verdict(s)");
@@ -1472,7 +1471,7 @@ public partial class WaypointSystem
         }
 
         _claims.Remove(waypointId);
-        _pathReachable.Remove(waypointId);
+        foreach (var set in _squadReachable.Values) set.Remove(waypointId);
         foreach (var set in _squadUnreachable.Values) set.Remove(waypointId);
         _corpseKillerSquadId.Remove(waypointId);
 
@@ -2337,7 +2336,7 @@ public partial class WaypointSystem
                 if (lootCooldownActive && IsLootCategory(loc.Category)) continue;
                 if (!CanDiscoverCorpse(squad, loc)) continue;
                 if (IsSquadKnownUnreachable(squad, loc.Id)) continue;
-                if (_cachedDispatchPick && RequiresReachabilityCheck(loc.Category) && !_pathReachable.Contains(loc.Id)) continue;
+                if (_cachedDispatchPick && RequiresReachabilityCheck(loc.Category) && !IsSquadKnownReachable(squad, loc.Id)) continue;
                 if (!SquadCanUseWaypoint(squad, squadIsPmc, loc)) continue;
                 if (!CanSelectMemberDoorTarget(squad, loc)) continue;
                 if (HasFailedDoorOnPath(squad, loc)) continue;
@@ -2456,9 +2455,8 @@ public partial class WaypointSystem
             return true;
         }
 
-        // A shared positive result must not override a failure from this squad's current side.
         // Members additionally validate their own route before granting access to a new pickup.
-        if (!memberOrigin.HasValue && _pathReachable.Contains(loc.Id)) { verdict = true; return true; }
+        if (!memberOrigin.HasValue && IsSquadKnownReachable(squad, loc.Id)) { verdict = true; return true; }
 
         // A prepared cell is selected without starting new paths. Runtime additions or a
         // cache invalidation are handled by the next bounded search, never a surprise burst.
@@ -2519,7 +2517,7 @@ public partial class WaypointSystem
                             }
                         }
             }
-            _pathReachable.Add(loc.Id);
+            MarkSquadReachable(squadId, loc.Id);
             return true;
         }
 
@@ -2537,7 +2535,7 @@ public partial class WaypointSystem
             if (loc.VoronLootDoor != null || nearbyLocked is { Count: > 0 })
             {
                 loc.LockedDoorsOnPath = nearbyLocked;
-                _pathReachable.Add(loc.Id);
+                MarkSquadReachable(squadId, loc.Id);
                 Log.Debug($"{loc.Category} {loc} unreachable by direct path (status={status}) but {nearbyLocked?.Count ?? 0} locked door(s), Voron entrance={loc.VoronLootDoor != null}; keeping as PMC force-unlock candidate (origin={origin}, member={memberOrigin.HasValue}, squad={squadId}, endpoint={(corners.Length > 0 ? corners[corners.Length - 1].ToString() : "none")})");
                 return true;
             }
@@ -2580,6 +2578,17 @@ public partial class WaypointSystem
     internal int SquadUnreachableCount(Squad squad)
         => squad != null && _squadUnreachable.TryGetValue(squad.Id, out var set) ? set.Count : 0;
 #endif
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsSquadKnownReachable(Squad squad, int locId)
+        => squad != null && _squadReachable.TryGetValue(squad.Id, out var set) && set.Contains(locId);
+
+    private void MarkSquadReachable(int squadId, int locId)
+    {
+        if (squadId < 0) return;
+        if (!_squadReachable.TryGetValue(squadId, out var set)) _squadReachable[squadId] = set = new HashSet<int>();
+        set.Add(locId);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool IsSquadKnownUnreachable(Squad squad, int locId)
