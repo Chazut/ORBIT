@@ -251,7 +251,7 @@ public class OrbitFikaPlugin : IDisposable
     private static IObserverToPlayerBridge AliveBridge(GameWorld world, string profileId)
     {
         var player = world?.GetAlivePlayerByProfileID(profileId);
-        return player == null ? null : world.GetAlivePlayerBridgeByRaidID(player.PlayerId);
+        return player == null ? null : world.GetAlivePlayerBridgeByRaidID(player.RaidId);
 #endif
     }
 

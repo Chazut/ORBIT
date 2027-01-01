@@ -88,7 +88,7 @@ internal static class Il2Cpp
     {
         if (world == null || string.IsNullOrEmpty(profileId)) return null;
         var player = world.GetAlivePlayerByProfileID(profileId);
-        return player == null ? null : world.GetAlivePlayerBridgeByRaidID(player.PlayerId);
+        return player == null ? null : world.GetAlivePlayerBridgeByRaidID(player.RaidId);
     }
 
     // 4.1's BotsGroup.IsPlayerEnemy(player) rolled the group's hostility rules for one player. In 1.3.5 the

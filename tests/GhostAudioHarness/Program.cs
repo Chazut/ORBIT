@@ -48,6 +48,11 @@ real.Chambers=null;Check(GhostWeaponProfile.From(real,new(),100).MagazineCapacit
 
 var world=new GameWorld();Singleton<GameWorld>.Instance=world;var audio=new BetterAudio();Singleton<BetterAudio>.Instance=audio;
 foreach(var name in new[]{"p","q"}){world.Players[name]=new(){ProfileId=name};world.Bridges[name]=new();DormancySystem.Dormant.Add(name);}
+#if SPT5
+// Using PlayerId would give p the wrong gun and leave q silent.
+world.Players["p"].RaidId=101;
+world.Players["q"].RaidId=world.Players["p"].PlayerId;
+#endif
 Time.time=0;var host=new DormancySystem();var stops=new List<OrbitEvents.GhostFightSoundStop>();OrbitEvents.GhostFightSoundsStopped+=stops.Add;
 host.Add("one","p",new(),bolt,1,10);host.Add("one","q",new(),bolt,2,11);host.Add("two","p",new(),bolt,3,12);
 host.Cancel("one","p");Check(host.Count==4&&stops[^1].FightId=="one"&&stops[^1].ProfileId=="p","cancel only specified shooter/fight");
@@ -58,6 +63,12 @@ Time.time=40;var auto=GhostWeaponProfile.Default(true);host.Add("loop","p",new()
 
 var plugin=new OrbitFikaPlugin();var type=typeof(OrbitFikaPlugin);
 object Invoke(string n,params object[] args)=>type.GetMethod(n,BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance)!.Invoke(plugin,args);
+foreach(var id in new[]{"p","q","missing"}){
+ var expected=world.Bridges.GetValueOrDefault(id)?.WeaponSoundPlayer;
+ var local=ReferenceEquals(host.Sound(id),expected);
+ var remote=ReferenceEquals(Invoke("WeaponSoundFromProfile",world,id),expected);
+ Check(local&&remote,$"shooter {id} resolves its own sound player (ORBIT={local}, Fika={remote})");
+}
 int Pending()=>((System.Collections.ICollection)type.GetField("_pending",BindingFlags.NonPublic|BindingFlags.Static)!.GetValue(null)).Count;
 plugin.Initialize(new BepInEx.Logging.ManualLogSource());var server=new Fika.Core.Networking.FikaServer();Invoke("OnNetworkManagerCreated",new Fika.Core.Modding.Events.FikaNetworkManagerCreatedEvent{Manager=server});
 var packet=new OrbitGhostFightPacket{FightId="wire",Shots=6,Duration=20,ProfileA="p",ProfileB="q",Shooters=new(){new(){ProfileId="p",Shots=3,ShotTimes=new(){1,4,9}},new(){ProfileId="q",Shots=3,ShotTimes=new(){2,5,10}}}};

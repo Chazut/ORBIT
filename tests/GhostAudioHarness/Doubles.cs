@@ -40,7 +40,11 @@ namespace EFT.InventoryLogic {
 }
 namespace EFT {
  public class Health {public bool IsAlive=true;}
- public class Player {private static int nextId;public int PlayerId=++nextId;public string ProfileId;public UnityEngine.Vector3 Position;public Health HealthController=new();public Hands HandsController=new();}
+ public class Player {private static int nextId;public int PlayerId=++nextId;public string ProfileId;public UnityEngine.Vector3 Position;public Health HealthController=new();public Hands HandsController=new();
+#if SPT5
+  public int RaidId;
+#endif
+ }
  public class Hands {public object Item=new InventoryLogic.Weapon();}
  public class BotOwner {public Player GetPlayer;public bool IsDead;}
  public interface IObserverToPlayerBridge { WeaponSoundPlayer WeaponSoundPlayer { get; } }
@@ -52,7 +56,7 @@ namespace EFT {
   public Player GetAlivePlayerByProfileID(string p)=>p!=null&&Players.TryGetValue(p,out var x)?x:null;
 #if SPT5
   public IObserverToPlayerBridge GetAlivePlayerBridgeByRaidID(int id) {
-   var player=Players.Values.FirstOrDefault(p=>p.PlayerId==id);
+   var player=Players.Values.FirstOrDefault(p=>p.RaidId==id);
    return player==null ? null : Bridges.GetValueOrDefault(player.ProfileId);
   }
 #else
@@ -94,6 +98,7 @@ namespace Orbit.Systems {
   public static HashSet<string> Dormant=new();public static bool IsDormantProfile(string p)=>Dormant.Contains(p);
   private float MinSqrDistanceToHumans(UnityEngine.Vector3 p)=>p.sqrMagnitude;
   public int Count=>_pendingShots.Count;public int Played=>_windowShotsPlayed;
+  public WeaponSoundPlayer Sound(string profile)=>WeaponSoundFromProfile(profile);
   public void Add(string id,string profile,WeaponSoundPlayer sound,Api.GhostWeaponProfile weapon,params float[] times){
    var fight=_activeFights.Find(f=>f.AudioId==id);if(fight==null){fight=new(){AudioId=id};_activeFights.Add(fight);}fight.AudioShooters.Add(profile);
    QueueShooterShots(sound,weapon,new(){ProfileId=profile,ShotTimes=times.ToList()},id);
